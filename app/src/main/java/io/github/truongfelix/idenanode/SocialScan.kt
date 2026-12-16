@@ -221,7 +221,8 @@ data class SocialCache(
                 )
             }
             fun v12(version: String) = version.ifEmpty { "v12" }
-            val tailRead = old.authorsHeight == old.high && old.high >= cut - 1
+            // An empty map was never read (the contract has posts): it counts as read with no tail.
+            val tailRead = old.authors.isNotEmpty() && old.authorsHeight == old.high && old.high >= cut - 1
             return old.copy(
                 high = minOf(old.high, cut - 1),
                 posts = old.posts.map { it.copy(version = v12(it.version)) },

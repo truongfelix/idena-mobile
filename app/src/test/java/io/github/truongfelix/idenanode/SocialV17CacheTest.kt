@@ -119,6 +119,8 @@ class SocialV17CacheTest {
         // A map never read (its first read not done when saved) is not kept: the history reads it.
         val unread = SocialCache.fromJson(saved.put("authors", org.json.JSONObject()).put("authorsHeight", 0))!!
         assertNull(unread.olderAuthors["v12"])
+        val emptyAtHigh = SocialCache.fromJson(saved.put("authors", org.json.JSONObject()).put("authorsHeight", cut + 20))!!
+        assertTrue("its tail and map are read again", emptyAtHigh.v12TailPending)
     }
 
     @Test
