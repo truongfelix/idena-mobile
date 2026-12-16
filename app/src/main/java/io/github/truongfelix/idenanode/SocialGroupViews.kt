@@ -114,8 +114,8 @@ fun GroupEventLine(text: String) {
 /**
  * A group's members ([group]: its admin first), with the names shown ([names]); a tap on the title or a member names
  * it on this phone only, starting from the name given here before ([localTitle], [localNames]), never from the shown
- * one: saved unchanged, the admin's name and the members' own keep following their changes. Its admin changes the
- * group; anyone hides it on this phone ([onHide]).
+ * one: saved unchanged, the admin's name and the members' own keep following their changes. Anyone hides it on this
+ * phone ([onHide]). A group made before contract v7 can no longer change (Q-70).
  */
 @Composable
 fun GroupInfoDialog(
@@ -127,7 +127,6 @@ fun GroupInfoDialog(
     localNames: Map<String, String>,
     onRenameGroup: (String) -> Unit,
     onRenameMember: (String, String) -> Unit,
-    onEdit: () -> Unit,
     onHide: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -163,11 +162,7 @@ fun GroupInfoDialog(
                 }
             }
         },
-        confirmButton = {
-            if (group.key.admin == me) TextButton(onClick = { onDismiss(); onEdit() }) { Text(t(R.string.group_change)) }
-            else TextButton(onClick = onDismiss) { Text(t(R.string.common_close)) }
-        },
-        dismissButton = { if (group.key.admin == me) TextButton(onClick = onDismiss) { Text(t(R.string.common_close)) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(t(R.string.common_close)) } },
     )
     renaming?.let { who ->
         NameHereDialog(
@@ -208,20 +203,26 @@ private fun NameHereDialog(initial: String, shown: String, note: String, onSave:
 }
 
 /**
- * A new group ([key] null), or the name and members of the group of [key], for its admin: a name, the people chosen
- * (the People list, those already written with, the accounts known by name, an address or a claimed name typed), at
- * most [MAX_GROUP_MEMBERS]; sent once each one's public key is known, with its fee shown first. With nothing changed,
- * it hands out a new key alone.
+ * A new group: the people chosen (the People list, those already written with, the accounts known by name, an address
+ * or a claimed name typed), at most [MAX_GROUP_MEMBERS], each with a public key known; it opens their private
+ * conversation, each message encrypted for every one of them (contract v7, as the website: no group key, no name). A
+ * group of [key], made before contract v7, can no longer change (Q-70): only a note says so.
  */
 @Composable
 fun GroupEditView(model: SocialModel, key: String?, canSend: Boolean, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    if (key != null) {
+        Column(modifier) {
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t(R.string.common_back)) }
+                Text(t(R.string.group_change), style = MaterialTheme.typography.titleMedium)
+            }
+            Text(t(R.string.group_before_v7), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
     val me = model.myAddress.orEmpty()
-    val group = key?.let { k -> model.conversations.firstOrNull { it.key == k }?.group }
-    val before = group?.members?.filter { it != me }.orEmpty()
-    var name by rememberSaveable { mutableStateOf(group?.key?.name.orEmpty()) }
+    val chosen = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { emptyList<String>().toMutableStateList() }
     var query by rememberSaveable { mutableStateOf("") }
-    // Kept when the phone turns or the app is recreated: saving with another choice would send the wrong members.
-    val chosen = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { before.toMutableStateList() }
     LaunchedEffect(chosen.toList()) { model.lookUpKeys(chosen.toList()) }
     val noKey = chosen.filter { model.messageKeys[it] == "" }
     val looking = chosen.any { it !in model.messageKeys }
@@ -230,24 +231,15 @@ fun GroupEditView(model: SocialModel, key: String?, canSend: Boolean, onBack: ()
     val coded = rememberMessageCodeAddress(model, query)
     val holder = rememberNameHolder(query)
     val candidates = chosen.toList() + chatCandidates(query, model.people, model.conversations, me, model.names, coded ?: holder).filter { it !in chosen }
-    val changed = group == null || name.trim() != group.key.name || chosen.toSet() != before.toSet()
-    // Nothing changed in a group: the button hands out a new key alone.
-    val ready = canSend && name.isNotBlank() && chosen.isNotEmpty() && chosen.size <= MAX_GROUP_MEMBERS && noKey.isEmpty() && !looking
+    val ready = canSend && chosen.isNotEmpty() && chosen.size <= MAX_GROUP_MEMBERS && noKey.isEmpty() && !looking
     Column(modifier.imePadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t(R.string.common_back)) }
-            Text(t(if (group == null) R.string.group_new else R.string.group_change), style = MaterialTheme.typography.titleMedium)
+            Text(t(R.string.group_new), style = MaterialTheme.typography.titleMedium)
         }
         Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.take(MAX_GROUP_NAME) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(t(R.string.group_name)) },
-                singleLine = true,
-            )
             Text(
-                t(if (group == null) R.string.group_new_note else R.string.group_change_note),
+                t(R.string.group_new_note_v7),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -276,10 +268,10 @@ fun GroupEditView(model: SocialModel, key: String?, canSend: Boolean, onBack: ()
                 chosen.size > MAX_GROUP_MEMBERS -> Text(t(R.string.group_error_size, MAX_GROUP_MEMBERS), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             Button(
-                onClick = { model.saveGroup(group?.key, name, chosen.toList()) },
+                onClick = { model.openGroupChat(chosen.toList()) },
                 enabled = ready,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            ) { Text(t(if (group == null) R.string.group_create else if (changed) R.string.group_save else R.string.group_renew)) }
+            ) { Text(t(R.string.group_open_chat)) }
         }
     }
 }

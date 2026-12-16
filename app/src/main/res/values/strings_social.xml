@@ -96,6 +96,10 @@
     <string name="social_file_image">image</string>
     <string name="social_file_picture">picture</string>
     <string name="social_error_no_key">no public key for every person of the conversation</string>
+    <string name="social_error_own_key">the node did not give the account\'s key</string>
+    <string name="social_what_public_message">Public message</string>
+    <string name="social_confirm_private">Only the people in the conversation can read it. That you sent a message, when, its size and how many people it goes to are public and stay on the blockchain for good, signed by your identity %1$s.</string>
+    <string name="social_confirm_clear">Only the people in the conversation can read it. Who they are, that you sent a message, when and its size are public and stay on the blockchain for good, signed by your identity %1$s.</string>
     <string name="social_error_parts">the node encrypted %1$d parts for %2$d participants</string>
     <string name="social_error_topic_name">\"%1$s\" is not a topic name (a-z, 0-9 and _, 3 to 21 characters)</string>
     <string name="social_error_balance">up to %1$s iDNA needed, the balance is %2$s</string>
@@ -309,6 +313,10 @@
     <plurals name="social_message_detail">
         <item quantity="one">A private message to %1$d person</item>
         <item quantity="other">A private message to %1$d people</item>
+    </plurals>
+    <plurals name="social_public_message_detail">
+        <item quantity="one">A public message to %1$d person</item>
+        <item quantity="other">A public message to %1$d people</item>
     </plurals>
     <plurals name="social_in_flight">
         <item quantity="one">%1$d action waiting for a block</item>

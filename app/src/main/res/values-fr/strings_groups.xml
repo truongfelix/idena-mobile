@@ -72,4 +72,12 @@
     </plurals>
     <string name="chat_channel_name">Messages</string>
     <string name="chat_channel_description">Nouveaux messages privés quand l\'app est fermée, une notification par discussion</string>
+    <string name="group_new_note_v7">Chaque message part vers toutes les personnes choisies en une seule transaction, chiffré pour chacune. La conversation apparaît aussi sur le site Idena Social.</string>
+    <string name="group_open_chat">Ouvrir la conversation de groupe</string>
+    <string name="group_before_v7">Ce groupe a été créé avant la mise à jour d\'Idena Social : il ne peut plus recevoir de messages. Créez un nouveau groupe avec les mêmes personnes pour continuer.</string>
+    <string name="chat_kind_private">Privé</string>
+    <string name="chat_kind_clear">Privé, destinataires visibles</string>
+    <string name="chat_kind_public">Public</string>
+    <string name="chat_note_clear">Seules les personnes de la discussion peuvent lire le texte. Qui écrit, à qui, quand et la longueur du message sont publics, pour toujours sur la chaîne.</string>
+    <string name="chat_note_public">Tout le monde peut lire ces messages : le texte, qui écrit, à qui et quand sont publics, pour toujours sur la chaîne.</string>
 </resources>

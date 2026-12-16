@@ -10,6 +10,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.truongfelix.idenanode.go.mobile.Mobile
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
 import java.math.BigDecimal
 import java.util.concurrent.ConcurrentHashMap
@@ -106,6 +109,8 @@ class PendingPost(
     val memberExtra: MemberExtra? = null,
     /** Run once the node took it: a message's text then leaves its conversation. */
     val onSent: () -> Unit = {},
+    /** For a message of contract v7: its kind ([KIND_PRIVATE], [KIND_CLEAR], [KIND_PUBLIC]), who can read it. */
+    val privacy: String? = null,
 ) {
     val totalFee: BigDecimal
         get() = fee.fee + files.sumOf { it.fee }
@@ -202,19 +207,30 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
         prepare(t(R.string.social_what_delete), SocialPosting.deletePost(postId), t(R.string.social_delete_detail))
 
     /**
-     * A private message [text] to [recipients] (lowercase, the account left out), with their public [keys] in the same
-     * order ([findPublicKey]): the plain message in idena.social's format ([plainMessage]), encrypted by the node for the
-     * account and each recipient (social_encrypt), then sendMessage with the website's 0.00002 iDNA.
+     * A message [text] to [recipients] (lowercase, the account left out) in the website's format of contract v7
+     * ([messageContent]): [kind] private (recipients hidden), clear (recipients shown) or public; the two private kinds
+     * need the recipients' public [keys] in the same order ([findPublicKey]). Sent with no coins.
      */
-    fun prepareMessage(recipients: List<String>, keys: List<String>, text: String, onSent: () -> Unit = {}) = prepareWith(t(R.string.social_what_message)) { posting, from ->
-        val me = from.lowercase()
-        val others = recipients.filter { it != me }.ifEmpty { listOf(me) }
-        if (keys.size != others.size) throw IOException(t(R.string.social_error_no_key))
-        val plain = plainMessage(me, others, text)
-        val parts = posting.encrypt(keys, plain)
-        if (parts.size != others.size + 1) throw IOException(t(R.string.social_error_parts, parts.size, others.size + 1))
-        val call = SocialPosting.message(sendMessageArgument(parts, keccak256Hex(plain)))
-        PendingPost(t(R.string.social_what_message), call, from, posting.estimate(from, call), tp(R.plurals.social_message_detail, others.size, others.size), onSent = onSent)
+    fun prepareMessage(recipients: List<String>, keys: List<String>, text: String, kind: String = KIND_PRIVATE, onSent: () -> Unit = {}) {
+        val what = if (kind == KIND_PUBLIC) t(R.string.social_what_public_message) else t(R.string.social_what_message)
+        prepareWith(what) { posting, from ->
+            val me = from.lowercase()
+            val others = recipients.filter { it != me }.ifEmpty { listOf(me) }
+            val content = messageContent(kind, me, others, keys, text, ::ownPublicKey) { k, participants, plain -> Mobile.encryptMessage(k.toLong(), participants, plain) }
+            val call = SocialPosting.message17(content, kind == KIND_PUBLIC)
+            val detail = if (kind == KIND_PUBLIC) tp(R.plurals.social_public_message_detail, others.size, others.size)
+            else tp(R.plurals.social_message_detail, others.size, others.size)
+            PendingPost(what, call, from, posting.estimate(from, call), detail, onSent = onSent, privacy = kind)
+        }
+    }
+
+    /** The account's own public key (65 bytes, hex), from the phone's node key; null when it cannot be read. */
+    private fun ownPublicKey(): String? = runCatching { NodeKeys.files(context).read() }.getOrNull()?.let { key ->
+        try {
+            Mobile.privateKeyPublicKey(key).ifEmpty { null }
+        } finally {
+            key.fill(0)
+        }
     }
 
     /**
@@ -471,6 +487,31 @@ class SentList {
         scannedThrough = height
         if (items.any { it.height != null && it.height <= height }) items = items.filter { it.height == null || it.height > height }
     }
+}
+
+/**
+ * The content of a message of contract v7 from [me] to [others] (lowercase; [me] alone for a note to oneself) in the
+ * website's format: a public one written here ([encodePublicMessage]); a private or clear one encrypted by [encrypt]
+ * (the node library's EncryptMessage: kind byte, participants JSON, body) for each participant's key, the account's own
+ * first ([ownKey], checked against [me]) so that it reads what it sent, then [keys] in the order of [others].
+ */
+fun messageContent(
+    kind: String,
+    me: String,
+    others: List<String>,
+    keys: List<String>,
+    text: String,
+    ownKey: () -> String?,
+    encrypt: (Int, String, ByteArray) -> ByteArray,
+): ByteArray {
+    val participants = listOf(me) + others
+    val body = MessageBody(text)
+    if (kind == KIND_PUBLIC) return encodePublicMessage(participants, body)
+    if (keys.size != others.size || keys.any { it.isEmpty() }) throw IOException(t(R.string.social_error_no_key))
+    val own = ownKey()?.takeIf { addressOfPublicKey(it) == me } ?: throw IOException(t(R.string.social_error_own_key))
+    val list = JSONArray(participants.mapIndexed { i, address -> JSONObject().put("address", address).put("pubkey", if (i == 0) own else keys[i - 1]) })
+    val plain = bodyJson(body, if (kind == KIND_PRIVATE) participants else null)
+    return encrypt(kindByte(kind), list.toString(), plain.toByteArray(Charsets.UTF_8))
 }
 
 /** Thrown when a paid action is asked with an empty balance: the screen explains instead of an error. */

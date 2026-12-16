@@ -243,6 +243,15 @@ class SocialPosting(private val rpc: NodeRpc) {
 
         fun message(argument: String) = SocialCall("sendMessage", argument, MESSAGE_AMOUNT)
 
+        /**
+         * A message of contract v7 (SocialMessageFormat.kt): the website's '{}' first, then [content] as raw bytes; sent
+         * with no coins, as the website (Q-70). [isPublic]: sendPublicMessage, else sendMessage.
+         */
+        fun message17(content: ByteArray, isPublic: Boolean) = SocialCall(
+            if (isPublic) "sendPublicMessage" else "sendMessage", null, POST_AMOUNT,
+            args = listOf("string" to "{}", "hex" to bytesToHex(content)),
+        )
+
 
         /** The type of a storeToIpfs transaction (types.StoreToIpfsTx). */
         private const val STORE_TO_IPFS_TX = 0x15

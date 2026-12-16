@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -188,10 +189,36 @@ private fun ConversationRow(conversation: Conversation, title: String, me: Strin
     }
 }
 
+/** What a conversation shows of who reads it, by its [kind] of contract v7 ([kindOfConversation]). */
+fun conversationNote(kind: String): String = when (kind) {
+    KIND_PUBLIC -> t(R.string.chat_note_public)
+    KIND_CLEAR -> t(R.string.chat_note_clear)
+    else -> t(R.string.socialb_privacy_note)
+}
+
+/**
+ * The kind of a new conversation's messages (contract v7, Q-70): private, the recipients hidden (the default, as the
+ * website); private with the recipients shown; public, anyone can read it. Each on its own line (French is longer).
+ */
+@Composable
+private fun MessageKindChoice(kind: String, onChange: (String) -> Unit) {
+    Column {
+        listOf(KIND_PRIVATE to R.string.chat_kind_private, KIND_CLEAR to R.string.chat_kind_clear, KIND_PUBLIC to R.string.chat_kind_public)
+            .forEach { (value, label) ->
+                Row(Modifier.fillMaxWidth().clickable { onChange(value) }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = kind == value, onClick = { onChange(value) })
+                    Text(t(label), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        Text(conversationNote(kind), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /**
  * The conversation of [key]: who it is with (ⓘ: what the public sees), its messages, oldest first, the account's on
  * the right; Accept for a request; and the box to answer, sent to every other participant after the fee is shown.
- * A conversation with no message yet opens with the keyboard.
+ * With no message yet it opens with the keyboard and the choice of its kind ([MessageKindChoice]); a group made
+ * before contract v7 is read only.
  */
 @Composable
 fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend: Boolean, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -199,21 +226,22 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
     val conversation = model.conversations.firstOrNull { it.key == key }
     val group = conversation?.group
     val names = model.chatNames(key)
-    val others = conversation?.others ?: key.split('-').filter { it != me }.ifEmpty { listOf(me) }
+    val others = conversation?.others ?: peopleOfConversation(key).split('-').filter { it != me }.ifEmpty { listOf(me) }
     val messages = conversation?.messages.orEmpty()
+    // Contract v7: "clear:" and "public:" keys hold those kinds' conversations, the others private.
+    val kind = kindOfConversation(key)
+    // A public message is not encrypted: no key to look up. A group made before v7 gets no new message.
+    val needsKeys = !isGroupKey(key) && kind != KIND_PUBLIC
     // The text is the model's: it stays while the conversation is closed, another tab shown or the node panel open.
     val draft = model.chatDrafts[key].orEmpty()
     val setDraft = { text: String -> model.chatDrafts[key] = text }
     // The text stays until the node took the message (the fee's dialog can be cancelled): sent, it waits for its block.
     // A group's messages need no member's key: they are encrypted with the group's.
-    LaunchedEffect(key) { if (!isGroupKey(key)) model.lookUpKeys(others) }
-    val noKey = if (isGroupKey(key)) emptyList() else others.filter { model.messageKeys[it] == "" }
-    val looking = !isGroupKey(key) && others.any { it !in model.messageKeys }
+    LaunchedEffect(key) { if (needsKeys) model.lookUpKeys(others) }
+    val noKey = if (!needsKeys) emptyList() else others.filter { model.messageKeys[it] == "" }
+    val looking = needsKeys && others.any { it !in model.messageKeys }
     // A group hidden on this phone (shown again from Social settings).
     val outOfGroup = isGroupKey(key) && group == null
-    // Removed by the group's admin: told by a notice under the key before the change.
-    val removedMe = conversation?.removedMe == true
-    val groupSend = model.groupSend?.takeIf { it.first == key }?.second
     LaunchedEffect(conversation?.last?.hash) {
         if (messages.isNotEmpty()) listState.scrollToItem(messages.size)
         conversation?.let { model.chats.markSeen(it) }
@@ -260,6 +288,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                         }
                     }
                     if (messages.isEmpty()) Text(t(R.string.socialb_no_message_yet), style = MaterialTheme.typography.bodyMedium)
+                    if (messages.isEmpty() && !isGroupKey(key)) MessageKindChoice(kind) { model.switchChatKind(key, it) }
                 }
             }
             items(messages, key = { it.hash }) { message ->
@@ -270,23 +299,14 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
         Column(Modifier.padding(horizontal = 16.dp)) {
             when {
                 outOfGroup -> Text(t(R.string.chat_hidden), Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
-                removedMe -> Text(
-                    t(R.string.group_removed_note),
-                    Modifier.padding(vertical = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                groupSend == GroupSendStep.Reading ->
-                    Text(t(R.string.group_reading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                groupSend == GroupSendStep.Behind ->
-                    Text(t(R.string.group_behind), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                isGroupKey(key) -> Text(t(R.string.group_before_v7), Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
                 noKey.isNotEmpty() -> {
                     Text(noKeyText(noKey, model.names), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     if (noKey.size == 1) TextButton(onClick = { addingCode = noKey.first() }) { Text(t(R.string.msgcode_add)) }
                 }
                 looking -> Text(t(R.string.socialb_looking_up_keys), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!outOfGroup && !removedMe) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!isGroupKey(key)) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { setDraft(it.take(MAX_MESSAGE)) },
@@ -299,8 +319,8 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                 // Sending does not accept a request: once the message is in a block, the conversation holds one of the
                 // account's and leaves Requests ([conversations]); a send that fails leaves it there.
                 FilledIconButton(
-                    onClick = { if (conversation?.group != null) model.sendGroupMessage(conversation, draft.trim()) else model.sendMessage(others, draft.trim(), key) },
-                    enabled = canSend && draft.isNotBlank() && noKey.isEmpty() && !looking && groupSend != GroupSendStep.Reading,
+                    onClick = { model.sendMessage(others, draft.trim(), key) },
+                    enabled = canSend && draft.isNotBlank() && noKey.isEmpty() && !looking,
                     modifier = Modifier.padding(bottom = 4.dp).size(SEND_BUTTON),
                 ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = t(R.string.common_send)) }
             }
@@ -316,14 +336,13 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
             localNames = model.chats.store.memberNames[key].orEmpty(),
             onRenameGroup = { model.chats.setGroupName(key, it) },
             onRenameMember = { member, name -> model.chats.setMemberName(key, member, name) },
-            onEdit = { model.open(SocialPage.GroupEdit(key)) },
             onHide = { hiding = true },
             onDismiss = { privacy = false },
         )
     } else if (privacy) {
         AlertDialog(
             onDismissRequest = { privacy = false },
-            text = { Text(t(R.string.socialb_privacy_note)) },
+            text = { Text(conversationNote(kind)) },
             confirmButton = { TextButton(onClick = { privacy = false }) { Text(t(R.string.common_ok)) } },
             // A conversation with messages hides on this phone; shown again from Social settings, or by writing again.
             dismissButton = conversation?.let { { TextButton(onClick = { privacy = false; hiding = true }) { Text(t(R.string.chat_hide)) } } },

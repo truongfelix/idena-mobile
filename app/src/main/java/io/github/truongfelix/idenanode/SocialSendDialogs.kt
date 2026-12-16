@@ -36,7 +36,14 @@ private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.
  */
 fun confirmText(pending: PendingPost): String = buildString {
     pending.detail?.let { append(it).append(". ") }
-    append(t(R.string.social_confirm_public, shortAddress(pending.from)))
+    // Who can read a message of contract v7, by its kind; anything else is public.
+    append(
+        when (pending.privacy) {
+            KIND_PRIVATE -> t(R.string.social_confirm_private, shortAddress(pending.from))
+            KIND_CLEAR -> t(R.string.social_confirm_clear, shortAddress(pending.from))
+            else -> t(R.string.social_confirm_public, shortAddress(pending.from))
+        },
+    )
     for (file in pending.files) {
         if (file.stored) {
             append("\n\n").append(t(R.string.social_confirm_file_stored, file.shownName))

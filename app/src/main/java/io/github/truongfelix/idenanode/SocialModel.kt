@@ -543,7 +543,10 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     private val allConversations: List<Conversation> by derivedStateOf {
         myAddress?.let { me ->
             val store = chats.store
-            visibleConversations(conversations(store.chatLines, me, people, store.groupKeys), blocked)
+            // Community moderation, while on, drops the public messages it hides (droppedByModeration).
+            val lines = if (!moderation.on) store.chatLines
+            else store.chatLines.filter { !droppedByModeration(it, moderation.state, moderation.epoch) }
+            visibleConversations(conversations(lines, me, people, store.groupKeys), blocked)
         }.orEmpty()
     }
 
@@ -572,7 +575,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         withContext(Dispatchers.IO) {
             chats.load(me)
             // A node that does not answer, or without social_decrypt: tried again after the next scan step.
-            runCatching { chats.update(calls, current.high, rpc(context)) }
+            runCatching { chats.update(calls, current.messages17, current.high, rpc(context)) }
         }
     }
 
@@ -620,9 +623,32 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
 
     /** Sends [text] to [others] (lowercase) once each one's public key is known. */
     fun sendMessage(others: List<String>, text: String, conversation: String) {
+        // The conversation's kind (contract v7): a public message is not encrypted and needs no key.
+        val kind = kindOfConversation(conversation)
         val keys = others.map { messageKeys[it].orEmpty() }
-        if (keys.any { it.isEmpty() }) return
-        sending.prepareMessage(others, keys, text) { chatDrafts.remove(conversation) }
+        if (kind != KIND_PUBLIC && keys.any { it.isEmpty() }) return
+        sending.prepareMessage(others, keys, text, kind) { chatDrafts.remove(conversation) }
+    }
+
+    /** Opens the private conversation of the account with [others] (lowercase): a new group, as on the website. */
+    fun openGroupChat(others: List<String>) {
+        val me = myAddress ?: return
+        val key = conversationKey(others + me)
+        chats.setHidden(key, false)
+        // The group's form gives way to its conversation: Back then goes to the list.
+        if (pages.lastOrNull() is SocialPage.GroupEdit) pages.removeAt(pages.lastIndex)
+        open(SocialPage.Chat(key))
+    }
+
+    /**
+     * The conversation shown, with no message yet, takes another kind ([conversationKeyOf]: private, clear or public)
+     * for the same people, in place of the page shown.
+     */
+    fun switchChatKind(key: String, kind: String) {
+        val people = peopleOfConversation(key)
+        val next = SocialPage.Chat(if (kind == KIND_PRIVATE) people else "$kind:$people")
+        val last = pages.lastIndex
+        if (last >= 0 && pages[last] == SocialPage.Chat(key)) pages[last] = next else open(next)
     }
 
     /** Takes [conversation] out of Requests: its people (a group's admin) are marked to message ([Person.message]). */

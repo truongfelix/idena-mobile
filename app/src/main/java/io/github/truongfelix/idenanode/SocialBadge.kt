@@ -121,7 +121,7 @@ object SocialBadge {
         scanned = next
         // A node that fails to open the messages leaves the other news as they are.
         if (NotifyKind.Messages in notify) {
-            runCatching { ChatNotifications.check(context, rpc, me, next.messages, SocialStore.people(context)) }
+            runCatching { ChatNotifications.check(context, rpc, me, next.messages, next.messages17, SocialStore.people(context)) }
                 .onFailure { android.util.Log.w("SocialBadge", "messages: $it") }
         }
         val alerted = runCatching { alertedFile(context).readText().trim().toLong() }.getOrNull()

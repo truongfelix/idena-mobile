@@ -164,17 +164,15 @@ object ChatNotifications {
      * away until then), and removes those read or hidden.
      */
     @Synchronized
-    fun check(context: Context, rpc: NodeRpc, me: String, calls: List<MessageCall>, people: Map<String, Person>) {
+    fun check(context: Context, rpc: NodeRpc, me: String, calls: List<MessageCall>, calls17: List<Message17Call>, people: Map<String, Person>) {
         val saved = runCatching { ChatStore.fromJson(JSONObject(SocialChats.file(context, me).readText())) }.getOrDefault(ChatStore())
         val mine = opened?.takeIf { it.first == me }?.second
             ?: runCatching { ChatStore.fromJson(JSONObject(openedFile(context, me).readText())) }.getOrNull()
-        val store = readNewMessages(withOpened(saved, mine), calls, me) { chunk ->
-            rpc.batch("social_decrypt", chunk.map { JSONArray().put(JSONObject().put("parts", JSONArray(it.parts))) }).map { it as? JSONObject }
-        }
+        val store = readNewMessages(withOpened(saved, mine), calls, me, nodeDecrypt(rpc), calls17, nodeOpenKeys(rpc))
         if (store != withOpened(saved, mine)) runCatching { openedFile(context, me).writeText(store.toJson().toString()) }
         opened = me to store
         val state = announced(context, me)
-        val since = state?.first ?: calls.maxOfOrNull { it.height } ?: 0
+        val since = state?.first ?: (calls.map { it.height } + calls17.map { it.height }).maxOrNull() ?: 0
         val posted = state?.second.orEmpty()
         val notices = chatNotices(store, me, people).filter { it.newest.first > since }
         val manager = context.getSystemService(NotificationManager::class.java)
