@@ -71,22 +71,50 @@ class SocialV17CacheTest {
     }
 
     @Test
-    fun aScanLeftBeforeTheSwitchReadsV12sLastBlocksThenV17sThenV12sTailAndMapOnce() {
+    fun aScanLeftBeforeTheSwitchReadsV12sLastBlocksThenV17sThenV12sTailInTheBackground() {
         val read = SocialCache.fromJson(v12Scan(cut - 100))!!
         assertEquals(cut - 100, read.high)
         assertNull("its map was read before the switch", read.olderAuthors["v12"])
-        assertEquals(-1L, read.v12AuthorsHeight)
+        assertTrue("not before v7's scan reached the switch", !read.v12TailPending)
         val source = Source(cut + 50, v12Authors = mapOf(1L to a, 2L to b, 3L to a, 4L to b))
-        val next = checkNewBlocks(read, source) {}
-        assertEquals(listOf(Triple(cut - 99, cut - 1, "v12"), Triple(cut, cut + 50, "v17"), Triple(cut, cut + 50, "v12")), source.ranges)
-        assertEquals(listOf("v12", "v17"), source.authorReads)
+        var next = checkNewBlocks(read, source) {}
+        assertEquals("v7's feed waits for no tail", listOf(Triple(cut - 99, cut - 1, "v12"), Triple(cut, cut + 50, "v17")), source.ranges)
+        assertEquals(listOf("v17"), source.authorReads)
+        assertEquals(cut + 50, next.authorsHeight)
+        assertTrue(next.v12TailPending)
+        // The background step: the tail up to the head, then v12's map at that head; once.
+        next = readV12Tail(next, source) {}
+        assertEquals(Triple(cut, cut + 50, "v12"), source.ranges.last())
+        assertEquals(listOf("v17", "v12"), source.authorReads)
         assertEquals(4, next.olderAuthors["v12"]!!.size)
         assertEquals(cut + 50, next.v12AuthorsHeight)
-        assertEquals(cut + 50, next.authorsHeight)
-        // Read once: the next pass reads no map of v12.
-        val later = Source(cut + 60)
-        checkNewBlocks(next, later) {}
-        assertEquals(listOf("v17"), later.authorReads)
+        assertTrue(!next.v12TailPending)
+        assertEquals(next, readV12Tail(next, Source(cut + 60)) {})
+    }
+
+    @Test
+    fun v12sTailIsReadInBatchesItsMessagesLeftOut() {
+        val start = SocialCache(low = cut, high = cut + 10, posts = emptyList(), authors = emptyMap(), authorsHeight = cut + 10)
+        val message = MessageCall("m", cut + 3, cut + 3, 0, a, listOf("x", "y"), "0".repeat(64))
+        val tailPost = post("t", a, cut + 2, version = "v12")
+        val source = object : SocialSource by Source(cut + 10, v12Authors = mapOf(1L to a)) {
+            override fun batchSize() = 6L
+            override fun calls(from: Long, to: Long, version: SocialVersion) =
+                BlockCalls(listOf(tailPost).filter { it.height in from..to }, emptyList(), messages = listOf(message).filter { it.height in from..to })
+        }
+        var next = readV12Tail(start, source) {}
+        assertEquals("a batch a step", cut + 5, next.v12High)
+        assertTrue(next.v12TailPending)
+        next = readV12Tail(next, source) {}
+        assertEquals(cut + 10, next.v12AuthorsHeight)
+        assertEquals(listOf("t"), next.posts.map { it.hash })
+        assertTrue("older apps' messages to v12 after the switch are not read", next.messages.isEmpty())
+        // A converted scan keeps none either.
+        val saved = SocialCache(
+            low = HISTORY_START, high = cut + 20, posts = emptyList(), authors = emptyMap(), authorsHeight = cut + 20,
+            messages = listOf(message, message.copy(hash = "old", height = cut - 3)),
+        ).toJson().put("contract", V12_CONTRACT).put("version", 6)
+        assertEquals(listOf("old"), SocialCache.fromJson(saved)!!.messages.map { it.hash })
     }
 
     @Test

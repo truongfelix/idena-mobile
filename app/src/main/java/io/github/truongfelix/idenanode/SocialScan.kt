@@ -72,6 +72,10 @@ data class SocialCache(
     val messagesPending: Boolean
         get() = messagesLow > maxOf(low, MESSAGES_FROM, messagesFloor)
 
+    /** Whether v12's tail and its author map are still to read ([readV12Tail]): once v7's scan reached the switch. */
+    val v12TailPending: Boolean
+        get() = v12AuthorsHeight < 0 && high >= SOCIAL_FIRST_BLOCK - 1
+
     /** Whether the scan reached the first block of idena.social's history. */
     val historyDone: Boolean
         get() = low <= HISTORY_START
@@ -224,6 +228,8 @@ data class SocialCache(
                 authors = emptyMap(),
                 authorsHeight = minOf(old.authorsHeight, cut - 1),
                 olderAuthors = old.olderAuthors - V12_VERSION.name + (if (tailRead) mapOf(V12_VERSION.name to old.authors) else emptyMap()),
+                // Its messages from the switch on are not read, as before v7 (older apps' messages to v12).
+                messages = old.messages.filter { it.height < cut },
                 messagesLow = minOf(old.messagesLow, cut),
                 v12High = maxOf(old.high, cut - 1),
                 v12AuthorsHeight = if (tailRead) old.high else -1,
@@ -379,8 +385,6 @@ fun checkNewBlocks(
             next = next.plus(source.calls(next.high + 1, to, version)).copy(high = to)
             save(next)
         }
-        // v12's tail and its author map, once v7's scan reached the switch.
-        if (next.high >= SOCIAL_FIRST_BLOCK - 1) next = readV12Tail(next, source, head, keepGoing, save)
         val authors = source.authors()
         if (source.head() == head) {
             next = next.copy(authors = authors, authorsHeight = head)
@@ -393,24 +397,22 @@ fun checkNewBlocks(
 }
 
 /**
- * Reads contract v12's calls after those read for it ([SocialCache.v12High]) up to [head], in batches saved as they
- * complete, then its author map at that head: kept when the head did not move meanwhile, else the next pass reads the
- * few new blocks and tries again. Done once ([SocialCache.v12AuthorsHeight]). Older apps still write to v12; its calls
- * after the switch stay hidden ([SocialCache.feed]), they only make its ids count down from its newest post.
+ * One step of reading contract v12's tail, a background pass beside the history ([SocialCache.v12TailPending]): a
+ * batch of its calls after those read for it ([SocialCache.v12High]), saved; once they reach the node's head, its
+ * author map at that head, kept when the head did not move meanwhile (else the next step reads the few new blocks and
+ * tries again). Older apps still write to v12; its posts and tips after the switch stay hidden ([SocialCache.feed]),
+ * they only make its ids count down from its newest post; its messages there are not read, as before v7.
  */
-fun readV12Tail(cache: SocialCache, source: SocialSource, head: Long, keepGoing: () -> Boolean, save: (SocialCache) -> Unit): SocialCache {
-    if (cache.v12AuthorsHeight >= 0) return cache
+fun readV12Tail(cache: SocialCache, source: SocialSource, save: (SocialCache) -> Unit): SocialCache {
+    if (!cache.v12TailPending) return cache
+    val head = source.head()
     var next = cache
-    while (next.v12High < head) {
-        if (!keepGoing()) return next
-        val from = next.v12High + 1
+    if (next.v12High < head) {
         val to = minOf(next.v12High + source.batchSize(), head)
-        val found = source.calls(from, to, V12_VERSION)
-        next = next.copy(
-            posts = next.posts + found.posts, tips = next.tips + found.tips, messages = next.withMessages(found.messages),
-            keys = found.keys + next.keys, v12High = to,
-        )
+        val found = source.calls(next.v12High + 1, to, V12_VERSION)
+        next = next.copy(posts = next.posts + found.posts, tips = next.tips + found.tips, keys = found.keys + next.keys, v12High = to)
         save(next)
+        if (to < head) return next
     }
     val authors = source.authors(V12_VERSION)
     if (source.head() != head) return next
