@@ -441,11 +441,11 @@ class SocialTest {
         val saved = SocialCache(V12_FIRST_BLOCK, 11_000_000, listOf(post("h", a, "hi", 1, height = 11_000_000)), mapOf(1L to a), 11_000_000, listOf(tip("t", b, "1", "1", "1", 11_000_000)))
             .toJson().put("contract", V12_CONTRACT).put("version", 3).apply { remove("olderAuthors") }
         val cache = SocialCache.fromJson(JSONObject(saved.toString()))!!
-        // Its map was read before v7 came: v12's posts wait for it to be read once (checkNewBlocks).
-        assertEquals(emptyMap<String, Map<Long, String>>(), cache.olderAuthors)
-        assertEquals(emptyList<String>(), cache.feed().map { it.call.hash })
+        // Its map, read before v7 came, stays v12's: its posts show, counted from its first, until the tail's map.
+        assertEquals(mapOf("v12" to mapOf(1L to a)), cache.olderAuthors)
+        assertEquals(-1L, cache.v12AuthorsHeight)
+        assertEquals(listOf("h"), cache.feed().map { it.call.hash })
         assertEquals(listOf("v12", "v12"), cache.posts.map { it.version } + cache.tips.map { it.version })
-        assertEquals(listOf("h"), cache.copy(olderAuthors = mapOf("v12" to mapOf(1L to a))).feed().map { it.call.hash })
         assertFalse("the older contracts come next", cache.historyDone)
         assertEquals(SocialCache.VERSION, cache.toJson().getInt("version"))
     }

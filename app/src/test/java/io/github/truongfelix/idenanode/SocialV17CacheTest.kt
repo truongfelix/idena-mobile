@@ -74,7 +74,8 @@ class SocialV17CacheTest {
     fun aScanLeftBeforeTheSwitchReadsV12sLastBlocksThenV17sThenV12sTailInTheBackground() {
         val read = SocialCache.fromJson(v12Scan(cut - 100))!!
         assertEquals(cut - 100, read.high)
-        assertNull("its map was read before the switch", read.olderAuthors["v12"])
+        assertEquals("its map, read before the switch, stays until the tail's", 3, read.olderAuthors["v12"]!!.size)
+        assertEquals(-1L, read.v12AuthorsHeight)
         assertTrue("not before v7's scan reached the switch", !read.v12TailPending)
         val source = Source(cut + 50, v12Authors = mapOf(1L to a, 2L to b, 3L to a, 4L to b))
         var next = checkNewBlocks(read, source) {}
@@ -93,7 +94,7 @@ class SocialV17CacheTest {
     }
 
     @Test
-    fun v12sTailIsReadInBatchesItsMessagesLeftOut() {
+    fun v12sTailIsReadInBatchesWithItsMessages() {
         val start = SocialCache(low = cut, high = cut + 10, posts = emptyList(), authors = emptyMap(), authorsHeight = cut + 10)
         val message = MessageCall("m", cut + 3, cut + 3, 0, a, listOf("x", "y"), "0".repeat(64))
         val tailPost = post("t", a, cut + 2, version = "v12")
@@ -108,13 +109,13 @@ class SocialV17CacheTest {
         next = readV12Tail(next, source) {}
         assertEquals(cut + 10, next.v12AuthorsHeight)
         assertEquals(listOf("t"), next.posts.map { it.hash })
-        assertTrue("older apps' messages to v12 after the switch are not read", next.messages.isEmpty())
-        // A converted scan keeps none either.
+        assertEquals("someone on an older app writing after the switch", listOf("m"), next.messages.map { it.hash })
+        // A converted scan keeps them too.
         val saved = SocialCache(
             low = HISTORY_START, high = cut + 20, posts = emptyList(), authors = emptyMap(), authorsHeight = cut + 20,
             messages = listOf(message, message.copy(hash = "old", height = cut - 3)),
         ).toJson().put("contract", V12_CONTRACT).put("version", 6)
-        assertEquals(listOf("old"), SocialCache.fromJson(saved)!!.messages.map { it.hash })
+        assertEquals(setOf("old", "m"), SocialCache.fromJson(saved)!!.messages.map { it.hash }.toSet())
     }
 
     @Test
@@ -163,6 +164,14 @@ class SocialV17CacheTest {
         assertTrue(cache.low > V12_VERSION.from)
         // Without its tail and map read, v12 waits for the history, as before.
         assertTrue(cache.copy(v12AuthorsHeight = -1).feed().isEmpty())
+    }
+
+    @Test
+    fun theBarReadsOlderPostsWhileV12sTailIsPending() {
+        val node = NodeView(peers = 5, syncing = false, currentBlock = 1_000, highestBlock = 1_000, validation = false)
+        val done = SocialCache(low = HISTORY_START, high = cut + 10, posts = emptyList(), authors = emptyMap(), authorsHeight = cut + 10)
+        assertEquals(Health.Warn, scanState(node, true, cut + 10, done).health)
+        assertEquals(BarState(Health.Good, "Up to date"), scanState(node, true, cut + 10, done.copy(v12AuthorsHeight = cut + 10)))
     }
 
     @Test
