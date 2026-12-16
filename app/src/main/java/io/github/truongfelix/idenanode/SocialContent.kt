@@ -102,6 +102,10 @@ fun PostContent(
     selectable: Boolean = false,
     inThread: Boolean = false,
 ) {
+    if (call.deleted) {
+        Note(t(R.string.social_post_deleted))
+        return
+    }
     val hidden = LocalHiding.current
     var shown by remember(call.hash) { mutableStateOf(false) }
     if (!shown && call.author != hidden.me && call.hash.lowercase() in hidden.hiding.posts) {

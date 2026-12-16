@@ -144,13 +144,18 @@ private fun BlockDialog(person: Person, onBlock: (Person) -> Unit, onDismiss: ()
     )
 }
 
-/** What ⋯ of a post, reply or comment of another can do: hide it, block its author, block its topic. */
+/**
+ * What ⋯ of a post, reply or comment of another can do: hide it, block its author, block its topic; of one's own v7
+ * post: delete it ([onDelete], its id; while [canAct]).
+ */
 class PostMenu(
     val me: String?,
     val person: (String) -> Person,
     val onHide: (hash: String, hide: Boolean) -> Unit,
     val onBlock: (Person) -> Unit,
     val onBlockTopic: (String) -> Unit,
+    val canAct: Boolean = false,
+    val onDelete: (Long) -> Unit = {},
 )
 
 /** The post menu of the Social tab; none: no ⋯ (as in the editor). */
@@ -158,12 +163,15 @@ val LocalPostMenu = staticCompositionLocalOf<PostMenu?> { null }
 
 /**
  * ⋯ at the top right of [call] (a post, reply or comment, not one's own): Hide (or Show again), Mute (or Unmute) its
- * author, Block its author (asked first), Block its topic.
+ * author, Block its author (asked first), Block its topic. On one's own v7 post: Delete post… ([OwnPostMenuButton]).
  */
 @Composable
 fun PostMenuButton(call: PostCall) {
     val menu = LocalPostMenu.current ?: return
-    if (call.author == menu.me) return
+    if (call.author == menu.me) {
+        OwnPostMenuButton(call, menu)
+        return
+    }
     var open by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     var moderating by remember { mutableStateOf<ModerationDialog?>(null) }
@@ -202,6 +210,27 @@ fun PostMenuButton(call: PostCall) {
     }
     if (asking) BlockDialog(menu.person(call.author), menu.onBlock) { asking = false }
     ModerationDialogView(moderating) { moderating = null }
+}
+
+/**
+ * ⋯ on one's own post, reply or comment of contract v7: Delete post…, its fee and what deleting means (copies stay on
+ * the chain) shown before anything is sent. None on an older contract's (read only) or a deleted one.
+ */
+@Composable
+private fun OwnPostMenuButton(call: PostCall, menu: PostMenu) {
+    if (!call.isV17 || call.deleted) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, Modifier.size(28.dp)) {
+            Icon(Icons.Filled.MoreVert, contentDescription = t(R.string.common_more), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(t(R.string.social_delete_item)) }, enabled = menu.canAct, onClick = {
+                open = false
+                menu.onDelete(call.id)
+            })
+        }
+    }
 }
 
 /** The accounts blocked, each with Unblock; a tap on one opens its profile. */

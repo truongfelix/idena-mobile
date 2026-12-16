@@ -99,8 +99,9 @@ class PendingPost(
     val files: List<IpfsFile> = emptyList(),
     /** Whether sending it ends the editor's draft (kept until the block, put back if the send fails). */
     val fromEditor: Boolean = false,
-    /** For a like: the post, reply or comment it likes. */
+    /** For a like or an unlike ([like] false): the post, reply or comment it likes or no longer likes. */
     val likeOf: Long? = null,
+    val like: Boolean = true,
     /** For a profile call from a vouched member: the extra amount it sends, burned by the contract. */
     val memberExtra: MemberExtra? = null,
     /** Run once the node took it: a message's text then leaves its conversation. */
@@ -188,6 +189,17 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
         val call = if (likeOf != null) SocialPosting.like(likeOf) else SocialPosting.post(makePostArgument(message, target.replyTo, target.channel))
         prepareWith(what) { posting, from -> PendingPost(what, call, from, posting.estimate(from, call), null, likeOf = likeOf) }
     }
+
+    /** Takes back the account's like of v7 post, reply or comment [postId] (contract v7's unlike). */
+    fun prepareUnlike(postId: Long) {
+        val what = t(R.string.social_what_unlike)
+        val call = SocialPosting.like(postId, like = false)
+        prepareWith(what) { posting, from -> PendingPost(what, call, from, posting.estimate(from, call), null, likeOf = postId, like = false) }
+    }
+
+    /** Deletes the account's own v7 post, reply or comment [postId]; what that means is shown with the fee. */
+    fun prepareDelete(postId: Long) =
+        prepare(t(R.string.social_what_delete), SocialPosting.deletePost(postId), t(R.string.social_delete_detail))
 
     /**
      * A private message [text] to [recipients] (lowercase, the account left out), with their public [keys] in the same
@@ -370,7 +382,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 textOnIpfs = false
                 draftTopic = ""
             }
-            sent.add(hash, pending.likeOf)
+            sent.add(hash, pending.likeOf, pending.like)
             report(t(R.string.social_send_waiting, pending.what, hash.take(10)))
             val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(rpc(context)), hash) }
             inFlight = inFlight.filter { it.hash != hash }
@@ -419,13 +431,15 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
 /** A paid action sent and waiting for its block: what it is (the confirmation's title), its call, its transaction. */
 data class InFlight(val what: String, val call: SocialCall, val hash: String)
 
-/** A sent action: its transaction, and for a like the post it likes; [height] is its block once known. */
-data class Sent(val hash: String, val likeOf: Long?, val height: Long? = null)
+/**
+ * A sent action: its transaction, and for a like the post it likes (an unlike: [like] false); [height] is its block
+ * once known.
+ */
+data class Sent(val hash: String, val likeOf: Long?, val height: Long? = null, val like: Boolean = true)
 
 /**
- * The actions sent and not read by the scan yet ([SocialSending.sent]). A like stays here from its send until
- * the scan has read its block, so that its pill stays off and it is not sent twice; a send dropped or refused
- * leaves at once.
+ * The actions sent and not read by the scan yet ([SocialSending.sent]). A like or unlike stays here from its send
+ * until the scan has read its block, so that its pill shows it at once; a send dropped or refused leaves at once.
  */
 class SentList {
     var items by mutableStateOf<List<Sent>>(emptyList())
@@ -434,12 +448,12 @@ class SentList {
     // The block the scan has read through.
     private var scannedThrough = Long.MIN_VALUE
 
-    /** The posts, replies and comments liked by a like in this list. */
-    val likes: Set<Long>
-        get() = items.mapNotNullTo(HashSet()) { it.likeOf }
+    /** The posts, replies and comments of a like or unlike in this list: liked (true) or not, by the last one sent. */
+    val likes: Map<Long, Boolean>
+        get() = items.mapNotNull { sent -> sent.likeOf?.let { it to sent.like } }.toMap()
 
-    fun add(hash: String, likeOf: Long?) {
-        items = items + Sent(hash, likeOf)
+    fun add(hash: String, likeOf: Long?, like: Boolean = true) {
+        items = items + Sent(hash, likeOf, like = like)
     }
 
     fun remove(hash: String) {

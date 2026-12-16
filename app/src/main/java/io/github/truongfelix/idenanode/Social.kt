@@ -50,6 +50,8 @@ data class PostCall(
     val version: String = "",
     /** Contract v7: the post's id, from its makePost event (SocialV17.kt); 0 for the older contracts' posts. */
     val id: Long = 0,
+    /** Contract v7: deleted by its author, its text and media left out ([socialFeed]); never saved. */
+    val deleted: Boolean = false,
 ) {
     /** Whether it comes from contract v7, its id given by its event. */
     val isV17: Boolean

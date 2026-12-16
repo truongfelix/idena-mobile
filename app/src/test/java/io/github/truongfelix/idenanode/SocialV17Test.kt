@@ -3,6 +3,7 @@ package io.github.truongfelix.idenanode
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -180,7 +181,9 @@ class SocialV17Test {
         assertEquals("post 3 is gone, post 1 stays for its reply", listOf(1L), feed.map { it.id })
         val one = feed.single()
         assertTrue(one.deleted)
+        assertTrue("its call says so too: PostContent and ⋯ read it", one.call.deleted)
         assertEquals("", one.call.message)
+        assertFalse(one.replies.single().call.deleted)
         assertTrue(one.likeCalls.isEmpty())
         assertEquals(listOf(2L), one.replies.map { it.id })
     }

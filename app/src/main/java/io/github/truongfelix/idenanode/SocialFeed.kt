@@ -165,7 +165,7 @@ fun socialFeed(
         val call = byId.getValue(id)
         return SocialPost(
             id,
-            if (gone) call.copy(message = "", hasMedia = false, media = "", mediaType = "") else call,
+            if (gone) call.copy(message = "", hasMedia = false, media = "", mediaType = "", deleted = true) else call,
             if (gone) emptyList() else likes[id].orEmpty(),
             if (gone) emptyList() else tipsOf[id].orEmpty().sortedWith(compareBy({ it.height }, { it.index })),
             replies,

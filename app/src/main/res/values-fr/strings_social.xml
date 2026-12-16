@@ -64,6 +64,12 @@
     <string name="social_scan_stopped">Arrêté. Sélectionnez « Analyser les blocs » pour lire les dernières publications.</string>
     <string name="social_scan_up_to_date">À jour.</string>
     <string name="social_what_like">J\'aime</string>
+    <string name="social_what_unlike">Ne plus aimer</string>
+    <string name="social_unlike">Ne plus aimer</string>
+    <string name="social_what_delete">Supprimer la publication</string>
+    <string name="social_delete_item">Supprimer la publication…</string>
+    <string name="social_delete_detail">La publication disparaît d\'Idena Social pour tout le monde. Des copies restent sur la chaîne : chacun peut encore l\'y lire.</string>
+    <string name="social_post_deleted">Publication supprimée par son auteur</string>
     <string name="social_what_post">Publication</string>
     <string name="social_what_reply">Réponse</string>
     <string name="social_what_comment">Commentaire</string>

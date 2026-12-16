@@ -64,6 +64,12 @@
     <string name="social_scan_stopped">Stopped. Select \"Scan blocks\" to read the newest posts.</string>
     <string name="social_scan_up_to_date">Up to date.</string>
     <string name="social_what_like">Like</string>
+    <string name="social_what_unlike">Unlike</string>
+    <string name="social_unlike">Unlike</string>
+    <string name="social_what_delete">Delete the post</string>
+    <string name="social_delete_item">Delete post…</string>
+    <string name="social_delete_detail">The post leaves Idena Social for everyone. Copies stay on the chain: anyone can still read it there.</string>
+    <string name="social_post_deleted">Post deleted by its author</string>
     <string name="social_what_post">Post</string>
     <string name="social_what_reply">Reply</string>
     <string name="social_what_comment">Comment</string>
