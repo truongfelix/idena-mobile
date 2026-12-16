@@ -227,11 +227,11 @@ class SocialGroupsTest {
     fun aVersion5ScanReadsTheBlocksSinceGroupsAgainThenGoesOnWhereItStood() {
         val floor = SocialCache.GROUPS_FROM
         val high = floor + 2500
-        // Version 5, its history scan down to [low] with the messages read down to [stood], still going.
-        val low = CURRENT_VERSION.from
+        // Version 5 (v12 then current), its history scan down to [low] with the messages read down to [stood], still going.
+        val low = V12_VERSION.from
         val stood = floor - 3000
         val v5 = SocialCache(low = low, high = high, posts = emptyList(), authors = emptyMap(), authorsHeight = high, messagesLow = stood)
-            .toJson().apply { put("version", 5); remove("messagesFloor"); remove("messagesResume") }
+            .toJson().apply { put("contract", V12_CONTRACT); put("version", 5); remove("messagesFloor"); remove("messagesResume") }
         var cache = SocialCache.fromJson(v5)!!
         assertEquals(high + 1, cache.messagesLow)
         val source = Source(setOf(floor + 10, floor + 2400, floor - 10))
@@ -247,7 +247,7 @@ class SocialGroupsTest {
 
         // A version 5 scan that had read everything: only the blocks since groups, then done.
         val done = SocialCache(low = low, high = high, posts = emptyList(), authors = emptyMap(), authorsHeight = high, messagesLow = low)
-            .toJson().apply { put("version", 5); remove("messagesFloor"); remove("messagesResume") }
+            .toJson().apply { put("contract", V12_CONTRACT); put("version", 5); remove("messagesFloor"); remove("messagesResume") }
         var again = SocialCache.fromJson(done)!!
         while (again.messagesPending) again = scanOlderMessages(again, Source(emptySet())) {}
         assertEquals(low, again.messagesLow)

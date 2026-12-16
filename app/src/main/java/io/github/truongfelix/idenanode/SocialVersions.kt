@@ -11,9 +11,10 @@ package io.github.truongfelix.idenanode
 /**
  * How a version's calls are written. [V1] (v1, v5): sendTip takes the post id as plain text and tips what is
  * sent; a reply's target may be written as hex; a post needs a message. [V9] (v9, v10): sendTip {postId} tips
- * what is sent. [V12] (v11, v12): sendTip {postId, tipAmount} in whole iDNA.
+ * what is sent. [V12] (v11, v12): sendTip {postId, tipAmount} in whole iDNA. [V17] (contract v7): ids, likes,
+ * deletions and tips from its events (SocialV17.kt).
  */
-enum class CallFormat { V1, V9, V12 }
+enum class CallFormat { V1, V9, V12, V17 }
 
 /** The unit of a sendTipFromBalance tipAmount (v1 and v5): whole iDNA, or its smallest unit (10^-18 iDNA). */
 enum class BalanceTips { Whole, Atomic }
@@ -34,12 +35,16 @@ data class SocialVersion(
         get() = to == null
 }
 
-val CURRENT_VERSION = SocialVersion("v12", SOCIAL_CONTRACT, SOCIAL_FIRST_BLOCK, null, CallFormat.V12)
+val CURRENT_VERSION = SocialVersion("v17", SOCIAL_CONTRACT, SOCIAL_FIRST_BLOCK, null, CallFormat.V17)
+
+/** v12, current until contract v7 came (2026-12-12): its calls after that are not read, as on the website (Q-70). */
+val V12_VERSION = SocialVersion("v12", V12_CONTRACT, V12_FIRST_BLOCK, SOCIAL_FIRST_BLOCK, CallFormat.V12)
 
 /** The versions, newest first. */
 val SOCIAL_VERSIONS = listOf(
     CURRENT_VERSION,
-    SocialVersion("v11", "0x18b0a55eb99AcA113f50eEBbdeAf6f96E789277f", 10_727_655, SOCIAL_FIRST_BLOCK, CallFormat.V12),
+    V12_VERSION,
+    SocialVersion("v11", "0x18b0a55eb99AcA113f50eEBbdeAf6f96E789277f", 10_727_655, V12_FIRST_BLOCK, CallFormat.V12),
     SocialVersion("v10", "0xa1c5c1A8c6a1Af596078A5c9653F24c216fE1cb2", 10_627_018, 10_727_655, CallFormat.V9),
     SocialVersion("v9", "0xc0324f3Cf8158D6E27dc0A07c221636056174718", 10_604_687, 10_627_018, CallFormat.V9),
     // v5's first call; the contract was deployed at 10,219,075.

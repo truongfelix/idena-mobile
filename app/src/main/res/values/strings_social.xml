@@ -75,7 +75,7 @@
     <string name="social_no_posts_yet">No posts found yet.</string>
     <string name="social_waiting_address">Waiting for the node\'s address…</string>
     <string name="social_confirm_title">%1$s %2$s</string>
-    <string name="social_tip_detail">Tip %1$d iDNA to %2$s for this post</string>
+    <string name="social_tip_detail">Tip %1$s iDNA to %2$s for this post</string>
     <string name="social_post_wait_title">Not yet</string>
     <string name="social_post_wait_sync">Your node is not synced yet: you can post once it is. The node panel (top right) shows how far it is.</string>
     <string name="social_post_wait_validation">A validation is running: you can post again once it ends.</string>
@@ -116,7 +116,7 @@
     <string name="social_place_social">on Idena Social</string>
     <string name="social_kilobytes">%1$d KB</string>
     <string name="social_tip_title">Tip %1$s</string>
-    <string name="social_tip_text">The tip goes to the author of this post, through the Idena Social contract. Whole iDNA only.</string>
+    <string name="social_tip_text">The tip goes to the author of this post, through the Idena Social contract. Decimals are allowed (0.5).</string>
     <string name="social_tip_balance">Your balance: %1$s iDNA</string>
     <string name="social_in_flight_title">Waiting for a block</string>
     <string name="social_in_flight_item">%1$s · sent, waiting for its block (%2$s…)</string>

@@ -13,6 +13,11 @@ data class SocialPost(
     val likeCalls: List<PostCall>,
     val tips: List<TipCall>,
     val replies: List<SocialPost>,
+    /**
+     * Deleted by its author (contract v7): kept without its content, likes and tips while something under it is
+     * shown, and no longer answered, liked or tipped.
+     */
+    val deleted: Boolean = false,
 ) {
     val likes: Int
         get() = likeCalls.size
@@ -63,9 +68,20 @@ fun postIds(posts: List<PostCall>, authors: Map<Long, String>, fromOldest: Boole
  * older parent that is not a like; a post (not an answer) may also be in a topic's channel ([topicOf]),
  * posts in other channels are left out. A tip counts on the post it
  * names when its amount is valid and it comes after that post in the chain. [fromOldest]: see [postIds].
+ * Contract v7's posts (SocialV17.kt) carry their ids; their likes ([likeEvents]: each account's last like or unlike
+ * counts) and deletions ([deletes], by the author) are events of their own, and a "❤️" reply is a plain reply there.
  */
-fun socialFeed(posts: List<PostCall>, authors: Map<Long, String>, tips: List<TipCall> = emptyList(), fromOldest: Boolean = false): List<SocialPost> {
-    val ids = postIds(posts, authors, fromOldest)
+fun socialFeed(
+    posts: List<PostCall>,
+    authors: Map<Long, String>,
+    tips: List<TipCall> = emptyList(),
+    fromOldest: Boolean = false,
+    likeEvents: List<LikeCall> = emptyList(),
+    deletes: List<DeleteCall> = emptyList(),
+): List<SocialPost> {
+    val given = posts.any { it.isV17 }
+    val ids = if (given) posts.filter { it.isV17 }.associate { it.hash to it.id } else postIds(posts, authors, fromOldest)
+    val deleted = if (given) deletedIds(deletes, posts) else emptySet()
     val byId = HashMap<Long, PostCall>()
     for (post in posts) ids[post.hash]?.let { byId[it] = post }
     val answers = HashMap<Long, MutableList<Long>>()
@@ -94,7 +110,9 @@ fun socialFeed(posts: List<PostCall>, authors: Map<Long, String>, tips: List<Tip
         val targetId = parentId ?: discussId!!
         val targetLevel = levels[targetId] ?: continue
         val target = byId.getValue(targetId)
-        if (post.time <= target.time || target.isLike) continue
+        // v7's ids come from its events: a reply has a higher id than its target, maybe in the same block (the loop goes
+        // in id order); the older contracts' ids were numbered by time.
+        if (!given && post.time <= target.time || target.isLike) continue
         if (post.isLike) {
             likes.getOrPut(targetId) { mutableListOf() } += post
             levels[id] = LIKE_LEVEL
@@ -112,7 +130,7 @@ fun socialFeed(posts: List<PostCall>, authors: Map<Long, String>, tips: List<Tip
             levels[id] = REPLY
             answers.getOrPut(targetId) { mutableListOf() } += id
         } else {
-            if (post.time <= byId.getValue(reply).time) continue
+            if (!given && post.time <= byId.getValue(reply).time) continue
             levels[id] = COMMENT
             replyOf[id] = reply
             answers.getOrPut(reply) { mutableListOf() } += id
@@ -128,12 +146,34 @@ fun socialFeed(posts: List<PostCall>, authors: Map<Long, String>, tips: List<Tip
         if (level != LIKE_LEVEL && after && tip.validAmount != null) tipsOf.getOrPut(postId) { mutableListOf() } += tip
     }
 
-    fun build(id: Long): SocialPost = SocialPost(
-        id, byId.getValue(id), likes[id].orEmpty(), tipsOf[id].orEmpty().sortedWith(compareBy({ it.height }, { it.index })),
-        answers[id].orEmpty().map { build(it) },
-    )
+    // v7 likes, as the older contracts' like replies look: each account's last like of a post.
+    if (given) {
+        for ((postId, list) in lastLikes(likeEvents)) {
+            if (postId !in byId || postId in deleted) continue
+            likes[postId] = list.mapTo(mutableListOf()) {
+                PostCall(it.hash, it.height, it.time, it.index, it.from, LIKE, postId.toString(), "", false)
+            }
+        }
+    }
 
-    return topLevel.asReversed().map { build(it) }
+    // A post its author deleted keeps its place, without its content, while something under it is shown; it is left
+    // out otherwise (as the website).
+    fun build(id: Long): SocialPost? {
+        val replies = answers[id].orEmpty().mapNotNull { build(it) }
+        val gone = id in deleted
+        if (gone && replies.isEmpty()) return null
+        val call = byId.getValue(id)
+        return SocialPost(
+            id,
+            if (gone) call.copy(message = "", hasMedia = false, media = "", mediaType = "") else call,
+            if (gone) emptyList() else likes[id].orEmpty(),
+            if (gone) emptyList() else tipsOf[id].orEmpty().sortedWith(compareBy({ it.height }, { it.index })),
+            replies,
+            deleted = gone,
+        )
+    }
+
+    return topLevel.asReversed().mapNotNull { build(it) }
 }
 
 private const val POST = 0

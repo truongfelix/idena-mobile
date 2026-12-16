@@ -75,7 +75,7 @@
     <string name="social_no_posts_yet">Aucune publication trouvée pour l\'instant.</string>
     <string name="social_waiting_address">En attente de l\'adresse du nœud…</string>
     <string name="social_confirm_title">%1$s %2$s</string>
-    <string name="social_tip_detail">Pourboire de %1$d iDNA à %2$s pour cette publication</string>
+    <string name="social_tip_detail">Pourboire de %1$s iDNA à %2$s pour cette publication</string>
     <string name="social_post_wait_title">Pas encore</string>
     <string name="social_post_wait_sync">Votre nœud n\'est pas encore synchronisé : vous pourrez publier une fois qu\'il le sera. L\'onglet du nœud (en haut à droite) montre où il en est.</string>
     <string name="social_post_wait_validation">Une validation est en cours : vous pourrez publier de nouveau une fois qu\'elle sera terminée.</string>
@@ -116,7 +116,7 @@
     <string name="social_place_social">sur Idena Social</string>
     <string name="social_kilobytes">%1$d Ko</string>
     <string name="social_tip_title">Pourboire à %1$s</string>
-    <string name="social_tip_text">Le pourboire va à l\'auteur de cette publication, par le contrat Idena Social. iDNA entiers uniquement.</string>
+    <string name="social_tip_text">Le pourboire va à l\'auteur de cette publication, par le contrat Idena Social. Les décimales sont permises (0,5).</string>
     <string name="social_tip_balance">Votre solde : %1$s iDNA</string>
     <string name="social_in_flight_title">En attente d\'un bloc</string>
     <string name="social_in_flight_item">%1$s · envoyé, en attente de son bloc (%2$s…)</string>

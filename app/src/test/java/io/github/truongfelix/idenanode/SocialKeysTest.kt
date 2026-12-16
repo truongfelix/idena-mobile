@@ -65,7 +65,7 @@ class SocialKeysTest {
                     .put("method", "makePost").put("args", JSONArray().put(hex("{}"))).put("success", false).put("senderPubKey", "0x$identityKey"),
             )
             .put(JSONObject().put("hash", "0x3").put("height", 10).put("timestamp", 200).put("index", 2).put("from", "0xcccc000000000000000000000000000000000003").put("method", "makePost").put("args", JSONArray().put(hex("{}"))))
-        val read = callsToActivity(calls)
+        val read = callsToActivity(calls, V12_VERSION)
         assertEquals(mapOf(stranger to key, me to identityKey), read.keys)
 
         val cache = SocialCache(low = 11_000_000, high = 11_000_009, posts = emptyList(), authors = emptyMap(), authorsHeight = 11_000_009).plus(read)

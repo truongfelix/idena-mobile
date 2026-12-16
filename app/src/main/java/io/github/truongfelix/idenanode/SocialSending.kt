@@ -179,10 +179,13 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
         PendingPost(what, call, from, posting.estimate(from, call), detail)
     }
 
-    /** A like (or a post without files): [message] answering [target]. */
+    /**
+     * A like (or a post without files): [message] answering [target]. On contract v7 a like is a call of its own
+     * ([SocialPosting.like]), never a "❤️" reply, which would show there as a reply.
+     */
     fun preparePost(what: String, message: String, target: PostTarget) {
-        val call = SocialPosting.post(makePostArgument(message, target.replyTo, target.channel))
         val likeOf = target.replyTo.takeIf { message == LIKE }
+        val call = if (likeOf != null) SocialPosting.like(likeOf) else SocialPosting.post(makePostArgument(message, target.replyTo, target.channel))
         prepareWith(what) { posting, from -> PendingPost(what, call, from, posting.estimate(from, call), null, likeOf = likeOf) }
     }
 

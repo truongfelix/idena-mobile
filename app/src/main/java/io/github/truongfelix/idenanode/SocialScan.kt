@@ -56,10 +56,14 @@ data class SocialCache(
     val messagesResume: Long = 0,
     /** The public keys of the callers seen (lowercase address -> hex key), to encrypt a message for them. */
     val keys: Map<String, String> = emptyMap(),
+    /** Contract v7's likes and unlikes, deletions and messages (SocialV17.kt). */
+    val likes: List<LikeCall> = emptyList(),
+    val deletes: List<DeleteCall> = emptyList(),
+    val messages17: List<Message17Call> = emptyList(),
 ) {
-    /** Whether the current contract has blocks scanned before the app read messages, still to read for them. */
+    /** Whether blocks scanned before the app read messages are still to read for them (v12's and v7's). */
     val messagesPending: Boolean
-        get() = messagesLow > maxOf(low, CURRENT_VERSION.from, messagesFloor)
+        get() = messagesLow > maxOf(low, MESSAGES_FROM, messagesFloor)
 
     /** Whether the scan reached the first block of idena.social's history. */
     val historyDone: Boolean
@@ -82,6 +86,7 @@ data class SocialCache(
     fun feed(): List<SocialPost> {
         val current = socialFeed(
             posts.filter { !it.isOlder && it.height <= authorsHeight }, authors, tips.filter { it.version.isEmpty() && it.height <= authorsHeight },
+            likeEvents = likes.filter { it.height <= authorsHeight }, deletes = deletes.filter { it.height <= authorsHeight },
         )
         val older = OLDER_VERSIONS.flatMap { version ->
             val versionAuthors = olderAuthors[version.name]
@@ -94,13 +99,23 @@ data class SocialCache(
     }
 
     /** This cache with the calls of more blocks. */
-    fun plus(calls: BlockCalls) =
-        copy(posts = posts + calls.posts, tips = tips + calls.tips, messages = withMessages(calls.messages), keys = keys + calls.keys)
+    fun plus(calls: BlockCalls) = copy(
+        posts = posts + calls.posts, tips = tips + calls.tips, messages = withMessages(calls.messages), keys = keys + calls.keys,
+        likes = likes + calls.likes, deletes = deletes + calls.deletes, messages17 = withMessages17(calls.messages17),
+    )
 
     /** The blocks where [address] (lowercase) called the contract, the newest first: their calls hold its key. */
     fun callHeightsOf(address: String): List<Long> =
         (posts.filter { it.author == address }.map { it.height } + tips.filter { it.from == address }.map { it.height } +
-            messages.filter { it.from == address }.map { it.height }).distinct().sortedDescending()
+            messages.filter { it.from == address }.map { it.height } + messages17.filter { it.from == address }.map { it.height } +
+            likes.filter { it.from == address }.map { it.height }).distinct().sortedDescending()
+
+    /** Contract v7's messages with [more] added, each once. */
+    fun withMessages17(more: List<Message17Call>): List<Message17Call> {
+        if (more.isEmpty()) return messages17
+        val known = messages17.mapTo(HashSet()) { it.hash }
+        return (messages17 + more.filter { it.hash !in known }).sortedWith(compareBy({ it.height }, { it.index }))
+    }
 
     /** The messages with [more] added, each once (a backfill may read blocks again). */
     fun withMessages(more: List<MessageCall>): List<MessageCall> {
@@ -124,6 +139,8 @@ data class SocialCache(
             .put("posts", postArray).put("tips", tipArray).put("authors", authorsJson(authors)).put("authorsHeight", authorsHeight)
             .put("olderAuthors", olderObject).put("messages", messageArray).put("messagesLow", messagesLow)
             .put("messagesFloor", messagesFloor).put("messagesResume", messagesResume).put("keys", keyObject)
+            .put("likes", JSONArray(likes.map { it.toJson() })).put("deletes", JSONArray(deletes.map { it.toJson() }))
+            .put("messages17", JSONArray(messages17.map { it.toJson() }))
     }
 
     companion object {
@@ -132,8 +149,12 @@ data class SocialCache(
          * too ([olderAuthors]); a scan of version 3 holds the current contract's blocks only and goes on below them.
          * 5: the private messages ([messages], [messagesLow]); a scan of version 3 or 4 has none and reads them again.
          * 6: the one-part calls too (groups' messages); a scan of version 5 reads the blocks from [GROUPS_FROM] again.
+         * 7: contract v7 current ([likes], [deletes], [messages17]); a scan of v12 (3 to 6) is converted ([fromV12]).
          */
-        const val VERSION = 6
+        const val VERSION = 7
+
+        /** The first block whose messages the app reads: v12's first (the contracts before it had none). */
+        const val MESSAGES_FROM = V12_FIRST_BLOCK
 
         /** A block before the first group message could be sent (2026-10-20): version 5 dropped none above it. */
         const val GROUPS_FROM = 11_460_000L
@@ -148,8 +169,35 @@ data class SocialCache(
          * [scanStartWait]), it walks millions of blocks and takes the history as read.
          */
         fun fromJson(json: JSONObject): SocialCache? {
-            if (!json.optString("contract").equals(SOCIAL_CONTRACT, ignoreCase = true)) return null
-            if (json.optInt("version", 1) !in 3..VERSION) return null
+            val contract = json.optString("contract")
+            val version = json.optInt("version", 1)
+            if (contract.equals(V12_CONTRACT, ignoreCase = true) && version in 3..6) return readJson(json)?.let(::fromV12)
+            if (!contract.equals(SOCIAL_CONTRACT, ignoreCase = true) || version != VERSION) return null
+            return readJson(json)
+        }
+
+        /**
+         * A scan made while v12 was current (versions 3 to 6) as a scan of v7, not scanned again: its posts and tips
+         * become v12's; its author map stays v12's when it was read at or after the switch (else [checkNewBlocks] reads
+         * it once); its calls from the switch on are left out (older apps still write there; the website hides them),
+         * and v7's scan goes on from the switch.
+         */
+        fun fromV12(old: SocialCache): SocialCache {
+            val cut = SOCIAL_FIRST_BLOCK
+            fun v12(version: String) = version.ifEmpty { "v12" }
+            return old.copy(
+                high = minOf(old.high, cut - 1),
+                posts = old.posts.filter { it.height < cut }.map { it.copy(version = v12(it.version)) },
+                tips = old.tips.filter { it.height < cut }.map { it.copy(version = v12(it.version)) },
+                authors = emptyMap(),
+                authorsHeight = minOf(old.authorsHeight, cut - 1),
+                olderAuthors = old.olderAuthors + (if (old.authorsHeight >= cut - 1) mapOf("v12" to old.authors) else emptyMap()),
+                messages = old.messages.filter { it.height < cut },
+                messagesLow = minOf(old.messagesLow, cut),
+            )
+        }
+
+        private fun readJson(json: JSONObject): SocialCache? {
             if (json.getLong("low") < HISTORY_START) return null
             val postArray = json.getJSONArray("posts")
             val tipArray = json.optJSONArray("tips") ?: JSONArray()
@@ -177,6 +225,9 @@ data class SocialCache(
                 messagesFloor = floor,
                 messagesResume = messagesResume,
                 keys = json.optJSONObject("keys")?.let { k -> k.keys().asSequence().associateWith { k.getString(it) } }.orEmpty(),
+                likes = json.optJSONArray("likes").objects().map(LikeCall::fromJson),
+                deletes = json.optJSONArray("deletes").objects().map(DeleteCall::fromJson),
+                messages17 = json.optJSONArray("messages17").objects().map(Message17Call::fromJson),
             )
         }
     }
@@ -287,8 +338,15 @@ fun checkNewBlocks(
         var next = current ?: SocialCache(low = head + 1, high = head, posts = emptyList(), authors = emptyMap(), authorsHeight = 0)
         while (next.high < head) {
             if (!keepGoing()) return next
-            val to = minOf(next.high + source.batchSize(), head)
-            next = next.plus(source.calls(next.high + 1, to)).copy(high = to)
+            // A batch never spans two versions: a scan left before v7 came reads v12's last blocks first.
+            val version = versionAt(next.high + 1) ?: CURRENT_VERSION
+            val to = minOf(next.high + source.batchSize(), head, (version.to ?: Long.MAX_VALUE) - 1)
+            next = next.plus(source.calls(next.high + 1, to, version)).copy(high = to)
+            save(next)
+        }
+        // v12's author map, once, when the scan was converted before it was read at the switch (SocialCache.fromV12).
+        if (V12_VERSION.name !in next.olderAuthors && next.low <= V12_VERSION.from && next.high >= SOCIAL_FIRST_BLOCK - 1) {
+            next = next.copy(olderAuthors = next.olderAuthors + (V12_VERSION.name to source.authors(V12_VERSION)))
             save(next)
         }
         val authors = source.authors()
@@ -318,7 +376,9 @@ fun scanOlderBlocks(cache: SocialCache, source: SocialSource, save: (SocialCache
     val withMessages = cache.messagesLow <= cache.low
     val next = cache.copy(
         low = from, posts = older.posts + cache.posts, tips = older.tips + cache.tips, olderAuthors = olderAuthors,
+        likes = older.likes + cache.likes, deletes = older.deletes + cache.deletes,
         messages = if (withMessages) cache.withMessages(older.messages) else cache.messages,
+        messages17 = if (withMessages) cache.withMessages17(older.messages17) else cache.messages17,
         messagesLow = if (withMessages) from else cache.messagesLow,
         keys = older.keys + cache.keys,
     )
@@ -332,13 +392,16 @@ fun scanOlderBlocks(cache: SocialCache, source: SocialSource, save: (SocialCache
  */
 fun scanOlderMessages(cache: SocialCache, source: SocialSource, save: (SocialCache) -> Unit): SocialCache {
     if (!cache.messagesPending) return cache
-    val bottom = maxOf(cache.low, CURRENT_VERSION.from, cache.messagesFloor)
-    val from = maxOf(cache.messagesLow - source.batchSize(), bottom)
-    val read = source.calls(from, cache.messagesLow - 1)
+    val bottom = maxOf(cache.low, SocialCache.MESSAGES_FROM, cache.messagesFloor)
+    // A batch never spans two versions.
+    val version = versionAt(cache.messagesLow - 1) ?: return cache
+    val from = maxOf(cache.messagesLow - source.batchSize(), bottom, version.from)
+    val read = source.calls(from, cache.messagesLow - 1, version)
     // The rescan of a version 5 scan ends at its bottom (the floor, or the scan's own low when that is above it).
     val floorReached = cache.messagesFloor > 0 && from == bottom
     val next = cache.copy(
         messages = cache.withMessages(read.messages),
+        messages17 = cache.withMessages17(read.messages17),
         messagesLow = if (floorReached) cache.messagesResume else from,
         messagesFloor = if (floorReached) 0 else cache.messagesFloor,
         messagesResume = if (floorReached) 0 else cache.messagesResume,

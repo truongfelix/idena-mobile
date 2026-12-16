@@ -33,9 +33,16 @@ fun jsonString(text: String): String {
     return out.append('"').toString()
 }
 
-/** The argument of a sendTip call: [amount] whole iDNA for the author of post [postId]. */
-fun sendTipArgument(postId: Long, amount: Long): String =
-    "{\"postId\":${jsonString(postId.toString())},\"tipAmount\":${jsonString(amount.toString())}}"
+/** The argument of a sendTip call (contract v7): [amount] iDNA, in base units, for the author of post [postId]. */
+fun sendTipArgument(postId: Long, amount: BigDecimal): String =
+    "{\"postId\":${jsonString(postId.toString())},\"tipAmount\":${jsonString(idnaToUnits(amount))}}"
+
+/** An iDNA amount (at most 18 decimals, above 0) in base units (10^-18 iDNA) as digits; throws otherwise. */
+fun idnaToUnits(amount: BigDecimal): String {
+    val units = amount.movePointRight(18)
+    require(amount.signum() > 0 && units.stripTrailingZeros().scale() <= 0) { "not a tip: $amount" }
+    return units.toBigIntegerExact().toString()
+}
 
 /**
  * The argument of a makePost call, with idena.social's keys in its order: [message], [replyTo] for a
@@ -130,4 +137,13 @@ data class PostTarget(val replyTo: Long?, val channel: String?) {
         /** A comment answering, or a like of, comment [commentId] under reply [replyId]. */
         fun onComment(replyId: Long, commentId: Long) = PostTarget(commentId, discussChannel(replyId))
     }
+}
+
+private val TIP = Regex("^([0-9]{1,9})(?:[.,]([0-9]{0,18}))?$")
+
+/** A tip typed in the tip dialog ("0.5", "2", "0,25": up to 9 digits and 18 decimals) as iDNA above 0; else null. */
+fun tipValue(text: String): BigDecimal? {
+    val m = TIP.matchEntire(text.trim()) ?: return null
+    val value = BigDecimal(m.groupValues[1] + "." + m.groupValues[2].ifEmpty { "0" }).stripTrailingZeros()
+    return value.takeIf { it.signum() > 0 }
 }

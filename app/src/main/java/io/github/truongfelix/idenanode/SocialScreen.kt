@@ -578,7 +578,7 @@ fun SocialScreen(
                 tipping = null
                 model.sending.prepare(
                     t(R.string.social_what_tip), SocialPosting.tip(post.id, amount),
-                    t(R.string.social_tip_detail, amount, displayName(post.call.author, model.names)),
+                    t(R.string.social_tip_detail, amount.toPlainString(), displayName(post.call.author, model.names)),
                 )
             },
         )
