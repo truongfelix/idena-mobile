@@ -94,7 +94,7 @@ class SocialV17CacheTest {
     }
 
     @Test
-    fun v12sTailIsReadInBatchesWithItsMessages() {
+    fun v12sTailIsReadInBatchesItsMessagesHidden() {
         val start = SocialCache(low = cut, high = cut + 10, posts = emptyList(), authors = emptyMap(), authorsHeight = cut + 10)
         val message = MessageCall("m", cut + 3, cut + 3, 0, a, listOf("x", "y"), "0".repeat(64))
         val tailPost = post("t", a, cut + 2, version = "v12")
@@ -109,13 +109,16 @@ class SocialV17CacheTest {
         next = readV12Tail(next, source) {}
         assertEquals(cut + 10, next.v12AuthorsHeight)
         assertEquals(listOf("t"), next.posts.map { it.hash })
-        assertEquals("someone on an older app writing after the switch", listOf("m"), next.messages.map { it.hash })
-        // A converted scan keeps them too.
+        assertTrue("v12's calls after the switch are hidden, messages included", next.messages.isEmpty())
+        // A converted scan keeps none either.
         val saved = SocialCache(
             low = HISTORY_START, high = cut + 20, posts = emptyList(), authors = emptyMap(), authorsHeight = cut + 20,
             messages = listOf(message, message.copy(hash = "old", height = cut - 3)),
         ).toJson().put("contract", V12_CONTRACT).put("version", 6)
-        assertEquals(setOf("old", "m"), SocialCache.fromJson(saved)!!.messages.map { it.hash }.toSet())
+        assertEquals(listOf("old"), SocialCache.fromJson(saved)!!.messages.map { it.hash })
+        // A map never read (its first read not done when saved) is not kept: the history reads it.
+        val unread = SocialCache.fromJson(saved.put("authors", org.json.JSONObject()).put("authorsHeight", 0))!!
+        assertNull(unread.olderAuthors["v12"])
     }
 
     @Test

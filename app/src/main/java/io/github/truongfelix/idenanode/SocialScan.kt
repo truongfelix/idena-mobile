@@ -228,8 +228,11 @@ data class SocialCache(
                 tips = old.tips.map { it.copy(version = v12(it.version)) },
                 authors = emptyMap(),
                 authorsHeight = minOf(old.authorsHeight, cut - 1),
-                // v12's map stays: with the history read, its ids count from its first post until the tail is read.
-                olderAuthors = old.olderAuthors + (V12_VERSION.name to old.authors),
+                // v12's map stays, once read: with the history read, its ids count from its first post until the
+                // tail's map. One never read is left to the history or the tail to read.
+                olderAuthors = old.olderAuthors - V12_VERSION.name + (if (old.authors.isNotEmpty()) mapOf(V12_VERSION.name to old.authors) else emptyMap()),
+                // v12's messages after the switch are hidden, as its other calls there.
+                messages = old.messages.filter { it.height < cut },
                 messagesLow = minOf(old.messagesLow, cut),
                 v12High = maxOf(old.high, cut - 1),
                 v12AuthorsHeight = if (tailRead) old.high else -1,
@@ -402,8 +405,8 @@ fun checkNewBlocks(
  * batch of its calls after those read for it ([SocialCache.v12High]), saved; once they reach the node's head, its
  * author map at that head, kept when the head did not move meanwhile (else the next step reads the few new blocks and
  * tries again). Older apps still write to v12; its posts and tips after the switch stay hidden ([SocialCache.feed]),
- * they only make its ids count down from its newest post. Its messages there are read (someone on an older app
- * writing after the switch), as the desktop does.
+ * they only make its ids count down from its newest post. Its messages there are not read: v12's calls after the switch
+ * are hidden, messages included (as the website hides them).
  */
 fun readV12Tail(cache: SocialCache, source: SocialSource, save: (SocialCache) -> Unit): SocialCache {
     if (!cache.v12TailPending) return cache
@@ -412,10 +415,7 @@ fun readV12Tail(cache: SocialCache, source: SocialSource, save: (SocialCache) ->
     if (next.v12High < head) {
         val to = minOf(next.v12High + source.batchSize(), head)
         val found = source.calls(next.v12High + 1, to, V12_VERSION)
-        next = next.copy(
-            posts = next.posts + found.posts, tips = next.tips + found.tips, messages = next.withMessages(found.messages),
-            keys = found.keys + next.keys, v12High = to,
-        )
+        next = next.copy(posts = next.posts + found.posts, tips = next.tips + found.tips, keys = found.keys + next.keys, v12High = to)
         save(next)
         if (to < head) return next
     }
