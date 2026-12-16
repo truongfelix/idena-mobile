@@ -11,9 +11,13 @@ import org.json.JSONObject
  * setting "Community moderation"): the app then reads nothing from it.
  */
 
-/** Mainnet's contract, deployed 2026-11-22 (tx 0x47a94c52…), and the block its calls start. */
-const val MODERATION_CONTRACT = "0x8a44ba305c09375f6a1f553920e49dae4875a5e5"
-const val MODERATION_FIRST_BLOCK = 11_605_462L
+/**
+ * Mainnet's contract v3 (idena.social-mod 8b253d7), deployed 2026-12-05 (tx 0xc95a6560…) at block 11,663,209, and the
+ * block its calls start. The website follows it since then: v2's decisions (0x8A44…A5E5) no longer count (Q-70), and a
+ * saved read of v2 is dropped as one of another contract (ModerationCache.fromJson).
+ */
+const val MODERATION_CONTRACT = "0x5e0b5e205114786777887ac9925f290a28927238"
+const val MODERATION_FIRST_BLOCK = 11_663_209L
 
 /** The contract's rules, mirrored to check an action before it is signed: update them with the contract. */
 const val MODERATOR_STAKE = 1_000_000
