@@ -579,10 +579,9 @@ fun SocialScreen(
             onDismiss = { tipping = null },
             onTip = { amount ->
                 tipping = null
-                model.sending.prepare(
-                    t(R.string.social_what_tip), SocialPosting.tip(post.id, amount),
-                    t(R.string.social_tip_detail, amount.toPlainString(), displayName(post.call.author, model.names)),
-                )
+                model.sending.prepareCall(
+                    t(R.string.social_what_tip), t(R.string.social_tip_detail, amount.toPlainString(), displayName(post.call.author, model.names)),
+                ) { SocialPosting.tip(post.id, amount) }
             },
         )
     }

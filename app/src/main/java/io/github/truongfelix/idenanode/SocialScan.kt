@@ -60,6 +60,13 @@ data class SocialCache(
     val likes: List<LikeCall> = emptyList(),
     val deletes: List<DeleteCall> = emptyList(),
     val messages17: List<Message17Call> = emptyList(),
+    /**
+     * Contract v12 after v7 came: the block its calls were read through (its "tail": older apps still write there),
+     * from the switch on ([readV12Tail]); and the block its author map was read at with them, -1 while not read. Its
+     * post ids then count down from its newest post, as while it was current (desktop scan-v12.js).
+     */
+    val v12High: Long = SOCIAL_FIRST_BLOCK - 1,
+    val v12AuthorsHeight: Long = -1,
 ) {
     /** Whether blocks scanned before the app read messages are still to read for them (v12's and v7's). */
     val messagesPending: Boolean
@@ -90,12 +97,28 @@ data class SocialCache(
         )
         val older = OLDER_VERSIONS.flatMap { version ->
             val versionAuthors = olderAuthors[version.name]
-            if (versionAuthors == null || low > version.from) return@flatMap emptyList()
-            version.withAppIds(
-                socialFeed(posts.filter { it.version == version.name }, versionAuthors, tips.filter { it.version == version.name }, fromOldest = true),
+            // v12, its tail read with its map: its ids count down from its newest post, shown as far as scanned.
+            val fromNewest = version == V12_VERSION && v12AuthorsHeight >= 0
+            if (versionAuthors == null || (!fromNewest && low > version.from)) return@flatMap emptyList()
+            val upTo = if (fromNewest) v12AuthorsHeight else Long.MAX_VALUE
+            val feed = socialFeed(
+                posts.filter { it.version == version.name && it.height <= upTo }, versionAuthors,
+                tips.filter { it.version == version.name && it.height <= upTo }, fromOldest = !fromNewest,
             )
+            // Its calls after the next version came are hidden, as the website hides them.
+            version.withAppIds(version.to?.let { before(feed, it) } ?: feed)
         }
         return current + older
+    }
+
+    /** [feed] without the posts, replies, likes and tips from block [cut] on, at every depth. */
+    private fun before(feed: List<SocialPost>, cut: Long): List<SocialPost> = feed.mapNotNull { post ->
+        if (post.call.height >= cut) null
+        else post.copy(
+            likeCalls = post.likeCalls.filter { it.height < cut },
+            tips = post.tips.filter { it.height < cut },
+            replies = before(post.replies, cut),
+        )
     }
 
     /** This cache with the calls of more blocks. */
@@ -141,6 +164,7 @@ data class SocialCache(
             .put("messagesFloor", messagesFloor).put("messagesResume", messagesResume).put("keys", keyObject)
             .put("likes", JSONArray(likes.map { it.toJson() })).put("deletes", JSONArray(deletes.map { it.toJson() }))
             .put("messages17", JSONArray(messages17.map { it.toJson() }))
+            .put("v12High", v12High).put("v12AuthorsHeight", v12AuthorsHeight)
     }
 
     companion object {
@@ -178,22 +202,31 @@ data class SocialCache(
 
         /**
          * A scan made while v12 was current (versions 3 to 6) as a scan of v7, not scanned again: its posts and tips
-         * become v12's; its author map stays v12's when it was read at or after the switch (else [checkNewBlocks] reads
-         * it once); its calls from the switch on are left out (older apps still write there; the website hides them),
-         * and v7's scan goes on from the switch.
+         * become v12's, those from the switch on its tail ([v12High]); its author map stays v12's when it was read at
+         * the scan's high, at or after the switch (else [readV12Tail] reads it); v7's scan goes on from the switch. A
+         * scan that started after the switch holds v12's tail alone, not from its start: it is left out, its blocks
+         * read again (v7's from the switch, v12's tail, the history below).
          */
         fun fromV12(old: SocialCache): SocialCache {
             val cut = SOCIAL_FIRST_BLOCK
+            if (old.low > cut) {
+                return SocialCache(
+                    low = cut, high = cut - 1, posts = emptyList(), authors = emptyMap(), authorsHeight = cut - 1,
+                    olderAuthors = old.olderAuthors - V12_VERSION.name, keys = old.keys,
+                )
+            }
             fun v12(version: String) = version.ifEmpty { "v12" }
+            val tailRead = old.authorsHeight == old.high && old.high >= cut - 1
             return old.copy(
                 high = minOf(old.high, cut - 1),
-                posts = old.posts.filter { it.height < cut }.map { it.copy(version = v12(it.version)) },
-                tips = old.tips.filter { it.height < cut }.map { it.copy(version = v12(it.version)) },
+                posts = old.posts.map { it.copy(version = v12(it.version)) },
+                tips = old.tips.map { it.copy(version = v12(it.version)) },
                 authors = emptyMap(),
                 authorsHeight = minOf(old.authorsHeight, cut - 1),
-                olderAuthors = old.olderAuthors + (if (old.authorsHeight >= cut - 1) mapOf("v12" to old.authors) else emptyMap()),
-                messages = old.messages.filter { it.height < cut },
+                olderAuthors = old.olderAuthors - V12_VERSION.name + (if (tailRead) mapOf(V12_VERSION.name to old.authors) else emptyMap()),
                 messagesLow = minOf(old.messagesLow, cut),
+                v12High = maxOf(old.high, cut - 1),
+                v12AuthorsHeight = if (tailRead) old.high else -1,
             )
         }
 
@@ -228,6 +261,8 @@ data class SocialCache(
                 likes = json.optJSONArray("likes").objects().map(LikeCall::fromJson),
                 deletes = json.optJSONArray("deletes").objects().map(DeleteCall::fromJson),
                 messages17 = json.optJSONArray("messages17").objects().map(Message17Call::fromJson),
+                v12High = json.optLong("v12High", SOCIAL_FIRST_BLOCK - 1),
+                v12AuthorsHeight = json.optLong("v12AuthorsHeight", -1),
             )
         }
     }
@@ -344,11 +379,8 @@ fun checkNewBlocks(
             next = next.plus(source.calls(next.high + 1, to, version)).copy(high = to)
             save(next)
         }
-        // v12's author map, once, when the scan was converted before it was read at the switch (SocialCache.fromV12).
-        if (V12_VERSION.name !in next.olderAuthors && next.low <= V12_VERSION.from && next.high >= SOCIAL_FIRST_BLOCK - 1) {
-            next = next.copy(olderAuthors = next.olderAuthors + (V12_VERSION.name to source.authors(V12_VERSION)))
-            save(next)
-        }
+        // v12's tail and its author map, once v7's scan reached the switch.
+        if (next.high >= SOCIAL_FIRST_BLOCK - 1) next = readV12Tail(next, source, head, keepGoing, save)
         val authors = source.authors()
         if (source.head() == head) {
             next = next.copy(authors = authors, authorsHeight = head)
@@ -358,6 +390,33 @@ fun checkNewBlocks(
         current = next
     }
     return current!!
+}
+
+/**
+ * Reads contract v12's calls after those read for it ([SocialCache.v12High]) up to [head], in batches saved as they
+ * complete, then its author map at that head: kept when the head did not move meanwhile, else the next pass reads the
+ * few new blocks and tries again. Done once ([SocialCache.v12AuthorsHeight]). Older apps still write to v12; its calls
+ * after the switch stay hidden ([SocialCache.feed]), they only make its ids count down from its newest post.
+ */
+fun readV12Tail(cache: SocialCache, source: SocialSource, head: Long, keepGoing: () -> Boolean, save: (SocialCache) -> Unit): SocialCache {
+    if (cache.v12AuthorsHeight >= 0) return cache
+    var next = cache
+    while (next.v12High < head) {
+        if (!keepGoing()) return next
+        val from = next.v12High + 1
+        val to = minOf(next.v12High + source.batchSize(), head)
+        val found = source.calls(from, to, V12_VERSION)
+        next = next.copy(
+            posts = next.posts + found.posts, tips = next.tips + found.tips, messages = next.withMessages(found.messages),
+            keys = found.keys + next.keys, v12High = to,
+        )
+        save(next)
+    }
+    val authors = source.authors(V12_VERSION)
+    if (source.head() != head) return next
+    next = next.copy(olderAuthors = next.olderAuthors + (V12_VERSION.name to authors), v12AuthorsHeight = head)
+    save(next)
+    return next
 }
 
 /**

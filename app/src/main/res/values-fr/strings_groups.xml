@@ -80,4 +80,5 @@
     <string name="chat_kind_public">Public</string>
     <string name="chat_note_clear">Seules les personnes de la discussion peuvent lire le texte. Qui écrit, à qui, quand et la longueur du message sont publics, pour toujours sur la chaîne.</string>
     <string name="chat_note_public">Tout le monde peut lire ces messages : le texte, qui écrit, à qui et quand sont publics, pour toujours sur la chaîne.</string>
+    <string name="chat_public_limit">Un message public va à %1$d personnes au plus : cette discussion en compte davantage.</string>
 </resources>

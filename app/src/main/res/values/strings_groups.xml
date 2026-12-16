@@ -77,4 +77,5 @@
     <string name="chat_kind_public">Public</string>
     <string name="chat_note_clear">Only the people in the conversation can read the text. Who writes, who gets it, when and how long the message is are public, on the chain for good.</string>
     <string name="chat_note_public">Anyone can read these messages: the text, who writes, who gets it and when are public, on the chain for good.</string>
+    <string name="chat_public_limit">A public message goes to at most %1$d people: this conversation has more.</string>
 </resources>

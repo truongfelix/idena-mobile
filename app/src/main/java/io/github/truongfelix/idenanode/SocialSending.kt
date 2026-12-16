@@ -181,7 +181,14 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
     }
 
     /** Asks the node for the fee of [call], then for the user's confirmation; [detail] tells what it does. */
-    fun prepare(what: String, call: SocialCall, detail: String? = null) = prepareWith(what) { posting, from ->
+    fun prepare(what: String, call: SocialCall, detail: String? = null) = prepareCall(what, detail) { call }
+
+    /**
+     * As [prepare], the call made by [makeCall] inside the preparation: a call it refuses (a post id that is not a v7
+     * one, [v17PostId]) is reported, never thrown on the screen's thread.
+     */
+    fun prepareCall(what: String, detail: String? = null, makeCall: () -> SocialCall) = prepareWith(what) { posting, from ->
+        val call = makeCall()
         PendingPost(what, call, from, posting.estimate(from, call), detail)
     }
 
@@ -191,20 +198,24 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
      */
     fun preparePost(what: String, message: String, target: PostTarget) {
         val likeOf = target.replyTo.takeIf { message == LIKE }
-        val call = if (likeOf != null) SocialPosting.like(likeOf) else SocialPosting.post(makePostArgument(message, target.replyTo, target.channel))
-        prepareWith(what) { posting, from -> PendingPost(what, call, from, posting.estimate(from, call), null, likeOf = likeOf) }
+        prepareWith(what) { posting, from ->
+            val call = if (likeOf != null) SocialPosting.like(likeOf) else SocialPosting.post(makePostArgument(message, target.replyTo, target.channel))
+            PendingPost(what, call, from, posting.estimate(from, call), null, likeOf = likeOf)
+        }
     }
 
     /** Takes back the account's like of v7 post, reply or comment [postId] (contract v7's unlike). */
     fun prepareUnlike(postId: Long) {
         val what = t(R.string.social_what_unlike)
-        val call = SocialPosting.like(postId, like = false)
-        prepareWith(what) { posting, from -> PendingPost(what, call, from, posting.estimate(from, call), null, likeOf = postId, like = false) }
+        prepareWith(what) { posting, from ->
+            val call = SocialPosting.like(postId, like = false)
+            PendingPost(what, call, from, posting.estimate(from, call), null, likeOf = postId, like = false)
+        }
     }
 
     /** Deletes the account's own v7 post, reply or comment [postId]; what that means is shown with the fee. */
     fun prepareDelete(postId: Long) =
-        prepare(t(R.string.social_what_delete), SocialPosting.deletePost(postId), t(R.string.social_delete_detail))
+        prepareCall(t(R.string.social_what_delete), t(R.string.social_delete_detail)) { SocialPosting.deletePost(postId) }
 
     /**
      * A message [text] to [recipients] (lowercase, the account left out) in the website's format of contract v7

@@ -201,15 +201,18 @@ fun conversationNote(kind: String): String = when (kind) {
  * website); private with the recipients shown; public, anyone can read it. Each on its own line (French is longer).
  */
 @Composable
-private fun MessageKindChoice(kind: String, onChange: (String) -> Unit) {
+private fun MessageKindChoice(kind: String, others: Int, onChange: (String) -> Unit) {
+    // A public message names at most 19 others (SocialMessageFormat.kt): a larger group gets no Public.
+    val publicFits = others <= MAX_PUBLIC_PARTICIPANTS - 1
     Column {
-        listOf(KIND_PRIVATE to R.string.chat_kind_private, KIND_CLEAR to R.string.chat_kind_clear, KIND_PUBLIC to R.string.chat_kind_public)
+        listOfNotNull(KIND_PRIVATE to R.string.chat_kind_private, KIND_CLEAR to R.string.chat_kind_clear, (KIND_PUBLIC to R.string.chat_kind_public).takeIf { publicFits })
             .forEach { (value, label) ->
                 Row(Modifier.fillMaxWidth().clickable { onChange(value) }, verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = kind == value, onClick = { onChange(value) })
                     Text(t(label), style = MaterialTheme.typography.bodyMedium)
                 }
             }
+        if (!publicFits) Text(t(R.string.chat_public_limit, MAX_PUBLIC_PARTICIPANTS - 1), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(conversationNote(kind), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -288,7 +291,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                         }
                     }
                     if (messages.isEmpty()) Text(t(R.string.socialb_no_message_yet), style = MaterialTheme.typography.bodyMedium)
-                    if (messages.isEmpty() && !isGroupKey(key)) MessageKindChoice(kind) { model.switchChatKind(key, it) }
+                    if (messages.isEmpty() && !isGroupKey(key)) MessageKindChoice(kind, others.size) { model.switchChatKind(key, it) }
                 }
             }
             items(messages, key = { it.hash }) { message ->

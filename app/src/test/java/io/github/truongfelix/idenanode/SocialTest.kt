@@ -504,7 +504,11 @@ class SocialTest {
     fun theFirstCheckStartsAtTheHead() {
         val source = FakeSource(listOf(12_000_000))
         val cache = checkNewBlocks(null, source) {}
-        assertTrue("no block scanned", source.ranges.isEmpty())
+        // No block of v7: only v12's tail, from the switch to the head, read once for its ids (readV12Tail).
+        assertEquals(SOCIAL_FIRST_BLOCK, source.ranges.first().first)
+        assertEquals(12_000_000L, source.ranges.last().last)
+        assertTrue(source.ranges.zipWithNext().all { (x, y) -> y.first == x.last + 1 })
+        assertEquals(12_000_000, cache.v12AuthorsHeight)
         assertEquals(12_000_001, cache.low)
         assertEquals(12_000_000, cache.high)
         assertEquals(12_000_000, cache.authorsHeight)
