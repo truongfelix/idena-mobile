@@ -97,16 +97,27 @@ data class ChatMessage(
     val kind: String = "",
     /** Who a removal notice ([REMOVED]) names. */
     val removed: List<String> = emptyList(),
+    /**
+     * A message of contract v7: its kind ([KIND_PRIVATE], [KIND_CLEAR], [KIND_PUBLIC]; SocialMessageFormat.kt); empty
+     * for the older contracts' messages.
+     */
+    val format: String = "",
+    /** Contract v7: the message's id, from its event. */
+    val messageId: Long = 0,
 ) {
-    /** The conversation it belongs to: its group, or its participants sorted and distinct. */
+    /**
+     * The conversation it belongs to: its group, or its participants sorted and distinct; a v7 message keeps its kind's
+     * ([conversationKeyOf]: a private one continues the older conversations).
+     */
     val conversation: String
-        get() = group.ifEmpty { conversationKey(participants) }
+        get() = group.ifEmpty { if (format.isEmpty()) conversationKey(participants) else conversationKeyOf(format, participants) }
 
     fun toJson(): JSONObject = JSONObject()
         .put("hash", hash).put("height", height).put("time", time).put("index", index).put("from", from)
         .put("participants", JSONArray(participants)).put("text", text).put("textPassword", textPassword)
         .put("hasMedia", hasMedia).put("isReply", isReply).put("group", group).put("kind", kind)
         .also { json -> if (removed.isNotEmpty()) json.put("removed", JSONArray(removed)) }
+        .also { json -> if (format.isNotEmpty()) json.put("format", format).put("messageId", messageId) }
 
     companion object {
         /** A group's key message ([kind]). */
@@ -132,6 +143,8 @@ data class ChatMessage(
                 group = json.optString("group"),
                 kind = json.optString("kind"),
                 removed = (0 until removed.length()).map { removed.getString(it) },
+                format = json.optString("format"),
+                messageId = json.optLong("messageId"),
             )
         }
     }
@@ -218,6 +231,10 @@ data class Conversation(
     val isGroup: Boolean
         get() = others.size > 1 || group != null
 
+    /** The kind of its messages ([kindOfConversation]): contract v7's clear and public ones have their own. */
+    val kind: String
+        get() = kindOfConversation(key)
+
     /** By message hash: the group's key message before it ([groupEventText] reads a change against it). */
     val previousKeys: Map<String, ChatMessage?> by lazy {
         var last: ChatMessage? = null
@@ -239,7 +256,7 @@ fun conversations(
     (messages.filter { it.group.isEmpty() }.groupBy { it.conversation }
         .map { (key, list) ->
             val sorted = list.sortedWith(compareBy({ it.height }, { it.index }))
-            val others = key.split('-').filter { it != me }.ifEmpty { listOf(me) }
+            val others = peopleOfConversation(key).split('-').filter { it != me }.ifEmpty { listOf(me) }
             val known = others.any { people[it]?.let { p -> p.following || p.message } == true }
             Conversation(key, others, sorted, isRequest = !known && sorted.none { it.from == me })
         } + groupConversations(messages.filter { it.group.isNotEmpty() }, groupKeys, me, people))

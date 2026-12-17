@@ -2,7 +2,7 @@ module github.com/truongfelix/idena-mobile/go
 
 go 1.26.12
 
-// The node: truongfelix/idena-go master c72f824 (2026-12-15, the compatibility pin after #75):
+// The node: truongfelix/idena-go master 6c75d34 (2026-12-15, the compatibility pin after #76):
 // ubiubi18/idena-go ef2107e with our pull requests there (#35, #41-#50, incl. #47 bcn_blocksWithAddress for
 // the Social tab and #50 the consensus version on mobile) and truongfelix #1-#29 (--dbwritebuffer, read-only
 // consensus-version read, OpenTelemetry 1.45.0, push tracker, own dependency forks, dna_validationSummary,
@@ -17,8 +17,9 @@ go 1.26.12
 // check updating its validators at each online switch, the public addresses the app announces for its router port,
 // OpenTelemetry 1.47.0, the memory IPFS build tag, no online-status tx for an identity delegated to a pool, a peer
 // exchange of incoming peers reachable through relays, the Idena protocol advertised from the host's creation, the peer
-// exchange asking direct peers that connected in, Go 1.26.12 with golang.org/x/net 0.64.0 and pion/dtls 3.1.14).
-replace github.com/idena-network/idena-go => github.com/truongfelix/idena-go v1.1.3-beta.4.0.20261215171346-c72f8240d6d3
+// exchange asking direct peers that connected in, Go 1.26.12 with golang.org/x/net 0.64.0 and pion/dtls 3.1.14,
+// social_messageKey for idena.social v7's private messages).
+replace github.com/idena-network/idena-go => github.com/truongfelix/idena-go v1.1.3-beta.4.0.20261215185345-6c75d34aff6c
 
 // idena-go's own replacements (a module does not inherit those of its dependencies).
 replace github.com/cosmos/iavl => github.com/truongfelix/iavl v0.12.3-0.20211223100228-a33b117aa31e

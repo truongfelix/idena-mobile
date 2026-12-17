@@ -56,8 +56,11 @@ val LocalNames = compositionLocalOf<Map<String, String>> { emptyMap() }
 /** The accounts shown that act as vouched members ([vouchedMembers]), lowercase: their status reads "Vouched" (B-316). */
 val LocalVouched = compositionLocalOf<Set<String>> { emptySet() }
 
-/** The posts, replies and comments liked by a like sent but not read by the scan yet ([SentList]). */
-val LocalPendingLikes = compositionLocalOf<Set<Long>> { emptySet() }
+/** The posts, replies and comments of a like or unlike sent and not read by the scan yet: liked or not ([SentList]). */
+val LocalPendingLikes = compositionLocalOf<Map<Long, Boolean>> { emptyMap() }
+
+/** Takes back the account's like of a v7 post, reply or comment (its id): the like pill once liked. */
+val LocalUnlike = compositionLocalOf<(Long) -> Unit> { {} }
 
 /** "  ·  Human  ·  age 12", the state and its age in the state's color. */
 private fun AnnotatedString.Builder.appendStatus(identity: AuthorIdentity, palette: (String) -> Color) {
@@ -184,11 +187,11 @@ fun PostCard(
     topicShown: TopicShown = TopicShown.AsTag,
 ) {
     val topic = post.topic?.takeIf { topicShown != TopicShown.Not }
-    // Hidden by Community moderation with answers under it: one line and the answers' count, no author or actions.
-    val moderation = LocalModeration.current
-    if (moderation?.isPlaceholder(post) == true) {
+    // Deleted by its author, or hidden by Community moderation, with answers under it: one line and the answers'
+    // count, no author or actions.
+    if (post.deleted || LocalModeration.current?.isPlaceholder(post) == true) {
         Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 10.dp)) {
-            ModeratedLine(moderation.reasonOf(post))
+            PlaceholderLine(post)
             Text("💬 ${replyCount(post)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
@@ -254,7 +257,8 @@ fun SplitPill(parts: List<PillPart>) {
 }
 
 /**
- * The pills under a post, reply or comment: its likes (Like; "❤️" once the identity liked it or sent a like), the
+ * The pills under a post, reply or comment: its likes (Like; "❤️" once the identity liked it or sent a like, which
+ * a tap takes back: [LocalUnlike]), the
  * answer pill ([answer]), and its tips (Tip; not on one's own posts, which show only their tipped total). The likes'
  * count and the tipped total open who liked and tipped. An older contract's post is read only: the answer pill then
  * only opens its thread ([answerEnabled] in the feed).
@@ -272,13 +276,15 @@ fun ActionBar(
     onWho: () -> Unit,
 ) {
     val act = canAct && !post.isOlder
-    // A like sent counts at once: the pill stays off until the scan reads it.
-    val liked = myAddress != null && myAddress in post.likedBy || post.id in LocalPendingLikes.current
+    // A like or unlike sent counts at once, until the scan reads it.
+    val liked = LocalPendingLikes.current[post.id] ?: (myAddress != null && myAddress in post.likedBy)
+    val unlike = LocalUnlike.current
     val who = t(R.string.social_who_description)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         SplitPill(
             listOf(
-                PillPart(if (liked) LIKE else "♡", act && !liked, onClick = onLike),
+                if (liked) PillPart(LIKE, act, t(R.string.social_unlike), onClick = { unlike(post.id) })
+                else PillPart("♡", act, onClick = onLike),
                 PillPart("${post.likes}", post.likes > 0, who, onWho),
             ),
         )

@@ -64,6 +64,12 @@
     <string name="social_scan_stopped">Arrêté. Sélectionnez « Analyser les blocs » pour lire les dernières publications.</string>
     <string name="social_scan_up_to_date">À jour.</string>
     <string name="social_what_like">J\'aime</string>
+    <string name="social_what_unlike">Ne plus aimer</string>
+    <string name="social_unlike">Ne plus aimer</string>
+    <string name="social_what_delete">Supprimer la publication</string>
+    <string name="social_delete_item">Supprimer la publication…</string>
+    <string name="social_delete_detail">La publication disparaît d\'Idena Social pour tout le monde. Des copies restent sur la chaîne : chacun peut encore l\'y lire.</string>
+    <string name="social_post_deleted">Publication supprimée par son auteur</string>
     <string name="social_what_post">Publication</string>
     <string name="social_what_reply">Réponse</string>
     <string name="social_what_comment">Commentaire</string>
@@ -75,7 +81,7 @@
     <string name="social_no_posts_yet">Aucune publication trouvée pour l\'instant.</string>
     <string name="social_waiting_address">En attente de l\'adresse du nœud…</string>
     <string name="social_confirm_title">%1$s %2$s</string>
-    <string name="social_tip_detail">Pourboire de %1$d iDNA à %2$s pour cette publication</string>
+    <string name="social_tip_detail">Pourboire de %1$s iDNA à %2$s pour cette publication</string>
     <string name="social_post_wait_title">Pas encore</string>
     <string name="social_post_wait_sync">Votre nœud n\'est pas encore synchronisé : vous pourrez publier une fois qu\'il le sera. L\'onglet du nœud (en haut à droite) montre où il en est.</string>
     <string name="social_post_wait_validation">Une validation est en cours : vous pourrez publier de nouveau une fois qu\'elle sera terminée.</string>
@@ -90,6 +96,10 @@
     <string name="social_file_image">image</string>
     <string name="social_file_picture">image</string>
     <string name="social_error_no_key">pas de clé publique pour chaque personne de la discussion</string>
+    <string name="social_error_own_key">le nœud n\'a pas donné la clé du compte</string>
+    <string name="social_what_public_message">Message public</string>
+    <string name="social_confirm_private">Seules les personnes de la discussion peuvent le lire. Le fait que vous avez envoyé un message, quand, sa taille et le nombre de personnes à qui il va sont publics et restent pour toujours sur la blockchain, signés par votre identité %1$s.</string>
+    <string name="social_confirm_clear">Seules les personnes de la discussion peuvent le lire. Qui elles sont, le fait que vous avez envoyé un message, quand et sa taille sont publics et restent pour toujours sur la blockchain, signés par votre identité %1$s.</string>
     <string name="social_error_parts">le nœud a chiffré %1$d parties pour %2$d participants</string>
     <string name="social_error_topic_name">« %1$s » n\'est pas un nom de sujet (a-z, 0-9 et _, 3 à 21 caractères)</string>
     <string name="social_error_balance">jusqu\'à %1$s iDNA nécessaires, le solde est de %2$s</string>
@@ -116,7 +126,7 @@
     <string name="social_place_social">sur Idena Social</string>
     <string name="social_kilobytes">%1$d Ko</string>
     <string name="social_tip_title">Pourboire à %1$s</string>
-    <string name="social_tip_text">Le pourboire va à l\'auteur de cette publication, par le contrat Idena Social. iDNA entiers uniquement.</string>
+    <string name="social_tip_text">Le pourboire va à l\'auteur de cette publication, par le contrat Idena Social. Les décimales sont permises (0,5).</string>
     <string name="social_tip_balance">Votre solde : %1$s iDNA</string>
     <string name="social_in_flight_title">En attente d\'un bloc</string>
     <string name="social_in_flight_item">%1$s · envoyé, en attente de son bloc (%2$s…)</string>
@@ -310,6 +320,11 @@
         <item quantity="one">Un message privé à %1$d personne</item>
         <item quantity="other">Un message privé à %1$d personnes</item>
         <item quantity="many">Un message privé à %1$d personnes</item>
+    </plurals>
+    <plurals name="social_public_message_detail">
+        <item quantity="one">Un message public à %1$d personne</item>
+        <item quantity="other">Un message public à %1$d personnes</item>
+        <item quantity="many">Un message public à %1$d personnes</item>
     </plurals>
     <plurals name="social_in_flight">
         <item quantity="one">%1$d action en attente d\'un bloc</item>

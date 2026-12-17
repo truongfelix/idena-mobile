@@ -11,9 +11,16 @@ import java.math.BigDecimal
  * contract version's calls are read in its own format (SocialVersions.kt).
  */
 
-/** The idena.social contract (idena.social-ui v12) and the block where its posts start. */
-const val SOCIAL_CONTRACT = "0x840e092e31e9656fF15E541505039ed77585338E"
-const val SOCIAL_FIRST_BLOCK = 10_929_805L
+/**
+ * The idena.social contract (v7, the one idena.social-ui v17 brought: idena.social 6a03e92, its deployed code equal to a
+ * release build of it) and the block where its posts start.
+ */
+const val SOCIAL_CONTRACT = "0x4f6b6EcC66d23Ae91ff8074A56E840E9623e5CE6"
+const val SOCIAL_FIRST_BLOCK = 11_692_747L
+
+/** The contract before it (website v12), read only since v7 came, and its first block. */
+const val V12_CONTRACT = "0x840e092e31e9656fF15E541505039ed77585338E"
+const val V12_FIRST_BLOCK = 10_929_805L
 
 /** A reply made of this text only is a like of the post it replies to. */
 const val LIKE = "❤️"
@@ -41,14 +48,23 @@ data class PostCall(
     val mediaType: String = "",
     /** The older contract version it was made with ([SocialVersion.name]); empty for the current contract. */
     val version: String = "",
+    /** Contract v7: the post's id, from its makePost event (SocialV17.kt); 0 for the older contracts' posts. */
+    val id: Long = 0,
+    /** Contract v7: deleted by its author, its text and media left out ([socialFeed]); never saved. */
+    val deleted: Boolean = false,
 ) {
+    /** Whether it comes from contract v7, its id given by its event. */
+    val isV17: Boolean
+        get() = id > 0
+
+    /** A like of the older contracts: a reply of [LIKE] alone. On v7, likes are events and such a reply is a reply. */
     val isLike: Boolean
-        get() = message == LIKE && replyTo.isNotEmpty()
+        get() = !isV17 && message == LIKE && replyTo.isNotEmpty()
 
     fun toJson(): JSONObject = JSONObject()
         .put("hash", hash).put("height", height).put("time", time).put("index", index).put("author", author)
         .put("message", message).put("replyTo", replyTo).put("channel", channel).put("hasMedia", hasMedia)
-        .put("media", media).put("mediaType", mediaType).put("version", version)
+        .put("media", media).put("mediaType", mediaType).put("version", version).put("id", id)
 
     companion object {
         /** Inline media larger than this (base64 characters, about 1 MB) is not kept in the scan. */
@@ -67,6 +83,7 @@ data class PostCall(
             media = json.optString("media"),
             mediaType = json.optString("mediaType"),
             version = json.optString("version"),
+            id = json.optLong("id"),
         )
 
         /**
@@ -151,6 +168,8 @@ data class TipCall(
     val sent: Boolean = false,
     /** A sendTipFromBalance of v1 or v5: the tip, [tipAmount] in iDNA, comes from the tipper's balance in the contract. */
     val fromBalance: Boolean = false,
+    /** Contract v7 (SocialV17.kt): [tipAmount] is the tip its event gives, in iDNA with decimals; the contract checked it. */
+    val atomic: Boolean = false,
 ) {
     /**
      * The tip in iDNA when the contract accepts it (sendTip): it reads [tipAmount] up to its first non-digit
@@ -161,6 +180,7 @@ data class TipCall(
      */
     val validAmount: BigDecimal?
         get() {
+            if (atomic) return tipAmount.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
             if (sent || fromBalance) return (if (fromBalance) tipAmount else amount).toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
             val tip = LEADING_IDNA.find(tipAmount)?.value?.toBigDecimal()?.takeIf { it.signum() > 0 } ?: return null
             val paid = amount.toBigDecimalOrNull() ?: return null
@@ -170,7 +190,7 @@ data class TipCall(
     fun toJson(): JSONObject = JSONObject()
         .put("hash", hash).put("height", height).put("time", time).put("index", index).put("from", from)
         .put("postId", postId).put("tipAmount", tipAmount).put("amount", amount).put("version", version)
-        .put("sent", sent).put("fromBalance", fromBalance)
+        .put("sent", sent).put("fromBalance", fromBalance).put("atomic", atomic)
 
     companion object {
         /** The digits the contract reads from a sendTip tipAmount: those before the first non-digit. */
@@ -189,6 +209,7 @@ data class TipCall(
             version = json.optString("version"),
             sent = json.optBoolean("sent"),
             fromBalance = json.optBoolean("fromBalance"),
+            atomic = json.optBoolean("atomic"),
         )
 
         /**
@@ -242,11 +263,12 @@ fun tipText(amount: BigDecimal): String {
 }
 
 /**
- * The posts, tips and private messages among contract calls (bcn_contractCalls) of contract [version] (messages:
- * the current contract only). A call the node marks as refused by the contract (success false) is left out: it has
+ * The posts, tips and private messages among contract calls (bcn_contractCalls) of contract [version] (messages: v12
+ * only; contract v7's calls are read from their events, [v17Activity]). A call the node marks as refused by the contract (success false) is left out: it has
  * no post id and moved no coins.
  */
 fun callsToActivity(calls: JSONArray, version: SocialVersion = CURRENT_VERSION): BlockCalls {
+    if (version.format == CallFormat.V17) return v17Activity(calls, version)
     val posts = ArrayList<PostCall>()
     val tips = ArrayList<TipCall>()
     val messages = ArrayList<MessageCall>()
@@ -266,16 +288,22 @@ fun callsToActivity(calls: JSONArray, version: SocialVersion = CURRENT_VERSION):
             "makePost" -> PostCall.parse(hash, height, time, index, from, arg, version)?.let { posts += it }
             "sendTip", "sendTipFromBalance" ->
                 TipCall.parse(hash, height, time, index, from, call.optString("amount"), arg, method, version)?.let { tips += it }
-            "sendMessage" -> if (version.isCurrent) MessageCall.parse(hash, height, time, index, from, arg)?.let { messages += it }
+            "sendMessage" -> if (version.name == "v12") MessageCall.parse(hash, height, time, index, from, arg)?.let { messages += it }
         }
     }
     return BlockCalls(posts, tips, messages, keys)
 }
 
-/** The idena.social calls of some blocks, and their senders' public keys (lowercase address -> hex key). */
+/**
+ * The idena.social calls of some blocks, and their senders' public keys (lowercase address -> hex key); contract v7's
+ * likes, deletions and messages apart (SocialV17.kt).
+ */
 data class BlockCalls(
     val posts: List<PostCall>,
     val tips: List<TipCall>,
     val messages: List<MessageCall> = emptyList(),
     val keys: Map<String, String> = emptyMap(),
+    val likes: List<LikeCall> = emptyList(),
+    val deletes: List<DeleteCall> = emptyList(),
+    val messages17: List<Message17Call> = emptyList(),
 )

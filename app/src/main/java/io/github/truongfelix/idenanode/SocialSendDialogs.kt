@@ -36,7 +36,14 @@ private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.
  */
 fun confirmText(pending: PendingPost): String = buildString {
     pending.detail?.let { append(it).append(". ") }
-    append(t(R.string.social_confirm_public, shortAddress(pending.from)))
+    // Who can read a message of contract v7, by its kind; anything else is public.
+    append(
+        when (pending.privacy) {
+            KIND_PRIVATE -> t(R.string.social_confirm_private, shortAddress(pending.from))
+            KIND_CLEAR -> t(R.string.social_confirm_clear, shortAddress(pending.from))
+            else -> t(R.string.social_confirm_public, shortAddress(pending.from))
+        },
+    )
     for (file in pending.files) {
         if (file.stored) {
             append("\n\n").append(t(R.string.social_confirm_file_stored, file.shownName))
@@ -64,7 +71,7 @@ fun kilobytes(bytes: Int): String = t(R.string.social_kilobytes, (bytes + 999) /
 
 /** The amount of a tip: whole iDNA (the contract refuses fractions), with the balance for reference. */
 @Composable
-fun TipDialog(post: SocialPost, onDismiss: () -> Unit, onTip: (Long) -> Unit) {
+fun TipDialog(post: SocialPost, onDismiss: () -> Unit, onTip: (BigDecimal) -> Unit) {
     val context = LocalContext.current
     var amount by remember { mutableStateOf("1") }
     var balance by remember { mutableStateOf<String?>(null) }
@@ -76,7 +83,7 @@ fun TipDialog(post: SocialPost, onDismiss: () -> Unit, onTip: (Long) -> Unit) {
             }.getOrNull()
         }
     }
-    val value = amount.toLongOrNull()?.takeIf { it > 0 }
+    val value = tipValue(amount)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.social_tip_title, displayName(post.call.author, LocalNames.current))) },
@@ -86,10 +93,10 @@ fun TipDialog(post: SocialPost, onDismiss: () -> Unit, onTip: (Long) -> Unit) {
                 balance?.let { Text(t(R.string.social_tip_balance, it), style = MaterialTheme.typography.bodyMedium) }
                 OutlinedTextField(
                     value = amount,
-                    onValueChange = { text -> amount = text.filter { it.isDigit() }.take(9) },
+                    onValueChange = { text -> amount = text.filter { it.isDigit() || it == '.' || it == ',' }.take(28) },
                     label = { Text("iDNA") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
             }
         },

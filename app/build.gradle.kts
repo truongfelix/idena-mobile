@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.truongfelix.idenanode"
         minSdk = 29
         targetSdk = 35
-        versionCode = 129
-        versionName = "0.4.4-beta.2"
+        versionCode = 131
+        versionName = "0.4.4"
         ndk {
             // The node library is built for 64-bit ARM only.
             abiFilters += "arm64-v8a"

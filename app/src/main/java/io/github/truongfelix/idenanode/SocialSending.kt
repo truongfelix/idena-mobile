@@ -10,6 +10,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.truongfelix.idenanode.go.mobile.Mobile
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
 import java.math.BigDecimal
 import java.util.concurrent.ConcurrentHashMap
@@ -99,12 +102,15 @@ class PendingPost(
     val files: List<IpfsFile> = emptyList(),
     /** Whether sending it ends the editor's draft (kept until the block, put back if the send fails). */
     val fromEditor: Boolean = false,
-    /** For a like: the post, reply or comment it likes. */
+    /** For a like or an unlike ([like] false): the post, reply or comment it likes or no longer likes. */
     val likeOf: Long? = null,
+    val like: Boolean = true,
     /** For a profile call from a vouched member: the extra amount it sends, burned by the contract. */
     val memberExtra: MemberExtra? = null,
     /** Run once the node took it: a message's text then leaves its conversation. */
     val onSent: () -> Unit = {},
+    /** For a message of contract v7: its kind ([KIND_PRIVATE], [KIND_CLEAR], [KIND_PUBLIC]), who can read it. */
+    val privacy: String? = null,
 ) {
     val totalFee: BigDecimal
         get() = fee.fee + files.sumOf { it.fee }
@@ -175,31 +181,67 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
     }
 
     /** Asks the node for the fee of [call], then for the user's confirmation; [detail] tells what it does. */
-    fun prepare(what: String, call: SocialCall, detail: String? = null) = prepareWith(what) { posting, from ->
+    fun prepare(what: String, call: SocialCall, detail: String? = null) = prepareCall(what, detail) { call }
+
+    /**
+     * As [prepare], the call made by [makeCall] inside the preparation: a call it refuses (a post id that is not a v7
+     * one, [v17PostId]) is reported, never thrown on the screen's thread.
+     */
+    fun prepareCall(what: String, detail: String? = null, makeCall: () -> SocialCall) = prepareWith(what) { posting, from ->
+        val call = makeCall()
         PendingPost(what, call, from, posting.estimate(from, call), detail)
     }
 
-    /** A like (or a post without files): [message] answering [target]. */
+    /**
+     * A like (or a post without files): [message] answering [target]. On contract v7 a like is a call of its own
+     * ([SocialPosting.like]), never a "❤️" reply, which would show there as a reply.
+     */
     fun preparePost(what: String, message: String, target: PostTarget) {
-        val call = SocialPosting.post(makePostArgument(message, target.replyTo, target.channel))
         val likeOf = target.replyTo.takeIf { message == LIKE }
-        prepareWith(what) { posting, from -> PendingPost(what, call, from, posting.estimate(from, call), null, likeOf = likeOf) }
+        prepareWith(what) { posting, from ->
+            val call = if (likeOf != null) SocialPosting.like(likeOf) else SocialPosting.post(makePostArgument(message, target.replyTo, target.channel))
+            PendingPost(what, call, from, posting.estimate(from, call), null, likeOf = likeOf)
+        }
     }
 
+    /** Takes back the account's like of v7 post, reply or comment [postId] (contract v7's unlike). */
+    fun prepareUnlike(postId: Long) {
+        val what = t(R.string.social_what_unlike)
+        prepareWith(what) { posting, from ->
+            val call = SocialPosting.like(postId, like = false)
+            PendingPost(what, call, from, posting.estimate(from, call), null, likeOf = postId, like = false)
+        }
+    }
+
+    /** Deletes the account's own v7 post, reply or comment [postId]; what that means is shown with the fee. */
+    fun prepareDelete(postId: Long) =
+        prepareCall(t(R.string.social_what_delete), t(R.string.social_delete_detail)) { SocialPosting.deletePost(postId) }
+
     /**
-     * A private message [text] to [recipients] (lowercase, the account left out), with their public [keys] in the same
-     * order ([findPublicKey]): the plain message in idena.social's format ([plainMessage]), encrypted by the node for the
-     * account and each recipient (social_encrypt), then sendMessage with the website's 0.00002 iDNA.
+     * A message [text] to [recipients] (lowercase, the account left out) in the website's format of contract v7
+     * ([messageContent]): [kind] private (recipients hidden), clear (recipients shown) or public; the two private kinds
+     * need the recipients' public [keys] in the same order ([findPublicKey]). Sent with no coins.
      */
-    fun prepareMessage(recipients: List<String>, keys: List<String>, text: String, onSent: () -> Unit = {}) = prepareWith(t(R.string.social_what_message)) { posting, from ->
-        val me = from.lowercase()
-        val others = recipients.filter { it != me }.ifEmpty { listOf(me) }
-        if (keys.size != others.size) throw IOException(t(R.string.social_error_no_key))
-        val plain = plainMessage(me, others, text)
-        val parts = posting.encrypt(keys, plain)
-        if (parts.size != others.size + 1) throw IOException(t(R.string.social_error_parts, parts.size, others.size + 1))
-        val call = SocialPosting.message(sendMessageArgument(parts, keccak256Hex(plain)))
-        PendingPost(t(R.string.social_what_message), call, from, posting.estimate(from, call), tp(R.plurals.social_message_detail, others.size, others.size), onSent = onSent)
+    fun prepareMessage(recipients: List<String>, keys: List<String>, text: String, kind: String = KIND_PRIVATE, onSent: () -> Unit = {}) {
+        val what = if (kind == KIND_PUBLIC) t(R.string.social_what_public_message) else t(R.string.social_what_message)
+        prepareWith(what) { posting, from ->
+            val me = from.lowercase()
+            val others = recipients.filter { it != me }.ifEmpty { listOf(me) }
+            val content = messageContent(kind, me, others, keys, text, ::ownPublicKey) { k, participants, plain -> Mobile.encryptMessage(k.toLong(), participants, plain) }
+            val call = SocialPosting.message17(content, kind == KIND_PUBLIC)
+            val detail = if (kind == KIND_PUBLIC) tp(R.plurals.social_public_message_detail, others.size, others.size)
+            else tp(R.plurals.social_message_detail, others.size, others.size)
+            PendingPost(what, call, from, posting.estimate(from, call), detail, onSent = onSent, privacy = kind)
+        }
+    }
+
+    /** The account's own public key (65 bytes, hex), from the phone's node key; null when it cannot be read. */
+    private fun ownPublicKey(): String? = runCatching { NodeKeys.files(context).read() }.getOrNull()?.let { key ->
+        try {
+            Mobile.privateKeyPublicKey(key).ifEmpty { null }
+        } finally {
+            key.fill(0)
+        }
     }
 
     /**
@@ -367,7 +409,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 textOnIpfs = false
                 draftTopic = ""
             }
-            sent.add(hash, pending.likeOf)
+            sent.add(hash, pending.likeOf, pending.like)
             report(t(R.string.social_send_waiting, pending.what, hash.take(10)))
             val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(rpc(context)), hash) }
             inFlight = inFlight.filter { it.hash != hash }
@@ -416,13 +458,15 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
 /** A paid action sent and waiting for its block: what it is (the confirmation's title), its call, its transaction. */
 data class InFlight(val what: String, val call: SocialCall, val hash: String)
 
-/** A sent action: its transaction, and for a like the post it likes; [height] is its block once known. */
-data class Sent(val hash: String, val likeOf: Long?, val height: Long? = null)
+/**
+ * A sent action: its transaction, and for a like the post it likes (an unlike: [like] false); [height] is its block
+ * once known.
+ */
+data class Sent(val hash: String, val likeOf: Long?, val height: Long? = null, val like: Boolean = true)
 
 /**
- * The actions sent and not read by the scan yet ([SocialSending.sent]). A like stays here from its send until
- * the scan has read its block, so that its pill stays off and it is not sent twice; a send dropped or refused
- * leaves at once.
+ * The actions sent and not read by the scan yet ([SocialSending.sent]). A like or unlike stays here from its send
+ * until the scan has read its block, so that its pill shows it at once; a send dropped or refused leaves at once.
  */
 class SentList {
     var items by mutableStateOf<List<Sent>>(emptyList())
@@ -431,12 +475,12 @@ class SentList {
     // The block the scan has read through.
     private var scannedThrough = Long.MIN_VALUE
 
-    /** The posts, replies and comments liked by a like in this list. */
-    val likes: Set<Long>
-        get() = items.mapNotNullTo(HashSet()) { it.likeOf }
+    /** The posts, replies and comments of a like or unlike in this list: liked (true) or not, by the last one sent. */
+    val likes: Map<Long, Boolean>
+        get() = items.mapNotNull { sent -> sent.likeOf?.let { it to sent.like } }.toMap()
 
-    fun add(hash: String, likeOf: Long?) {
-        items = items + Sent(hash, likeOf)
+    fun add(hash: String, likeOf: Long?, like: Boolean = true) {
+        items = items + Sent(hash, likeOf, like = like)
     }
 
     fun remove(hash: String) {
@@ -454,6 +498,31 @@ class SentList {
         scannedThrough = height
         if (items.any { it.height != null && it.height <= height }) items = items.filter { it.height == null || it.height > height }
     }
+}
+
+/**
+ * The content of a message of contract v7 from [me] to [others] (lowercase; [me] alone for a note to oneself) in the
+ * website's format: a public one written here ([encodePublicMessage]); a private or clear one encrypted by [encrypt]
+ * (the node library's EncryptMessage: kind byte, participants JSON, body) for each participant's key, the account's own
+ * first ([ownKey], checked against [me]) so that it reads what it sent, then [keys] in the order of [others].
+ */
+fun messageContent(
+    kind: String,
+    me: String,
+    others: List<String>,
+    keys: List<String>,
+    text: String,
+    ownKey: () -> String?,
+    encrypt: (Int, String, ByteArray) -> ByteArray,
+): ByteArray {
+    val participants = listOf(me) + others
+    val body = MessageBody(text)
+    if (kind == KIND_PUBLIC) return encodePublicMessage(participants, body)
+    if (keys.size != others.size || keys.any { it.isEmpty() }) throw IOException(t(R.string.social_error_no_key))
+    val own = ownKey()?.takeIf { addressOfPublicKey(it) == me } ?: throw IOException(t(R.string.social_error_own_key))
+    val list = JSONArray(participants.mapIndexed { i, address -> JSONObject().put("address", address).put("pubkey", if (i == 0) own else keys[i - 1]) })
+    val plain = bodyJson(body, if (kind == KIND_PRIVATE) participants else null)
+    return encrypt(kindByte(kind), list.toString(), plain.toByteArray(Charsets.UTF_8))
 }
 
 /** Thrown when a paid action is asked with an empty balance: the screen explains instead of an error. */

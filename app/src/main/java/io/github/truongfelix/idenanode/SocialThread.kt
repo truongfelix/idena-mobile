@@ -77,11 +77,9 @@ fun ThreadView(
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = pageState.list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // The topic, then its author (who shows the time); a post Community moderation hid: one line.
-                    val moderation = LocalModeration.current
-                    if (moderation?.isPlaceholder(post) == true) {
-                        ModeratedLine(moderation.reasonOf(post))
-                    } else {
+                    // The topic, then its author (who shows the time); a post deleted or hidden by Community
+                    // moderation: one line.
+                    if (!PlaceholderLine(post)) {
                         post.topic?.let { TopicLine(it, time = null) }
                         PostHeader(post.call, states, onProfile)
                         PostContent(post.call, MaterialTheme.typography.bodyLarge, selectable = true, inThread = true)
@@ -164,10 +162,8 @@ private fun ThreadItem(item: SocialPost, children: List<CommentNode>, depth: Int
                     .padding(start = RAIL),
             ),
     ) {
-        val moderation = LocalModeration.current
-        if (moderation?.isPlaceholder(item) == true) {
-            // Hidden by Community moderation, answers under it shown: one line, no author or actions.
-            ModeratedLine(moderation.reasonOf(item))
+        if (PlaceholderLine(item)) {
+            // Deleted or hidden by Community moderation, answers under it shown: one line, no author or actions.
             children.forEach { node -> key(node.comment.id) { ThreadItem(node.comment, node.children, depth + 1, replyId, thread) } }
             return@Column
         }

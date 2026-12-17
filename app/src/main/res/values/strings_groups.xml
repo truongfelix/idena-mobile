@@ -69,4 +69,13 @@
     </plurals>
     <string name="chat_channel_name">Messages</string>
     <string name="chat_channel_description">New private messages while the app is closed, one notification per conversation</string>
+    <string name="group_new_note_v7">Each message goes to every person chosen in one transaction, encrypted for each of them. The conversation shows on the Idena Social website too.</string>
+    <string name="group_open_chat">Open the group conversation</string>
+    <string name="group_before_v7">This group was made before the Idena Social update: it can no longer get new messages. Start a new group with the same people to go on.</string>
+    <string name="chat_kind_private">Private</string>
+    <string name="chat_kind_clear">Private, recipients shown</string>
+    <string name="chat_kind_public">Public</string>
+    <string name="chat_note_clear">Only the people in the conversation can read the text. Who writes, who gets it, when and how long the message is are public, on the chain for good.</string>
+    <string name="chat_note_public">Anyone can read these messages: the text, who writes, who gets it and when are public, on the chain for good.</string>
+    <string name="chat_public_limit">A public message goes to at most %1$d people: this conversation has more.</string>
 </resources>

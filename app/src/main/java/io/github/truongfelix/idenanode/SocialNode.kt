@@ -46,7 +46,11 @@ class NodeSocialSource(private val rpc: NodeRpc) : SocialSource {
         for (chunk in heights.chunked(BLOCKS_PER_CALL)) {
             val page = rpc.call(
                 "bcn_contractCalls",
-                JSONArray().put(JSONObject().put("contract", version.address).put("heights", JSONArray(chunk))),
+                // Contract v7's calls are read from their events (SocialV17.kt).
+                JSONArray().put(
+                    JSONObject().put("contract", version.address).put("heights", JSONArray(chunk))
+                        .apply { if (version.format == CallFormat.V17) put("events", true) },
+                ),
                 readTimeoutMs = 70_000,
             ) as? JSONArray ?: continue
             for (i in 0 until page.length()) calls.put(page.get(i))
@@ -55,6 +59,8 @@ class NodeSocialSource(private val rpc: NodeRpc) : SocialSource {
     }
 
     override fun authors(version: SocialVersion): Map<Long, String> {
+        // Contract v7's posts carry their ids in their events: it keeps no "p:" map to read.
+        if (version.format == CallFormat.V17) return emptyMap()
         val authors = HashMap<Long, String>()
         val seen = HashSet<String>()
         var token: String? = null
@@ -101,7 +107,25 @@ data class PostFee(val fee: BigDecimal, val maxFee: BigDecimal)
  * [contract] takes its calls the same way (the profiles contract, [ProfileCalls]); a call without argument
  * (null) sends none.
  */
-data class SocialCall(val method: String, val argument: String?, val amount: String, val contract: String = SOCIAL_CONTRACT)
+data class SocialCall(
+    val method: String,
+    val argument: String?,
+    val amount: String,
+    val contract: String = SOCIAL_CONTRACT,
+    /** Arguments of their own formats (format to value), in place of [argument]: contract v7's likes and messages. */
+    val args: List<Pair<String, String>>? = null,
+)
+
+/** [call]'s arguments for contract_call: its own formats, its JSON argument as a string, or none. */
+fun callArgList(call: SocialCall): JSONArray {
+    call.args?.let { list ->
+        return JSONArray(list.mapIndexed { i, (format, value) -> JSONObject().put("index", i).put("format", format).put("value", value) })
+    }
+    return call.argument?.let { JSONArray().put(JSONObject().put("index", 0).put("format", "string").put("value", it)) } ?: JSONArray()
+}
+
+/** [postId] when it is a v7 post id (1 to 2^53 - 1), else throws: an older post is read only. */
+fun v17PostId(postId: Long): Long = postId.takeIf { it in 1 until (1L shl 53) } ?: throw IllegalArgumentException("not a post id: $postId")
 
 /** Calling idena.social with the node's key: posts (makePost) and tips (sendTip). */
 class SocialPosting(private val rpc: NodeRpc) {
@@ -111,7 +135,7 @@ class SocialPosting(private val rpc: NodeRpc) {
             .put("contract", call.contract)
             .put("method", call.method)
             .put("amount", call.amount)
-            .put("args", call.argument?.let { JSONArray().put(JSONObject().put("index", 0).put("format", "string").put("value", it)) } ?: JSONArray())
+            .put("args", callArgList(call))
         maxFee?.let { args.put("maxFee", it.toPlainString()) }
         return JSONArray().put(args)
     }
@@ -161,7 +185,9 @@ class SocialPosting(private val rpc: NodeRpc) {
             JSONArray().put(JSONObject().put("contract", contract).put("heights", JSONArray().put(height))),
             readTimeoutMs = 70_000,
         ) as? JSONArray ?: return emptyMap()
-        return callsToActivity(calls).keys
+        val keys = HashMap<String, String>()
+        for (call in calls.objects()) publicKeyHex(call.optString("senderPubKey"))?.let { keys[call.getString("from").lowercase()] = it }
+        return keys
     }
 
     /** [address]'s public key as `dna_identity` gives it (hex, no 0x); empty when the node knows none. */
@@ -196,17 +222,36 @@ class SocialPosting(private val rpc: NodeRpc) {
     fun store(cid: String): String = rpc.call("dna_storeToIpfs", JSONArray().put(JSONObject().put("cid", cid))) as String
 
     companion object {
-        /** idena.social sends this amount with each post (the contract passes it on in its event). */
-        const val POST_AMOUNT = "0.00001"
+        /** What goes with a post: nothing (contract v7 keeps what is sent with anything but a tip, as the website, Q-70). */
+        const val POST_AMOUNT = "0"
 
         fun post(argument: String) = SocialCall("makePost", argument, POST_AMOUNT)
+
+        /** A like or unlike of v7 post [postId]: its id as a uint64, not JSON. */
+        fun like(postId: Long, like: Boolean = true) =
+            SocialCall(if (like) "like" else "unlike", null, "0", args = listOf("uint64" to v17PostId(postId).toString()))
+
+        /** The deletion of the account's own v7 post [postId]. */
+        fun deletePost(postId: Long) = SocialCall("deletePost", "{\"postId\":\"${v17PostId(postId)}\"}", "0")
+
+        /** A tip of [amount] iDNA (decimals allowed) to v7 post [postId]'s author: exactly the tip is sent. */
+        fun tip(postId: Long, amount: BigDecimal) =
+            SocialCall("sendTip", sendTipArgument(v17PostId(postId), amount), amount.stripTrailingZeros().toPlainString())
 
         /** What idena.social sends with a private message. */
         const val MESSAGE_AMOUNT = "0.00002"
 
         fun message(argument: String) = SocialCall("sendMessage", argument, MESSAGE_AMOUNT)
 
-        fun tip(postId: Long, amount: Long) = SocialCall("sendTip", sendTipArgument(postId, amount), amount.toString())
+        /**
+         * A message of contract v7 (SocialMessageFormat.kt): the website's '{}' first, then [content] as raw bytes; sent
+         * with no coins, as the website (Q-70). [isPublic]: sendPublicMessage, else sendMessage.
+         */
+        fun message17(content: ByteArray, isPublic: Boolean) = SocialCall(
+            if (isPublic) "sendPublicMessage" else "sendMessage", null, POST_AMOUNT,
+            args = listOf("string" to "{}", "hex" to bytesToHex(content)),
+        )
+
 
         /** The type of a storeToIpfs transaction (types.StoreToIpfsTx). */
         private const val STORE_TO_IPFS_TX = 0x15
@@ -216,12 +261,18 @@ class SocialPosting(private val rpc: NodeRpc) {
 /** The scan kept in the app's files ([SocialCache]) and the "Scan blocks" choice. */
 object SocialStore {
     private fun dir(context: Context): File = File(context.filesDir, "social").also { it.mkdirs() }
-    private fun cacheFile(context: Context) = File(dir(context), "idena-social.json")
+    /**
+     * The scan of contract v7. The scan of v12 stays in the file builds before v7 saved it ([v12File]): such a build,
+     * after a downgrade, goes on from it instead of reading the whole history again (it drops a scan of another
+     * contract), and this build reads it once, while it has no scan of its own.
+     */
+    private fun cacheFile(context: Context) = File(dir(context), "idena-social-v17.json")
+    private fun v12File(context: Context) = File(dir(context), "idena-social.json")
     private fun scanOffFile(context: Context) = File(dir(context), "scan_off")
 
-    fun load(context: Context): SocialCache? = runCatching {
-        SocialCache.fromJson(JSONObject(cacheFile(context).readText()))
-    }.getOrNull()
+    fun load(context: Context): SocialCache? = read(cacheFile(context)) ?: read(v12File(context))
+
+    private fun read(file: File): SocialCache? = runCatching { SocialCache.fromJson(JSONObject(file.readText())) }.getOrNull()
 
     /** Writes a new file and renames it over the old one, so a stop mid-write keeps the previous scan. */
     fun save(context: Context, cache: SocialCache) {

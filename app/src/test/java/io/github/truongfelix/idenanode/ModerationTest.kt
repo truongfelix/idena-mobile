@@ -274,6 +274,10 @@ class ModerationTest {
         assertEquals(cache, ModerationCache.fromJson(cache.toJson()))
         assertEquals(ModerationCache.empty(), ModerationCache.fromJson(cache.toJson().put("contract", a)))
         assertEquals(ModerationCache.empty(), ModerationCache.fromJson(cache.toJson().put("version", 9)))
+        // A read of contract v2, as builds before v3 saved it: dropped, v3 read from its first block (Q-70).
+        val v2 = cache.toJson().put("contract", "0x8A44bA305c09375F6a1f553920e49daE4875A5E5").put("high", 11_650_000L)
+        assertEquals(ModerationCache.empty(), ModerationCache.fromJson(v2))
+        assertEquals(11_663_208L, ModerationCache.empty().high)
     }
 
     @Test

@@ -143,6 +143,8 @@ fun SocialScreen(
             onHide = model.hidden::hidePost,
             onBlock = model::setPerson,
             onBlockTopic = { model.setTopicBlocked(it, true) },
+            canAct = canAct,
+            onDelete = model.sending::prepareDelete,
         ),
         LocalProfileAccess provides ProfileAccess(myAddress, canAct, model.profileAction, model.sending::waiting),
         LocalModeration provides ModerationAccess(
@@ -160,6 +162,7 @@ fun SocialScreen(
         ),
         LocalNow provides now,
         LocalPendingLikes provides model.sending.sent.likes,
+        LocalUnlike provides model.sending::prepareUnlike,
         LocalOpenTopic provides model::openTopic,
         LocalOpenChat provides ChatAccess(
             open = { address -> model.openChat(listOf(address.lowercase())) },
@@ -212,7 +215,7 @@ fun SocialScreen(
                     onTip = { tipping = it },
                     onWho = { who = it },
                     answeringId = current?.target?.replyTo?.takeIf { current.target.channel != null },
-                    footer = { if (!it.isOlder) ReplyBar(model, it, canPost = canAct) },
+                    footer = { if (!it.isOlder && !it.deleted) ReplyBar(model, it, canPost = canAct) },
                 )
             }
             page is SocialPage.Topic -> key(page) {
@@ -576,10 +579,9 @@ fun SocialScreen(
             onDismiss = { tipping = null },
             onTip = { amount ->
                 tipping = null
-                model.sending.prepare(
-                    t(R.string.social_what_tip), SocialPosting.tip(post.id, amount),
-                    t(R.string.social_tip_detail, amount, displayName(post.call.author, model.names)),
-                )
+                model.sending.prepareCall(
+                    t(R.string.social_what_tip), t(R.string.social_tip_detail, amount.toPlainString(), displayName(post.call.author, model.names)),
+                ) { SocialPosting.tip(post.id, amount) }
             },
         )
     }

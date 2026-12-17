@@ -25,11 +25,12 @@ class SocialOlderTest {
 
     @Test
     fun theVersionsFollowEachOther() {
-        assertEquals(listOf("v12", "v11", "v10", "v9", "v5", "v1"), SOCIAL_VERSIONS.map { it.name })
+        assertEquals(listOf("v17", "v12", "v11", "v10", "v9", "v5", "v1"), SOCIAL_VERSIONS.map { it.name })
         SOCIAL_VERSIONS.zipWithNext().forEach { (newer, older) -> assertEquals(newer.from, older.to) }
         assertEquals(10_135_621L, HISTORY_START)
         assertEquals(CURRENT_VERSION, versionAt(SOCIAL_FIRST_BLOCK))
-        assertEquals(v11, versionAt(SOCIAL_FIRST_BLOCK - 1))
+        assertEquals(V12_VERSION, versionAt(SOCIAL_FIRST_BLOCK - 1))
+        assertEquals(v11, versionAt(V12_FIRST_BLOCK - 1))
         assertEquals(v1, versionAt(HISTORY_START))
         assertNull(versionAt(HISTORY_START - 1))
         assertEquals(CURRENT_VERSION, versionNamed(""))
@@ -133,16 +134,16 @@ class SocialOlderTest {
         assertEquals(listOf("c1", "o1"), feed.map { it.call.hash })
         assertEquals(1L, feed[0].id)
         val older = feed[1]
-        assertEquals(1L - OLDER_ID_SPAN, older.id)
+        assertEquals(v11.appId(1), older.id)
         assertTrue(older.isOlder)
         assertEquals(1, older.likes)
         assertEquals(BigDecimal("2"), older.tipTotal)
-        assertEquals((1L - OLDER_ID_SPAN).toString(), older.tips.single().postId)
+        assertEquals(v11.appId(1).toString(), older.tips.single().postId)
         val reply = older.replies.single()
-        assertEquals(2L - OLDER_ID_SPAN, reply.id)
-        assertEquals((1L - OLDER_ID_SPAN).toString(), reply.call.replyTo)
+        assertEquals(v11.appId(2), reply.id)
+        assertEquals(v11.appId(1).toString(), reply.call.replyTo)
         val comment = reply.replies.single()
-        assertEquals("discuss:${2L - OLDER_ID_SPAN}", comment.call.channel)
+        assertEquals("discuss:${v11.appId(2)}", comment.call.channel)
         assertEquals("the thread nests it under the reply", listOf(comment.id), commentTree(reply.id, reply.replies).map { it.comment.id })
         assertEquals("ordered by id, the older posts come first", listOf(older.id, feed[0].id), feed.map { it.id }.sorted())
 

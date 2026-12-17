@@ -21,17 +21,32 @@ class SocialSendingTest {
         val sent = SentList()
         sent.add("0xlike", likeOf = 42)
         sent.add("0xpost", likeOf = null)
-        assertEquals(setOf(42L), sent.likes)
+        assertEquals(mapOf(42L to true), sent.likes)
         // A scan before its block is known keeps it.
         sent.scanned(11_399_990)
-        assertEquals(setOf(42L), sent.likes)
+        assertEquals(mapOf(42L to true), sent.likes)
         sent.inBlock("0xlike", 11_400_000)
-        assertEquals(setOf(42L), sent.likes)
+        assertEquals(mapOf(42L to true), sent.likes)
         sent.scanned(11_399_999)
-        assertEquals(setOf(42L), sent.likes)
+        assertEquals(mapOf(42L to true), sent.likes)
         sent.scanned(11_400_000)
         assertTrue(sent.likes.isEmpty())
         assertEquals(listOf("0xpost"), sent.items.map { it.hash })
+    }
+
+    @Test
+    fun theLastLikeOrUnlikeSentOfAPostCounts() {
+        // An unlike sent after a like the scan has not read yet: the pill shows it unliked at once.
+        val sent = SentList()
+        sent.add("0xlike", likeOf = 42)
+        sent.add("0xunlike", likeOf = 42, like = false)
+        sent.add("0xother", likeOf = 7, like = false)
+        assertEquals(mapOf(42L to false, 7L to false), sent.likes)
+        sent.inBlock("0xlike", 11_400_000)
+        sent.scanned(11_400_000)
+        assertEquals("the unlike stays until its own block is read", mapOf(42L to false, 7L to false), sent.likes)
+        sent.remove("0xunlike")
+        assertFalse("a dropped unlike leaves the post as the scan reads it", 42L in sent.likes)
     }
 
     @Test

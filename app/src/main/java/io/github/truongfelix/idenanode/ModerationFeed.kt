@@ -96,3 +96,11 @@ fun moderatedFeed(feed: List<SocialPost>, state: ModerationState, epoch: Long?):
 
 /** Whether [post] is a placeholder of [moderated]. */
 fun ModeratedFeed.isPlaceholder(post: SocialPost): Boolean = post.call.hash.lowercase() in placeholders
+
+/**
+ * Whether Community moderation drops [message] for everyone, with no placeholder, as the website (idena.social-ui
+ * docs/moderation.md) and the desktop: a public message of contract v7 hidden by the moderators, or from an account
+ * banned now. Private messages are never moderated.
+ */
+fun droppedByModeration(message: ChatMessage, state: ModerationState, epoch: Long?): Boolean =
+    message.format == KIND_PUBLIC && (state.hidden[normalHex(message.hash)] != null || state.activeBan(message.from, epoch) != null)

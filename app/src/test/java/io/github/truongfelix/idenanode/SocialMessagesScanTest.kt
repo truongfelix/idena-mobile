@@ -30,17 +30,17 @@ class SocialMessagesScanTest {
 
     @Test
     fun aScanMadeBeforeMessagesReadsThemOnce() {
-        val from = CURRENT_VERSION.from
-        // A version 4 scan: the whole history read, no message.
+        val from = V12_VERSION.from
+        // A version 4 scan (v12 then current): the whole history read, no message.
         val v4 = SocialCache(low = HISTORY_START, high = from + 2500, posts = emptyList(), authors = emptyMap(), authorsHeight = from + 2500)
-            .toJson().apply { remove("messages"); remove("messagesLow"); put("version", 4) }
+            .toJson().apply { remove("messages"); remove("messagesLow"); put("contract", V12_CONTRACT); put("version", 4) }
         var cache = SocialCache.fromJson(v4)!!
         assertTrue(cache.messagesPending)
         assertEquals(from + 2501, cache.messagesLow)
 
         val source = Source(setOf(from + 10, from + 1500, from + 2400))
         while (cache.messagesPending) cache = scanOlderMessages(cache, source) {}
-        assertEquals("the current contract's blocks only, newest first", listOf(from + 1501..from + 2500, from + 501..from + 1500, from..from + 500), source.ranges)
+        assertEquals("v12's blocks only, newest first", listOf(from + 1501..from + 2500, from + 501..from + 1500, from..from + 500), source.ranges)
         assertEquals(listOf(from + 10, from + 1500, from + 2400), cache.messages.map { it.height })
         assertEquals(cache, SocialCache.fromJson(JSONObject(cache.toJson().toString())))
         assertFalse(SocialCache.fromJson(JSONObject(cache.toJson().toString()))!!.messagesPending)

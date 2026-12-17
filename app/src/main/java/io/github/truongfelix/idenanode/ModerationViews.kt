@@ -129,6 +129,29 @@ fun ModeratedLine(reason: String, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * One line instead of [post], where answers under it are shown, and true; false when [post] shows whole. A post its
+ * author deleted (contract v7) reads "Post deleted by its author", one Community moderation hid its reason, as the
+ * website and the desktop show both: no author, text or actions.
+ */
+@Composable
+fun PlaceholderLine(post: SocialPost): Boolean {
+    if (post.deleted) {
+        Text(
+            t(R.string.social_post_deleted),
+            Modifier.padding(vertical = 6.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            fontStyle = FontStyle.Italic,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return true
+    }
+    val moderation = LocalModeration.current
+    if (moderation?.isPlaceholder(post) != true) return false
+    ModeratedLine(moderation.reasonOf(post))
+    return true
+}
+
 /** "Banned", after a banned account's identity, while Community moderation is on; nothing otherwise. */
 @Composable
 fun BannedLabel(address: String) {

@@ -102,7 +102,7 @@ class SocialGroupNoticeTest {
         val old = ChatStore(groupKeys = listOf(k0), groupTried = setOf("0xn")).toJson().apply { remove("groupNotices") }
         val store = ChatStore.fromJson(old)
         assertTrue(store.groupTried.isEmpty())
-        val next = readNewMessages(store, listOf(notice), c) { chunk -> chunk.map { null } }
+        val next = readNewMessages(store, listOf(notice), c, { chunk -> chunk.map { null } })
         assertEquals(listOf("0xn"), next.groupNotices.map { it.hash })
         assertEquals(setOf("0xn"), next.groupTried)
         // Saved by this build, the calls tried stay tried.

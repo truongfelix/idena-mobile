@@ -370,11 +370,31 @@ class SocialTest {
 
     @Test
     fun theTipArgumentIsWrittenAsIdenaSocialWritesIt() {
-        assertEquals("{\"postId\":\"102\",\"tipAmount\":\"5\"}", sendTipArgument(102, 5))
-        val parsed = TipCall.parse("0x01", 1, 1, 0, "0xAB", "5", hex(sendTipArgument(102, 5)))!!
-        assertEquals("102", parsed.postId)
-        assertEquals(BigDecimal("5"), parsed.validAmount)
-        assertEquals("0xab", parsed.from)
+        // Contract v7: the tip in base units (10^-18 iDNA), decimals allowed; exactly the tip is sent.
+        assertEquals("{\"postId\":\"102\",\"tipAmount\":\"5000000000000000000\"}", sendTipArgument(102, BigDecimal("5")))
+        assertEquals("{\"postId\":\"7\",\"tipAmount\":\"250000000000000000\"}", sendTipArgument(7, BigDecimal("0.25")))
+        val call = SocialPosting.tip(7, BigDecimal("0.250"))
+        assertEquals("0.25" to "sendTip", call.amount to call.method)
+        assertTrue(runCatching { idnaToUnits(BigDecimal("0.0000000000000000001")) }.isFailure)
+        assertTrue("an older post is read only", runCatching { SocialPosting.tip(1L - OLDER_ID_SPAN, BigDecimal.ONE) }.isFailure)
+        assertEquals(BigDecimal("0.5"), tipValue("0,5"))
+        assertEquals(BigDecimal("2"), tipValue("2."))
+        assertEquals(null, tipValue("0"))
+        assertEquals(null, tipValue("1.2.3"))
+        assertEquals(null, tipValue("0." + "1".repeat(19)))
+    }
+
+    @Test
+    fun aLikeAndADeletionAreContractV7Calls() {
+        val like = SocialPosting.like(5)
+        assertEquals("like" to "0", like.method to like.amount)
+        val arg = callArgList(like).getJSONObject(0)
+        assertEquals(listOf(0, "uint64", "5"), listOf(arg.getInt("index"), arg.getString("format"), arg.getString("value")))
+        assertEquals(1, callArgList(like).length())
+        assertEquals("unlike", SocialPosting.like(5, like = false).method)
+        val delete = SocialPosting.deletePost(9)
+        assertEquals("""{"postId":"9"}""", callArgList(delete).getJSONObject(0).getString("value"))
+        assertEquals("0", SocialPosting.post("{}").amount)
     }
 
     @Test
@@ -401,28 +421,31 @@ class SocialTest {
     @Test
     fun theFirstScanWaitsForTheNodesNewestBlocks() {
         val now = 1_791_710_000L
-        assertNull("a synced node's head", scanStartWait(11_423_708, now - 20, now))
-        assertNull("an hour old at most", scanStartWait(11_423_708, now - MAX_START_BLOCK_AGE_SECONDS, now))
-        assertNull("a phone clock behind the block's", scanStartWait(11_423_708, now + 600, now))
+        assertNull("a synced node's head", scanStartWait(11_723_708, now - 20, now))
+        assertNull("an hour old at most", scanStartWait(11_723_708, now - MAX_START_BLOCK_AGE_SECONDS, now))
+        assertNull("a phone clock behind the block's", scanStartWait(11_723_708, now + 600, now))
         // Mainnet's first block for a new node (resources/header.tar in idena-go).
         assertTrue(scanStartWait(4_871_137, 1_661_760_762, now)!!.startsWith("Waiting"))
         assertTrue("before the contract, even with a recent time", scanStartWait(SOCIAL_FIRST_BLOCK - 1, now, now)!!.contains("before Idena Social"))
         assertEquals(
             "Waiting for the node's newest blocks: its newest one is 2 h old.",
-            scanStartWait(11_000_000, now - 2 * 3_600, now),
+            scanStartWait(11_700_000, now - 2 * 3_600, now),
         )
-        assertTrue(scanStartWait(11_000_000, now - MAX_START_BLOCK_AGE_SECONDS - 1, now)!!.endsWith("60 min old."))
-        assertTrue(scanStartWait(11_000_000, now - 3 * 86_400, now)!!.endsWith("3 days old."))
+        assertTrue(scanStartWait(11_700_000, now - MAX_START_BLOCK_AGE_SECONDS - 1, now)!!.endsWith("60 min old."))
+        assertTrue(scanStartWait(11_700_000, now - 3 * 86_400, now)!!.endsWith("3 days old."))
     }
 
     @Test
     fun aScanOfTheCurrentContractOnlyGoesOnBelowIt() {
-        // As version 3 saved it: no olderAuthors, posts and tips without a version.
-        val saved = SocialCache(SOCIAL_FIRST_BLOCK, 11_000_000, listOf(post("h", a, "hi", 1, height = 11_000_000)), mapOf(1L to a), 11_000_000, listOf(tip("t", b, "1", "1", "1", 11_000_000)))
-            .toJson().put("version", 3).apply { remove("olderAuthors") }
+        // As version 3 saved it (v12 then current): no olderAuthors, posts and tips without a version.
+        val saved = SocialCache(V12_FIRST_BLOCK, 11_000_000, listOf(post("h", a, "hi", 1, height = 11_000_000)), mapOf(1L to a), 11_000_000, listOf(tip("t", b, "1", "1", "1", 11_000_000)))
+            .toJson().put("contract", V12_CONTRACT).put("version", 3).apply { remove("olderAuthors") }
         val cache = SocialCache.fromJson(JSONObject(saved.toString()))!!
-        assertEquals(emptyMap<String, Map<Long, String>>(), cache.olderAuthors)
+        // Its map, read before v7 came, stays v12's: its posts show, counted from its first, until the tail's map.
+        assertEquals(mapOf("v12" to mapOf(1L to a)), cache.olderAuthors)
+        assertEquals(-1L, cache.v12AuthorsHeight)
         assertEquals(listOf("h"), cache.feed().map { it.call.hash })
+        assertEquals(listOf("v12", "v12"), cache.posts.map { it.version } + cache.tips.map { it.version })
         assertFalse("the older contracts come next", cache.historyDone)
         assertEquals(SocialCache.VERSION, cache.toJson().getInt("version"))
     }
@@ -482,6 +505,7 @@ class SocialTest {
         val source = FakeSource(listOf(12_000_000))
         val cache = checkNewBlocks(null, source) {}
         assertTrue("no block scanned", source.ranges.isEmpty())
+        assertTrue("v12's tail is the background's (readV12Tail)", cache.v12TailPending)
         assertEquals(12_000_001, cache.low)
         assertEquals(12_000_000, cache.high)
         assertEquals(12_000_000, cache.authorsHeight)
@@ -544,16 +568,16 @@ class SocialTest {
             listOf((SOCIAL_FIRST_BLOCK + 200)..(SOCIAL_FIRST_BLOCK + 699), SOCIAL_FIRST_BLOCK..(SOCIAL_FIRST_BLOCK + 199), (SOCIAL_FIRST_BLOCK - 500)..(SOCIAL_FIRST_BLOCK - 1)),
             source.ranges,
         )
-        assertEquals(listOf("v12", "v12", "v11"), source.versions)
-        assertEquals("the current contract's authors come with the new blocks", listOf("v11"), source.authorVersions)
+        assertEquals(listOf("v17", "v17", "v12"), source.versions)
+        assertEquals("the current contract's authors come with the new blocks", listOf("v12"), source.authorVersions)
         assertFalse(cache.historyDone)
 
         // With batches larger than any version: one batch per version, each older version's authors read once.
         val whole = FakeSource(listOf(0), batch = 1_000_000)
         while (!cache.historyDone) cache = scanOlderBlocks(cache, whole) {}
-        assertEquals(listOf("v11", "v10", "v9", "v5", "v1"), whole.versions)
+        assertEquals(listOf("v12", "v11", "v10", "v9", "v5", "v1"), whole.versions)
         assertEquals(OLDER_VERSIONS.map { (it.from)..((it.to ?: 0) - 1) }.drop(1), whole.ranges.drop(1))
-        assertEquals(listOf("v10", "v9", "v5", "v1"), whole.authorVersions)
+        assertEquals(listOf("v11", "v10", "v9", "v5", "v1"), whole.authorVersions)
         assertEquals(OLDER_VERSIONS.map { it.name }.toSet(), cache.olderAuthors.keys)
         assertEquals(HISTORY_START, cache.low)
         assertEquals(1.0, cache.scannedShare, 0.0)
