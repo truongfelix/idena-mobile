@@ -4,6 +4,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -49,8 +51,7 @@ class NodeKeyFiles(private val dir: File, private val wrapper: KeyWrapper, priva
     /** Makes [key] the node key; the key it replaces goes to [backups]. */
     fun write(key: ByteArray) = locked {
         convert()
-        if (encrypted.exists() && !holds(encrypted, key)) keep(encrypted)
-        writeWrapped(encrypted, key)
+        writeNodeKey(key)
     }
 
     /** Encrypts the plain key files of the versions up to 0.1.75; each is deleted once its copy reads back. */
@@ -69,13 +70,16 @@ class NodeKeyFiles(private val dir: File, private val wrapper: KeyWrapper, priva
         val key = readPlainKey(plain)
         try {
             // Both: an older version ran after this one and its key, the plain one, is the newer.
-            if (encrypted.exists() && !holds(encrypted, key)) keep(encrypted)
-            writeWrapped(encrypted, key)
+            writeNodeKey(key)
         } finally {
             key.fill(0)
         }
         plain.delete()
     }
+
+    /** Writes the node key; the other one it replaces is in [backups] before. */
+    private fun writeNodeKey(key: ByteArray) =
+        writeWrapped(encrypted, key) { if (encrypted.exists() && !holds(encrypted, key)) keep(encrypted) }
 
     /** Whether [file] opens as [key]; false when it does not open. */
     private fun holds(file: File, key: ByteArray): Boolean {
@@ -83,24 +87,46 @@ class NodeKeyFiles(private val dir: File, private val wrapper: KeyWrapper, priva
         return opened.contentEquals(key).also { opened.fill(0) }
     }
 
-    /** Moves [file], an encrypted node key, to [backups]. */
+    /** Copies [file], an encrypted node key, to [backups]; it stays the node key until another one takes its place. */
     private fun keep(file: File) {
+        val content = file.readBytes()
+        // A write interrupted after its copy: nothing is kept twice.
+        if (backups.listFiles()?.any { it.name.endsWith(".enc") && it.readBytes().contentEquals(content) } == true) return
         backups.mkdirs()
         val stamp = System.currentTimeMillis()
         val target = generateSequence(0) { it + 1 }.map { File(backups, "nodekey-$stamp-$it.enc") }.first { !it.exists() }
-        if (!file.renameTo(target)) throw IOException("The replaced key was not kept")
+        val tmp = File(target.path + ".tmp")
+        writeSynced(tmp, content)
+        if (!tmp.readBytes().contentEquals(content) || !tmp.renameTo(target)) throw IOException("The replaced key was not kept")
+        syncDir(backups)
     }
 
-    /** Writes [key] encrypted to [file] in one step, then checks that it reads back. */
-    private fun writeWrapped(file: File, key: ByteArray) {
-        file.parentFile?.mkdirs()
+    /**
+     * Writes [key] encrypted to [file] in one step: beside it first, checked that it reads back, then in its place, once
+     * [before] ran. A failure or a stop at any point leaves [file] as it was.
+     */
+    private fun writeWrapped(file: File, key: ByteArray, before: () -> Unit = {}) {
+        val dir = file.absoluteFile.parentFile ?: throw IOException("The key was not written")
+        dir.mkdirs()
         val tmp = File(file.path + ".tmp")
-        FileOutputStream(tmp).use {
-            it.write(wrapper.wrap(key))
-            it.fd.sync()
+        writeSynced(tmp, wrapper.wrap(key))
+        if (!holds(tmp, key)) {
+            tmp.delete()
+            throw IOException("The key written does not read back")
         }
+        before()
         if (!tmp.renameTo(file)) throw IOException("The key was not written")
-        if (!holds(file, key)) throw IOException("The key written does not read back")
+        syncDir(dir)
+    }
+
+    private fun writeSynced(file: File, content: ByteArray) = FileOutputStream(file).use {
+        it.write(content)
+        it.fd.sync()
+    }
+
+    /** Has the names in [dir] on the disk too, where the file system can. */
+    private fun syncDir(dir: File) {
+        runCatching { FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) } }
     }
 
     private fun <T> locked(block: () -> T): T = synchronized(processLock) {

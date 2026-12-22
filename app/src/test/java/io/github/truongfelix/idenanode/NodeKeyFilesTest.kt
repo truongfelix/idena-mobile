@@ -164,6 +164,86 @@ class NodeKeyFilesTest {
     }
 
     @Test
+    fun aWriteThatFailsAtAnyStepLeavesTheKeyUsable() {
+        // Each use of the Keystore fails in its turn: wrapping the new key, reading it back, reading the old one.
+        for (failAt in 1..2) {
+            val dir = folder.newFolder()
+            val inner = SoftwareWrapper()
+            val old = newKey()
+            files(dir, inner).write(old)
+            var step = 0
+            val failing = object : KeyWrapper {
+                private fun next() {
+                    assertArrayEquals(old, inner.unwrap(File(dir, "nodekey.enc").readBytes()))
+                    if (++step == failAt) throw java.io.IOException("step $step")
+                }
+
+                override fun wrap(plain: ByteArray) = next().let { inner.wrap(plain) }
+
+                override fun unwrap(wrapped: ByteArray) = next().let { inner.unwrap(wrapped) }
+            }
+            try {
+                files(dir, failing).write(newKey())
+                fail("written")
+            } catch (e: java.io.IOException) {
+                // refused
+            }
+            assertArrayEquals(old, files(dir, inner).read())
+        }
+    }
+
+    @Test
+    fun aReplacedKeyThatCannotBeKeptStaysTheKey() {
+        val wrapper = SoftwareWrapper()
+        val keys = files(folder.root, wrapper)
+        val old = newKey()
+        keys.write(old)
+        // No folder can be made there.
+        keys.backups.writeText("")
+        try {
+            keys.write(newKey())
+            fail("written")
+        } catch (e: java.io.IOException) {
+            // refused
+        }
+        assertArrayEquals(old, keys.read())
+    }
+
+    @Test
+    fun aWriteThatCannotTakeThePlaceLeavesTheKey() {
+        val wrapper = SoftwareWrapper()
+        val keys = files(folder.root, wrapper)
+        val old = newKey()
+        keys.write(old)
+        File(folder.root, "nodekey.enc.tmp").mkdirs()
+        try {
+            keys.write(newKey())
+            fail("written")
+        } catch (e: java.io.IOException) {
+            // refused
+        }
+        assertArrayEquals(old, keys.read())
+    }
+
+    @Test
+    fun aStopBetweenTheCopyAndTheRenameLosesNothing() {
+        // The state such a stop leaves: the old key in place and in the backups, the new one beside it.
+        val wrapper = SoftwareWrapper()
+        val keys = files(folder.root, wrapper)
+        val old = newKey()
+        val next = newKey()
+        keys.write(old)
+        keys.backups.mkdirs()
+        keys.encrypted.copyTo(File(keys.backups, "nodekey-1-0.enc"))
+        File(folder.root, "nodekey.enc.tmp").writeBytes(wrapper.wrap(next))
+        File(keys.backups, "nodekey-2-0.enc.tmp").writeBytes(byteArrayOf(1))
+        assertArrayEquals(old, keys.read())
+        keys.write(next)
+        assertArrayEquals(next, keys.read())
+        assertEquals(listOf("nodekey-1-0.enc"), keys.backups.list()!!.filter { it.endsWith(".enc") })
+    }
+
+    @Test
     fun aKeyEncryptedUnderAnotherKeystoreKeyIsKeptAtTheNextImport() {
         // The Keystore's key gone (a new one made): the file no longer opens; an import keeps it.
         val dir = folder.root
