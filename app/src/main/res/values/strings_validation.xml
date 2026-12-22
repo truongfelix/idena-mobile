@@ -278,6 +278,7 @@
         <item quantity="other">%1$d flips are missing: without them your validation does not count.</item>
     </plurals>
     <string name="reminder_node_off">Your node does not answer: open the app and check that Sync is on.</string>
+    <string name="reminder_node_starting">Your node is starting, then it syncs: keep Sync on and the phone connected.</string>
     <string name="reminder_node_syncing">Your node is still syncing: keep Sync on and the phone connected.</string>
     <string name="reminder_next_unknown_title">When is the next validation?</string>
     <string name="reminder_next_unknown_text">Sync is off since the last validation. Turn it on: your node reads the next date, and the app can remind you in time.</string>

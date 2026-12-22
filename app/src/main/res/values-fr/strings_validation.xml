@@ -282,6 +282,7 @@
         <item quantity="other">Il manque %1$d flips : sans eux, votre validation ne compte pas.</item>
     </plurals>
     <string name="reminder_node_off">Votre nœud ne répond pas : ouvrez l\'application et vérifiez que la synchronisation est activée.</string>
+    <string name="reminder_node_starting">Votre nœud démarre, puis il se synchronise : laissez la synchronisation activée et le téléphone connecté.</string>
     <string name="reminder_node_syncing">Votre nœud se synchronise encore : laissez la synchronisation activée et le téléphone connecté.</string>
     <string name="reminder_next_unknown_title">Quand est la prochaine validation ?</string>
     <string name="reminder_next_unknown_text">La synchronisation est coupée depuis la dernière validation. Activez-la : votre nœud lira la prochaine date, et l\'application pourra vous prévenir à temps.</string>
