@@ -29,11 +29,21 @@ class NodeRestartReceiver : BroadcastReceiver() {
     companion object {
         private const val ACTION_START = "io.github.truongfelix.idenanode.START_AGAIN"
 
-        /** Has an alarm start the node ([NodeService.startAgain]) in [inMs], once: it sets no other one. */
+        /**
+         * The number of the alarm that starts the node in [inMs]. Android keeps one alarm per number: a later one set
+         * under the same would replace the nearer, which the watchdog's restart counts on. One too many starts nothing.
+         */
+        internal fun alarmNumber(inMs: Long): Int = when {
+            inMs < 60_000 -> 6
+            inMs <= 15 * 60_000 -> 8
+            else -> 9
+        }
+
+        /** Has an alarm start the node ([NodeService.startAgain]) in [inMs], once, beside a nearer one set before. */
         fun startSoon(context: Context, inMs: Long) {
             val manager = context.getSystemService(AlarmManager::class.java)
             val start = PendingIntent.getBroadcast(
-                context, 6, Intent(context, NodeRestartReceiver::class.java).setAction(ACTION_START),
+                context, alarmNumber(inMs), Intent(context, NodeRestartReceiver::class.java).setAction(ACTION_START),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val at = SystemClock.elapsedRealtime() + inMs

@@ -128,6 +128,14 @@ class NodeStartTest {
     }
 
     @Test
+    fun aLaterAlarmNeverReplacesTheWatchdogsNearOne() {
+        val watchdog = NodeRestartReceiver.alarmNumber(NodeService.RESTART_TIMEOUT_MS + 10_000)
+        val later = NodeRestartReceiver.alarmNumber(startAgainDelayMs(20_000L))
+        assertTrue(watchdog != later)
+        assertTrue(NodeRestartReceiver.alarmNumber(60 * 60_000L) !in setOf(watchdog, later))
+    }
+
+    @Test
     fun aLogTheNodeHoldsOpenIsCutInPlace() {
         val log = folder.newFile("open.log")
         // As the node: open for the whole time, adding to the end.
