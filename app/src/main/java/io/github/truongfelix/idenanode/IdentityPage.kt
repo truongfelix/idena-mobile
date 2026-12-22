@@ -283,7 +283,7 @@ fun ValidationSection(status: NodeStatus) {
     if (status.requiredFlips > 0 || status.availableFlips > 0) {
         val quota = FlipQuota(status.identityState, status.requiredFlips, status.availableFlips, status.madeFlips)
         val extra = if (quota.available > quota.required) t(R.string.profile_flips_up_to, quota.available) else ""
-        PageLine(t(R.string.profile_flips), t(R.string.profile_flips_made, quota.made, quota.required, extra) + if (quota.missing == 0) " ✓" else "")
+        PageLine(t(R.string.profile_flips), t(R.string.profile_flips_made, quota.made, quota.required, extra))
         if (quota.missing > 0) {
             Text(
                 tp(R.plurals.profile_flips_missing, quota.missing, quota.missing, quota.missingOutcomeLabel),

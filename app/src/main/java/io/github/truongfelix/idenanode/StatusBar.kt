@@ -6,26 +6,18 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -35,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 
@@ -75,41 +66,41 @@ fun NodeInfoDialog(model: NodeModel, onDismiss: () -> Unit) {
     val state = model.state
     val node = model.view.takeUnless { state.silent }
     val format = NumberFormat.getIntegerInstance()
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(bar.health, size = 14)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(bar.label)
             }
         },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Field(t(R.string.node_field_sync), if (state.syncEnabled) t(R.string.node_on) else t(R.string.node_off))
-                Field(t(R.string.node_field_network), state.network)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PageLine(t(R.string.node_field_sync), if (state.syncEnabled) t(R.string.node_on) else t(R.string.node_off))
+                PageLine(t(R.string.node_field_network), state.network)
                 if (node != null) {
-                    Field(t(R.string.node_field_peers), node.peers.toString())
+                    PageLine(t(R.string.node_field_peers), node.peers.toString())
                     val step = node.syncStep(model.chainMoving)
                     val chain = node.chainBlock ?: node.currentBlock
                     val syncing = node.syncing && node.highestBlock > 0
-                    Field(t(R.string.node_field_block), if (syncing) "${format.format(chain)} / ${format.format(step.total)}" else format.format(chain))
+                    PageLine(t(R.string.node_field_block), if (syncing) "${format.format(chain)} / ${format.format(step.total)}" else format.format(chain))
                     // A fast sync's headers above the chain.
-                    if (syncing && node.currentBlock > chain) Field(t(R.string.node_field_headers), "${format.format(node.currentBlock)} / ${format.format(step.total)}")
+                    if (syncing && node.currentBlock > chain) PageLine(t(R.string.node_field_headers), "${format.format(node.currentBlock)} / ${format.format(step.total)}")
                     node.headTime?.let {
                         val now = System.currentTimeMillis() / 1000
-                        Field(t(R.string.node_field_last_block), if (it > now) t(R.string.time_now) else t(R.string.node_ago, timeAgo(it, now)))
+                        PageLine(t(R.string.node_field_last_block), if (it > now) t(R.string.time_now) else t(R.string.node_ago, timeAgo(it, now)))
                     }
                     val speed = model.stepSpeed(step)
                     if (syncing && step.phase != SyncPhase.Snapshot && speed != null && speed > 0) {
-                        Field(t(R.string.node_field_speed), t(if (step.phase == SyncPhase.Headers) R.string.node_speed_headers else R.string.node_speed_blocks, format.format(Math.round(speed))))
-                        Field(t(R.string.node_field_time_left), duration(step.remaining / speed))
+                        PageLine(t(R.string.node_field_speed), t(if (step.phase == SyncPhase.Headers) R.string.node_speed_headers else R.string.node_speed_blocks, format.format(Math.round(speed))))
+                        PageLine(t(R.string.node_field_time_left), duration(step.remaining / speed))
                     }
                     if (node.wrongTime) Text(t(R.string.node_clock_wrong), color = MaterialTheme.colorScheme.error)
                 } else if (state.syncEnabled) {
                     Text(t(R.string.node_no_answer_yet))
                 }
-                state.runningForMs?.takeIf { state.syncEnabled }?.let { Field(t(R.string.node_field_started), t(R.string.node_ago, duration(it / 1000.0).removePrefix(t(R.string.node_about_prefix)))) }
+                state.runningForMs?.takeIf { state.syncEnabled }?.let { PageLine(t(R.string.node_field_started), t(R.string.node_ago, duration(it / 1000.0).removePrefix(t(R.string.node_about_prefix)))) }
                 state.startError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 DotLegend(
                     Health.Good to t(R.string.node_legend_good),
@@ -118,6 +109,7 @@ fun NodeInfoDialog(model: NodeModel, onDismiss: () -> Unit) {
                     Health.Off to t(R.string.status_sync_off),
                 )
                 HorizontalDivider()
+                Text(t(R.string.node_screen_off_title), style = MaterialTheme.typography.titleSmall)
                 BackgroundSettings(state)
             }
         },
@@ -133,9 +125,8 @@ fun NodeInfoDialog(model: NodeModel, onDismiss: () -> Unit) {
 @Composable
 fun BackgroundSettings(state: ScreenState) {
     val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(t(R.string.node_screen_off_title), style = MaterialTheme.typography.titleSmall)
-        Field(t(R.string.node_field_battery_optimization), if (state.ignoringBatteryOptimizations) t(R.string.node_battery_optimization_off) else t(R.string.node_battery_optimization_on))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PageLine(t(R.string.node_field_battery_optimization), if (state.ignoringBatteryOptimizations) t(R.string.node_battery_optimization_off) else t(R.string.node_battery_optimization_on))
         if (!state.ignoringBatteryOptimizations) {
             OutlinedButton(onClick = {
                 context.startActivity(

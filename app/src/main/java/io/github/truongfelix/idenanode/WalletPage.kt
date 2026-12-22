@@ -8,24 +8,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -54,7 +49,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -97,7 +91,7 @@ fun WalletPage(model: NodeModel, social: SocialModel, keep: PageKeep, setSync: (
     val ready = state.status?.takeUnless { it.accountPending }
     if (ready == null) {
         PageCard {
-            Text(t(R.string.wallet_balance), style = MaterialTheme.typography.titleMedium)
+            SectionTitle(t(R.string.wallet_balance))
             Text(t(if (state.hasKey) R.string.wallet_after_sync else R.string.title_no_account), style = MaterialTheme.typography.bodyMedium)
             if (state.hasKey && !state.syncEnabled) Button(onClick = { setSync(true) }) { Text(t(R.string.guide_turn_on)) }
         }
@@ -165,8 +159,8 @@ private fun WalletCards(
     val main = MaterialTheme.colorScheme
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(main.primaryContainer, main.onPrimaryContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t(R.string.wallet_balance), style = MaterialTheme.typography.titleMedium)
-            FitText(idna(status.balance), MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Medium))
+            SectionTitle(t(R.string.wallet_balance))
+            FitText(idna(status.balance), MaterialTheme.typography.headlineMedium)
             WalletActions(
                 WalletAction(AppIcons.Send, t(R.string.common_send), canTransact) { dialog = WalletDialog.Send },
                 WalletAction(AppIcons.Receive, t(R.string.wallet_receive), true) { dialog = WalletDialog.Receive },
@@ -184,7 +178,7 @@ private fun WalletCards(
         }
     }
     PageCard {
-        Text(t(R.string.wallet_stake), style = MaterialTheme.typography.titleMedium)
+        SectionTitle(t(R.string.wallet_stake))
         FitText(idna(status.stake), MaterialTheme.typography.titleLarge)
         val stake = status.stake.toDoubleOrNull() ?: 0.0
         val locked = status.lockedStake.toDoubleOrNull() ?: 0.0
@@ -225,7 +219,7 @@ private fun WalletCards(
     confirm?.let { tx ->
         val fee = tx.fee.setScale(4, RoundingMode.UP).stripTrailingZeros().toPlainString()
         val maxFee = (tx.fee * BigDecimal(2)).setScale(4, RoundingMode.UP).stripTrailingZeros().toPlainString()
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirm = null },
             title = { Text(tx.title) },
             text = { Text(t(R.string.wallet_confirm_fee, tx.summary, fee, maxFee)) },
@@ -256,7 +250,7 @@ private fun WalletActions(vararg actions: WalletAction) {
             .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = action.enabled, role = Role.Button, onClick = action.onClick)
             .alpha(if (action.enabled) 1f else 0.38f)
-            .padding(vertical = 6.dp)
+            .padding(vertical = 8.dp)
         val round = @Composable {
             Box(Modifier.size(48.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(action.icon, contentDescription = null, tint = colors.onPrimary)
@@ -306,9 +300,9 @@ private fun LastTransactions(status: NodeStatus, done: Int) {
     val shown = txs
     val names = rememberShownNames(shown.orEmpty().mapNotNull { it.counterParty(address) })
     PageCard {
-        Text(t(R.string.wallet_last_transactions), style = MaterialTheme.typography.titleMedium)
+        SectionTitle(t(R.string.wallet_last_transactions))
         when {
-            shown == null && error == null -> CircularProgressIndicator(Modifier.size(28.dp))
+            shown == null && error == null -> BusyLine()
             shown != null && shown.isEmpty() -> Text(t(R.string.wallet_history_no_transactions), style = MaterialTheme.typography.bodyMedium)
             else -> shown?.forEach { TransactionLine(it, address, names) }
         }
@@ -317,7 +311,7 @@ private fun LastTransactions(status: NodeStatus, done: Int) {
             OutlinedButton(onClick = { error = null; tries++ }) { Text(t(R.string.common_try_again)) }
         }
         if (!shown.isNullOrEmpty()) {
-            TextButton(onClick = { HistoryActivity.open(context, HistoryTab.Transactions) }, contentPadding = PaddingValues(0.dp)) { Text(t(R.string.wallet_all_transactions)) }
+            LinkButton(t(R.string.wallet_all_transactions)) { HistoryActivity.open(context, HistoryTab.Transactions) }
         }
     }
 }
@@ -337,7 +331,7 @@ private fun TransactionLine(tx: HistoryTx, address: String, names: Map<String, S
         TextWithAction(
             Modifier.padding(start = 12.dp).weight(1f),
             action = {
-                if (signed.signum() != 0) Text((if (signed.signum() > 0) "+" else "") + idna(signed.toPlainString()), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                if (signed.signum() != 0) Text((if (signed.signum() > 0) "+" else "") + idna(signed.toPlainString()), style = MaterialTheme.typography.titleSmall)
             },
         ) {
             Text(txTypeName(tx.type, tx.payload), style = MaterialTheme.typography.bodyLarge)
@@ -353,7 +347,7 @@ private fun ReceiveDialog(address: String, onDismiss: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     val qr = remember(address) { qrCode(address) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.wallet_receive_title)) },
         text = {
@@ -420,11 +414,11 @@ private fun SendDialog(
     val address = recipientAddress(recipient, resolved?.getOrNull())
     val toValid = address != null
     val tooMuch = amount != null && amount > balance
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.wallet_send_title)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.wallet_balance_line, idna(status.balance)), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = to,
@@ -439,7 +433,7 @@ private fun SendDialog(
                     Text(t(R.string.wallet_send_to_name, it), style = MaterialTheme.typography.bodyMedium)
                 }
                 if (named.isNotEmpty()) {
-                    TextButton(onClick = { picking = !picking }) { Text(t(if (picking) R.string.wallet_hide_contacts else R.string.wallet_choose_contacts)) }
+                    LinkButton(t(if (picking) R.string.wallet_hide_contacts else R.string.wallet_choose_contacts)) { picking = !picking }
                     if (picking) {
                         named.forEach { (address, name) ->
                             TextButton(onClick = { to = address; picking = false }) {
@@ -534,11 +528,11 @@ private fun StakeDialog(status: NodeStatus, onDismiss: () -> Unit, onNext: (BigD
     val locked = status.lockedStake.toBigDecimalOrNull() ?: BigDecimal.ZERO
     val tooMuch = amount != null && amount > balance
     val preview = StakePreview.of(status.identityState, status.age, stake, locked, amount ?: BigDecimal.ZERO, threshold)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.wallet_add_stake)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.wallet_balance_line, idna(status.balance)), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = amountText,

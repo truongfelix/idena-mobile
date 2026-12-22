@@ -9,9 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -56,7 +53,7 @@ fun ReleaseRow() {
     Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         // With large fonts the words take the icon's place.
         val icon = !largeFonts()
-        if (icon) Icon(AppIcons.Phone, contentDescription = null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (icon) Icon(AppIcons.Phone, contentDescription = null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f).padding(start = if (icon) 14.dp else 0.dp, end = 8.dp)) {
             Text(t(R.string.release_title), style = MaterialTheme.typography.bodyLarge)
             Text(t(R.string.release_line), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -85,21 +82,21 @@ fun ReleaseDialogs(hasKey: Boolean) {
             ReleaseCheck.set(context.applicationContext, on)
             scope.launch { ReleaseUi.refresh(context.applicationContext, 0) }
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {},
             title = { Text(t(R.string.release_ask_title)) },
-            text = { LearnMore(t(R.string.release_ask_text), t(R.string.release_ask_text_more), Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyMedium) },
+            text = { LearnMore(t(R.string.release_ask_text), t(R.string.release_ask_text_more), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = { TextButton(onClick = { answer(true) }) { Text(t(R.string.release_ask_yes)) } },
             dismissButton = { TextButton(onClick = { answer(false) }) { Text(t(R.string.release_ask_no)) } },
         )
     }
     val release = ReleaseUi.ready
     if (ReleaseUi.shown && release != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { ReleaseUi.shown = false },
             title = { Text(t(R.string.release_ready, release.version)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column {
                     Text(plainNote(release.note).ifEmpty { t(R.string.release_no_note) })
                 }
             },

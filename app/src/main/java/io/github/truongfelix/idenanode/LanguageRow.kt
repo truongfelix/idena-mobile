@@ -43,8 +43,8 @@ fun LanguageRow() {
             Modifier.fillMaxWidth().clickable(role = Role.Button) { menu = true }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(AppIcons.Language, contentDescription = null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Icon(AppIcons.Language, contentDescription = null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(start = 16.dp)) {
                 Text(t(R.string.lang_title), style = MaterialTheme.typography.bodyLarge)
                 Text(choices.first { it.first == chosen }.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

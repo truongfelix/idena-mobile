@@ -111,7 +111,7 @@ fun KeyCard(
     }
     PageCard(Modifier.bringIntoViewRequester(place)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t(R.string.wallet_key_title), style = MaterialTheme.typography.titleMedium)
+            SectionTitle(t(R.string.wallet_key_title))
             if (!open) {
                 Text(t(R.string.wallet_key_no_account))
                 Button(enabled = !busy, onClick = { creating = true; message = null }) { Text(t(R.string.wallet_key_create)) }

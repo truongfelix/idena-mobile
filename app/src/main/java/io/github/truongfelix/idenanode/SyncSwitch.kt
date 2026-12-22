@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -63,11 +62,11 @@ fun SyncSwitch(model: NodeModel, setSync: (Boolean) -> Unit) {
         modifier = Modifier.semantics { contentDescription = t(R.string.sync_switch_description) },
     )
     if (asking) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { asking = false },
             title = { Text(t(R.string.sync_off_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(t(R.string.sync_off_text), style = MaterialTheme.typography.bodyMedium)
                     if (model.validationOpen) Text(t(R.string.sync_off_validation), color = MaterialTheme.colorScheme.error)
                 }

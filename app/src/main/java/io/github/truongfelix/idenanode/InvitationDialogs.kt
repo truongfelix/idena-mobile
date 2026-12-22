@@ -7,11 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -37,7 +34,7 @@ import androidx.compose.ui.unit.dp
 fun CodeView(code: String) {
     val qr = remember(code) { qrCode(code) }
     SecretScreen()
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(bitmap = qr, contentDescription = t(R.string.wallet_invite_code_qr), modifier = Modifier.size(220.dp), filterQuality = FilterQuality.None)
         SelectionContainer { Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
         Text(
@@ -52,11 +49,11 @@ fun CodeView(code: String) {
 fun CodeDialog(invite: SentInvite, saved: Boolean, onDismiss: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.wallet_invite_sent)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CodeView(invite.code.orEmpty())
                 if (!saved) {
                     Text(
@@ -85,11 +82,11 @@ fun NewInviteDialog(status: NodeStatus, people: Map<String, Person>, onDismiss: 
     var picking by remember { mutableStateOf(false) }
     val named = remember(people) { sortedPeople(people).filter { it.name.isNotEmpty() && it.address != status.address.lowercase() } }
     val toValid = isAddress(to) && !to.equals(status.address, ignoreCase = true)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.wallet_invite_someone)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(Person.MAX_NAME) },
@@ -108,7 +105,7 @@ fun NewInviteDialog(status: NodeStatus, people: Map<String, Person>, onDismiss: 
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                     )
                     if (named.isNotEmpty()) {
-                        TextButton(onClick = { picking = !picking }) { Text(t(if (picking) R.string.wallet_hide_contacts else R.string.wallet_choose_contacts)) }
+                        LinkButton(t(if (picking) R.string.wallet_hide_contacts else R.string.wallet_choose_contacts)) { picking = !picking }
                         if (picking) {
                             named.forEach { person ->
                                 TextButton(onClick = {
@@ -145,11 +142,11 @@ private fun Choice(text: String, selected: Boolean, onSelect: () -> Unit) {
 fun SpoilDialog(onDismiss: () -> Unit, onSpoil: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     val code = parseInvitationCode(text)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.wallet_invite_spoil_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     t(R.string.wallet_invite_spoil_text),
                     style = MaterialTheme.typography.bodySmall,
@@ -164,7 +161,7 @@ fun SpoilDialog(onDismiss: () -> Unit, onSpoil: (String) -> Unit) {
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { code?.let(onSpoil) }, enabled = code != null) { Text(t(R.string.wallet_invite_spoil)) } },
+        confirmButton = { TextButton(onClick = { code?.let(onSpoil) }, enabled = code != null, colors = dangerText()) { Text(t(R.string.wallet_invite_spoil)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(t(R.string.common_cancel)) } },
     )
 }

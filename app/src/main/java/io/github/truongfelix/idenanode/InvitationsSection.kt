@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -27,12 +26,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.io.File
+import java.math.BigDecimal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.math.BigDecimal
 
 /*
  * The invitations to send, on their page behind Identity ([Invitations.kt] has the rules): send, the invitations sent with their
@@ -204,7 +203,7 @@ fun InvitationsSection(status: NodeStatus, people: Map<String, Person>, actions:
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(tp(R.plurals.wallet_invite_left, status.invites, status.invites), style = MaterialTheme.typography.titleMedium)
         when {
             canSendInvite(status.invites, status.period) ->
@@ -223,13 +222,13 @@ fun InvitationsSection(status: NodeStatus, people: Map<String, Person>, actions:
                 InviteRowView(row, people, canCancel = actions.busy == null && canCancelInvite(row.state, status.period), onCancel = { askCancel(row) })
             }
         }
-        TextButton(onClick = { actions.message = null; actions.dialog = InviteDialog.Spoil }, enabled = actions.busy == null) { Text(t(R.string.wallet_invite_spoil_title)) }
+        LinkButton(t(R.string.wallet_invite_spoil_title), enabled = actions.busy == null) { actions.message = null; actions.dialog = InviteDialog.Spoil }
     }
 
     when (val current = actions.dialog) {
         InviteDialog.New -> NewInviteDialog(status, people, onDismiss = { actions.dialog = null }, onSend = ::send)
         is InviteDialog.Code -> CodeDialog(current.invite, current.saved) { actions.dialog = null }
-        is InviteDialog.Cancel -> AlertDialog(
+        is InviteDialog.Cancel -> AppDialog(
             onDismissRequest = { actions.dialog = null },
             title = { Text(t(R.string.wallet_invite_cancel_title)) },
             text = {
@@ -242,7 +241,7 @@ fun InvitationsSection(status: NodeStatus, people: Map<String, Person>, actions:
                 )
             },
             confirmButton = {
-                TextButton(onClick = { lock.ask(walletLock(KILL_INVITEE_TX)) { if (actions.dialog === current) cancel(current.row) } }) { Text(t(R.string.wallet_invite_cancel_it)) }
+                TextButton(onClick = { lock.ask(walletLock(KILL_INVITEE_TX)) { if (actions.dialog === current) cancel(current.row) } }, colors = dangerText()) { Text(t(R.string.wallet_invite_cancel_it)) }
             },
             dismissButton = { TextButton(onClick = { actions.dialog = null }) { Text(t(R.string.wallet_invite_keep_it)) } },
         )
@@ -261,7 +260,7 @@ private fun InviteRowView(row: InviteRow, people: Map<String, Person>, canCancel
     var showQr by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     val code = row.sent?.code?.takeIf { row.state == "Invite" || row.pending }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(inviteName(row, people), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             if (canCancel) TextButton(onClick = onCancel) { Text(t(R.string.common_cancel)) }
@@ -282,7 +281,7 @@ private fun InviteRowView(row: InviteRow, people: Map<String, Person>, canCancel
         )
     }
     if (showQr && code != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showQr = false },
             title = { Text(t(R.string.wallet_invite_code)) },
             text = { CodeView(code) },

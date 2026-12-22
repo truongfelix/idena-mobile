@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -60,8 +59,8 @@ fun AcceptInvitationSection(status: NodeStatus, actions: InviteActionState, scop
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(t(R.string.wallet_invite_invitation), style = MaterialTheme.typography.titleSmall)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(t(R.string.wallet_invite_invitation))
         Text(t(R.string.wallet_invite_you_are_invited))
         actions.busy?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         actions.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -73,7 +72,7 @@ fun AcceptInvitationSection(status: NodeStatus, actions: InviteActionState, scop
     }
 
     if (confirming) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirming = false },
             title = { Text(t(R.string.wallet_invite_accept)) },
             text = { Text(t(R.string.wallet_invite_accept_text)) },
@@ -115,7 +114,7 @@ fun ActivateCodeSection(status: NodeStatus, actions: InviteActionState, scope: C
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t(R.string.wallet_invite_code), style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
             value = actions.code,

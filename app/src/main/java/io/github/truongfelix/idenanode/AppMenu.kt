@@ -61,7 +61,7 @@ fun AppMenu(node: NodeModel, social: SocialModel, onPage: (AppPage) -> Unit, onC
             if (ready == null) {
                 Text(t(if (state.hasKey) R.string.menu_after_sync else R.string.title_no_account), style = MaterialTheme.typography.bodyMedium)
             } else {
-                FitText(idna(ready.balance), MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium))
+                FitText(idna(ready.balance), MaterialTheme.typography.titleLarge)
                 Text("${t(R.string.wallet_stake)} ${idna(ready.stake)}", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -85,11 +85,11 @@ fun AppMenu(node: NodeModel, social: SocialModel, onPage: (AppPage) -> Unit, onC
         MenuDoor(AppIcons.Node, t(R.string.node_tab_node), onClick = { onPage(AppPage.Node) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(node.bar.health, size = 10)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(node.bar.label, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
-        Text(t(R.string.menu_app), Modifier.padding(start = 4.dp, top = 6.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = colors.primary)
+        SectionTitle(t(R.string.menu_app), Modifier.padding(top = 8.dp))
         PageLinks(listOf({ LanguageRow() }, { ReleaseRow() }))
     }
 }
@@ -100,10 +100,10 @@ private fun MenuDoor(icon: ImageVector, title: String, first: Boolean = false, o
     val colors = MaterialTheme.colorScheme
     val card = if (first) CardDefaults.cardColors(colors.primaryContainer, colors.onPrimaryContainer) else CardDefaults.cardColors(colors.surfaceContainer)
     Card(onClick = onClick, Modifier.fillMaxWidth(), colors = card) {
-        Row(Modifier.padding(start = 16.dp, end = 10.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = colors.primary)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FitText(title, MaterialTheme.typography.titleMedium)
                 body()
             }

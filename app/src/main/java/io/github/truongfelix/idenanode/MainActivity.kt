@@ -10,7 +10,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,12 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -34,7 +31,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -53,17 +49,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import java.math.BigDecimal
@@ -101,7 +94,7 @@ class MainActivity : AppActivity() {
         // The setting before the first frame: the question never shows to someone who answered it.
         ReleaseUi.on = ReleaseCheck.setting(this)
         setContent {
-            AppTheme {
+            PageTheme {
                 Scaffold { padding ->
                     var welcome by rememberSaveable { mutableStateOf(Welcome.due(this)) }
                     var choice by remember { mutableStateOf<WelcomeChoice?>(null) }
@@ -227,61 +220,58 @@ private fun MainScreen(showActivity: Int, showNode: Int, showIdentity: Int, show
         }
     }
 
-    // The app's text a bit larger than Material's defaults (the validation screens keep them).
-    MaterialTheme(typography = MaterialTheme.typography.scaled(1.12f)) {
-        // A drawer opens from the start side: the right side is the start of a right-to-left layout, and both the
-        // menu and the screen are laid out left to right again inside it.
-        val direction = LocalLayoutDirection.current
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            ModalNavigationDrawer(
-                drawerState = menu,
-                // A swipe to the left opens the menu, where nothing under the finger scrolls sideways (the chips'
-                // rows, a zoomed picture take it first); the system's Back gesture keeps the screen's edges.
-                gesturesEnabled = true,
-                drawerContent = {
-                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                        // Laid out left to right again: the screen's side of the menu is its start, rounded, and
-                        // its outer side, the end, keeps clear of the system bars.
-                        ModalDrawerSheet(
-                            Modifier.fillMaxWidth(0.86f),
-                            drawerShape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
-                            windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.End),
-                        ) {
-                            // The drawer composes its content while closed too: the menu only while it shows.
-                            if (menuShown) AppMenu(node, social, onPage = ::show, onClose = { scope.launch { menu.close() } })
-                        }
-                    }
-                },
-            ) {
+    // A drawer opens from the start side: the right side is the start of a right-to-left layout, and both the
+    // menu and the screen are laid out left to right again inside it.
+    val direction = LocalLayoutDirection.current
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        ModalNavigationDrawer(
+            drawerState = menu,
+            // A swipe to the left opens the menu, where nothing under the finger scrolls sideways (the chips'
+            // rows, a zoomed picture take it first); the system's Back gesture keeps the screen's edges.
+            gesturesEnabled = true,
+            drawerContent = {
                 CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                    Box(modifier.fillMaxSize()) {
-                        Covered(page != AppPage.Social) {
-                            SocialHome(node, social, ads.ads, setSync, onMenu = { focus.clearFocus(); scope.launch { menu.open() } }, onPage = ::show)
-                        }
-                        if (page != AppPage.Social) {
-                            AppPageView(page, node, social, ads.ads, keep, setSync, onReading = { socialInfo = true }, onPage = ::show)
-                        }
+                    // Laid out left to right again: the screen's side of the menu is its start, rounded, and
+                    // its outer side, the end, keeps clear of the system bars.
+                    ModalDrawerSheet(
+                        Modifier.fillMaxWidth(0.86f),
+                        drawerShape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
+                        windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.End),
+                    ) {
+                        // The drawer composes its content while closed too: the menu only while it shows.
+                        if (menuShown) AppMenu(node, social, onPage = ::show, onClose = { scope.launch { menu.close() } })
+                    }
+                }
+            },
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                PageFade(page, modifier.fillMaxSize()) {
+                    Covered(page != AppPage.Social) {
+                        SocialHome(node, social, ads.ads, setSync, onMenu = { focus.clearFocus(); scope.launch { menu.open() } }, onPage = ::show)
+                    }
+                    if (page != AppPage.Social) {
+                        AppPageView(page, node, social, ads.ads, keep, setSync, onReading = { socialInfo = true }, onPage = ::show)
                     }
                 }
             }
         }
-        // Added after Social's own Back, and again each time there is something to close: it comes first.
-        appBack(menuOpen, page)?.let { back ->
-            BackHandler {
-                when (back) {
-                    AppBack.CloseMenu -> scope.launch { menu.close() }
-                    is AppBack.Show -> show(back.page)
-                }
+    }
+    // Added after Social's own Back, and again each time there is something to close: it comes first.
+    appBack(menuOpen, page)?.let { back ->
+        BackHandler {
+            when (back) {
+                AppBack.CloseMenu -> scope.launch { menu.close() }
+                is AppBack.Show -> show(back.page)
             }
         }
-        // The Social notices over the menu and its scrim too: above a page's ad banner, or the Social bar.
-        Box(modifier.fillMaxSize()) {
-            SnackbarHost(notices, Modifier.align(Alignment.BottomCenter).padding(bottom = if (page == AppPage.Social) SOCIAL_BAR_HEIGHT else AD_BANNER_HEIGHT))
-        }
-        node.state.status?.takeUnless { it.accountPending }?.let { key(it.address) { MiningDialog(keep.mining(it.address), scope) { node.refresh() } } }
-        if (socialInfo) SocialInfoDialog(social, node.view?.peers) { socialInfo = false }
-        ReleaseDialogs(remember { NodeSettings.hasKey(context) })
     }
+    // The Social notices over the menu and its scrim too: above a page's ad banner, or the Social bar.
+    Box(modifier.fillMaxSize()) {
+        SnackbarHost(notices, Modifier.align(Alignment.BottomCenter).padding(bottom = if (page == AppPage.Social) SOCIAL_BAR_HEIGHT else AD_BANNER_HEIGHT))
+    }
+    node.state.status?.takeUnless { it.accountPending }?.let { key(it.address) { MiningDialog(keep.mining(it.address), scope) { node.refresh() } } }
+    if (socialInfo) SocialInfoDialog(social, node.view?.peers) { socialInfo = false }
+    ReleaseDialogs(remember { NodeSettings.hasKey(context) })
 }
 
 /** [content], kept as it is but neither drawn nor touched nor read aloud while [covered] by a page. */
@@ -320,7 +310,7 @@ private fun SocialHome(node: NodeModel, social: SocialModel, ads: List<ChainAd>,
             social.sending.sendStatus?.let {
                 Text(
                     it,
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -458,7 +448,7 @@ private fun NetworkReads(node: NodeModel, keep: PageKeep) {
 @Composable
 private fun FlipsDueCard(quota: FlipQuota) {
     val context = LocalContext.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 tp(R.plurals.profile_flips_missing, quota.missing, quota.missing, quota.missingOutcomeLabel),
@@ -470,33 +460,13 @@ private fun FlipsDueCard(quota: FlipQuota) {
     }
 }
 
-/** Every text style [factor] times larger, font size and line height. */
-private fun Typography.scaled(factor: Float): Typography {
-    fun TextStyle.scaled() = copy(
-        fontSize = if (fontSize.isSpecified) fontSize * factor else fontSize,
-        lineHeight = if (lineHeight.isSpecified) lineHeight * factor else lineHeight,
-    )
-    return Typography(
-        displayLarge = displayLarge.scaled(), displayMedium = displayMedium.scaled(), displaySmall = displaySmall.scaled(),
-        headlineLarge = headlineLarge.scaled(), headlineMedium = headlineMedium.scaled(), headlineSmall = headlineSmall.scaled(),
-        titleLarge = titleLarge.scaled(), titleMedium = titleMedium.scaled(), titleSmall = titleSmall.scaled(),
-        bodyLarge = bodyLarge.scaled(), bodyMedium = bodyMedium.scaled(), bodySmall = bodySmall.scaled(),
-        labelLarge = labelLarge.scaled(), labelMedium = labelMedium.scaled(), labelSmall = labelSmall.scaled(),
-    )
-}
-
-/** The app's colors: light or dark as the phone's setting (the themes keep the phone's forced dark off). */
+/**
+ * The app's colors: light or dark as the phone's setting (the themes keep the phone's forced dark off), with Material's
+ * own texts and shapes: the validation's screens. The others are in [PageTheme].
+ */
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors, content = content)
-}
-
-@Composable
-internal fun Field(name: String, value: String, color: Color = Color.Unspecified) {
-    Row {
-        Text(name, Modifier.width(96.dp), style = MaterialTheme.typography.bodyMedium)
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = color)
-    }
 }
 
 /**

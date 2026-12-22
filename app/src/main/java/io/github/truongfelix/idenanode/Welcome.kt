@@ -48,8 +48,8 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import java.io.File
+import kotlinx.coroutines.launch
 
 /*
  * The welcome of someone new, in place of the main screen until they finish it: what Idena is, what the app does, and
@@ -151,7 +151,7 @@ private fun WelcomePage(title: String, actions: @Composable () -> Unit, mark: Bo
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(Modifier.padding(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(Modifier.padding(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 if (mark) {
                     Icon(painterResource(R.drawable.ic_idena), contentDescription = null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
                 }
@@ -172,9 +172,9 @@ private fun Point(icon: Painter, title: String, text: String) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.size(40.dp).background(colors.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = colors.onPrimaryContainer)
+            Icon(icon, contentDescription = null, Modifier.size(24.dp), tint = colors.onPrimaryContainer)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }

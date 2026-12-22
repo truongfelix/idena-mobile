@@ -4,16 +4,12 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -103,7 +99,7 @@ private fun SyncCard(model: NodeModel, setSync: (Boolean) -> Unit, onDetails: ()
             }
         }
         PageLine(t(R.string.node_field_network), state.network)
-        TextButton(onClick = onDetails, contentPadding = PaddingValues(0.dp)) { Text(t(R.string.node_all_details)) }
+        LinkButton(t(R.string.node_all_details), onClick = onDetails)
     }
 }
 
@@ -121,9 +117,10 @@ private fun ScreenOffLink(state: ScreenState) {
         PageLink(AppIcons.Phone, t(R.string.node_screen_off_title)) { open = true }
     }
     if (open) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { open = false },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { BackgroundSettings(state) } },
+            title = { Text(t(R.string.node_screen_off_title)) },
+            text = { BackgroundSettings(state) },
             confirmButton = { TextButton(onClick = { open = false }) { Text(t(R.string.common_close)) } },
         )
     }
@@ -198,11 +195,11 @@ fun MiningDialog(mining: MiningActionState, scope: CoroutineScope, onChanged: su
 
     mining.change?.let { selected ->
         val poolValid = Regex("^0x[0-9a-fA-F]{40}$").matches(mining.pool.trim())
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { mining.change = null },
             title = { Text(selected.title) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(selected.text)
                     if (selected == MiningChange.Delegate) {
                         OutlinedTextField(value = mining.pool, onValueChange = { mining.pool = it }, label = { Text(t(R.string.node_pool_address)) }, singleLine = true)
@@ -239,7 +236,7 @@ private fun MiningCard(status: NodeStatus, mining: MiningActionState) {
         val miningHere = status.online && status.delegatee == null
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(t(R.string.node_mine_on_phone), style = MaterialTheme.typography.titleMedium)
+                SectionTitle(t(R.string.node_mine_on_phone))
                 Text(status.miningStatus, style = MaterialTheme.typography.bodyMedium)
             }
             Switch(
@@ -268,7 +265,7 @@ private fun MiningCard(status: NodeStatus, mining: MiningActionState) {
 fun DelegationSection(status: NodeStatus, mining: MiningActionState) {
     val actions = miningActions(status)
     val small = MaterialTheme.typography.bodySmall
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             status.period != "None" -> Text(t(R.string.node_delegation_wait_validation), style = small)
             mining.pendingTx != null -> Text(t(R.string.node_mining_change_waiting), style = small)

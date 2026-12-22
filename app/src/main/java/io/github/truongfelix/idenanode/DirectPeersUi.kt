@@ -2,20 +2,18 @@ package io.github.truongfelix.idenanode
 
 import android.content.Intent
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -52,14 +50,9 @@ fun DirectPeersSection(state: ScreenState, onChanged: () -> Unit) {
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(DIRECT_PEERS_TITLE, style = MaterialTheme.typography.bodyMedium)
-        Icon(
-            Icons.Outlined.Info,
-            contentDescription = t(R.string.node_about_setting, DIRECT_PEERS_TITLE),
-            Modifier.clickable { showInfo = true }.padding(6.dp).size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        InfoButton(t(R.string.node_about_setting, DIRECT_PEERS_TITLE)) { showInfo = true }
     }
-    Column(Modifier.padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(t(R.string.node_peer_your_code), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (ownId == null) {
             Text(t(R.string.node_peer_shown_while_running), style = MaterialTheme.typography.bodySmall)
@@ -70,16 +63,16 @@ fun DirectPeersSection(state: ScreenState, onChanged: () -> Unit) {
             PeerRow(peer, directPeerState(peer.id, state), onRemove = { removing = peer })
         }
         if (peers.size < MAX_DIRECT_PEERS) {
-            TextButton(onClick = { adding = true }) { Text(t(R.string.node_peer_add)) }
+            LinkButton(t(R.string.node_peer_add)) { adding = true }
         }
     }
 
     if (showInfo) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showInfo = false },
             title = { Text(DIRECT_PEERS_TITLE) },
             text = { Text(DIRECT_PEERS_INFO) },
-            confirmButton = { TextButton(onClick = { showInfo = false }) { Text(t(R.string.common_ok)) } },
+            confirmButton = { TextButton(onClick = { showInfo = false }) { Text(t(R.string.common_close)) } },
         )
     }
     if (naming) {
@@ -97,7 +90,7 @@ fun DirectPeersSection(state: ScreenState, onChanged: () -> Unit) {
         }
     }
     removing?.let { peer ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { removing = null },
             title = { Text(t(R.string.node_peer_remove_question, peer.name.ifEmpty { shortPeerId(peer.id) })) },
             text = { Text(t(R.string.node_peer_remove_text)) },
@@ -162,11 +155,8 @@ fun directPeerState(id: String, state: ScreenState): DirectPeerState {
 private fun PeerRow(peer: DirectPeer, peerState: DirectPeerState, onRemove: () -> Unit) {
     val connected = peerState == DirectPeerState.Connected
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            if (connected) "●" else "○",
-            color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(end = 8.dp),
-        )
+        StatusDot(if (connected) Health.Good else Health.Off, size = 10)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(peer.name.ifEmpty { t(R.string.node_peer_unnamed) }, style = MaterialTheme.typography.bodyMedium)
             Text(
@@ -185,7 +175,7 @@ private fun PeerRow(peer: DirectPeer, peerState: DirectPeerState, onRemove: () -
 @Composable
 private fun NameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(current) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.node_peer_name_title)) },
         text = {
@@ -217,11 +207,11 @@ private fun AddPeerDialog(peers: List<DirectPeer>, ownId: String?, onDismiss: ()
         // The code's name fills the field until the user types their own.
         if (!nameEdited) name = parsePeerCode(text)?.name.orEmpty()
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.node_peer_add)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(code, { setCode(it) }, label = { Text(t(R.string.node_peer_code)) }, singleLine = true, isError = problem != null)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { clipboard.getText()?.text?.let { setCode(it) } }) { Text(t(R.string.node_paste)) }

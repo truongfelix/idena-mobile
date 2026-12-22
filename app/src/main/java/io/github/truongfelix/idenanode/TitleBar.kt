@@ -106,7 +106,7 @@ fun NodeDot(node: NodeModel, withWord: Boolean = true, onClick: () -> Unit) {
     ) {
         StatusDot(bar?.health ?: Health.Off)
         word?.let {
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             FitText(it, MaterialTheme.typography.labelLarge, Modifier.clearAndSetSemantics {}, MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -146,7 +146,7 @@ fun TitleStrip(notice: TitleNotice, node: NodeModel, onSync: () -> Unit, onPage:
     }
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(back)) {
         TextWithAction(
-            Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             action = { Button(onClick = action) { Text(button, maxLines = 1) } },
         ) {
             Column {
