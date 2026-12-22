@@ -136,6 +136,8 @@
     <string name="voting_publish_waits">Il attend, sans commencer, d\'être lancé depuis sa page : le lancement envoie %1$s (le dépôt du propriétaire et le fonds de récompenses).</string>
     <string name="voting_publish_waits_from">Il attend, sans commencer, d\'être lancé depuis sa page, à partir du %1$s : le lancement envoie %2$s (le dépôt du propriétaire et le fonds de récompenses).</string>
     <string name="voting_publish_durations">Vote secret %1$s, puis dépouillement %2$s.</string>
+    <string name="voting_publish_payment">Chaque votant verse %1$s au vote.</string>
+    <string name="voting_publish_free">Voter est gratuit : aucun paiement par vote.</string>
     <string name="voting_summary_counting">dépouillement %1$s</string>
     <string name="voting_summary_committee">comité %1$d</string>
     <string name="voting_summary_quorum">quorum %1$d %%</string>

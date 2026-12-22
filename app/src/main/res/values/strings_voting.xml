@@ -133,6 +133,8 @@
     <string name="voting_publish_waits">It waits, not started, until it is launched from its page: launching sends %1$s (the owner deposit and the rewards fund).</string>
     <string name="voting_publish_waits_from">It waits, not started, until it is launched from its page, from %1$s: launching sends %2$s (the owner deposit and the rewards fund).</string>
     <string name="voting_publish_durations">Secret voting %1$s, then counting %2$s.</string>
+    <string name="voting_publish_payment">Each vote pays %1$s to the voting.</string>
+    <string name="voting_publish_free">Voting is free: no payment per vote.</string>
     <string name="voting_summary_counting">counting %1$s</string>
     <string name="voting_summary_committee">committee %1$d</string>
     <string name="voting_summary_quorum">quorum %1$d%%</string>
