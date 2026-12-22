@@ -42,9 +42,9 @@ fun SocialSending.prepareGroupNotice(key: GroupKey, removed: List<String>, title
     }
 
 /** A message [text] to the group of [key] (its current key), named [title] on this phone. */
-fun SocialSending.prepareGroupMessage(key: GroupKey, text: String, title: String, onSent: () -> Unit = {}) =
+fun SocialSending.prepareGroupMessage(key: GroupKey, text: String, title: String, onFailed: (() -> Boolean)? = null, onSent: () -> Unit = {}) =
     prepareWith(t(R.string.social_what_message)) { posting, from ->
         val parts = listOf(encryptGroupPart(groupMessagePlain(key.admin, key.group, key.keyId, text), key.key))
         val call = SocialPosting.message(sendMessageArgument(parts, groupMessageHash(parts)))
-        PendingPost(t(R.string.social_what_message), call, from, posting.estimate(from, call), t(R.string.group_message_detail, title), onSent = onSent)
+        PendingPost(t(R.string.social_what_message), call, from, posting.estimate(from, call), t(R.string.group_message_detail, title), onSent = onSent, onFailed = onFailed)
     }

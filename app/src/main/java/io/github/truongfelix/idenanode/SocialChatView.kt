@@ -271,16 +271,16 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
     // A public message is not encrypted: no key to look up. A group made before v7 gets no new message.
     val needsKeys = !isGroupKey(key) && kind != KIND_PUBLIC
     // The text is the model's: it stays while the conversation is closed, another tab shown or the node panel open.
-    val draft = model.chatDrafts[key].orEmpty()
-    val setDraft = { text: String -> model.chatDrafts[key] = text }
+    val draft = model.drafts.texts[key].orEmpty()
+    val setDraft = { text: String -> model.drafts.texts[key] = text }
     // The text stays until the node took the message (the fee's dialog can be cancelled): sent, it waits for its block.
     // A group's messages need no member's key: they are encrypted with the group's.
     LaunchedEffect(key) { if (needsKeys) model.lookUpKeys(others) }
     val noKey = if (!needsKeys) emptyList() else others.filter { model.messageKeys[it] == "" }
     val looking = needsKeys && others.any { it !in model.messageKeys }
-    val reply = model.chatReplies[key]
-    val media = model.chatMedia[key]
-    val picker = rememberImagePicker { model.chatMedia[key] = ChatMedia(it) }
+    val reply = model.drafts.replies[key]
+    val media = model.drafts.media[key]
+    val picker = rememberImagePicker { model.drafts.media[key] = ChatMedia(it) }
     val canWrite = canSend && noKey.isEmpty() && !looking && !isGroupKey(key)
     val pendingLikes = model.sending.sent.messageLikes
     // The message whose likes are shown by name.
@@ -365,7 +365,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                         likedBy = if (pending) likedBy + me else likedBy,
                         liked = pending || me in likedBy,
                         onLike = { model.likeMessage(others, message, key) }.takeIf { canWrite && message.canAnswer },
-                        onReply = { model.chatReplies[key] = message }.takeIf { canWrite && message.canAnswer },
+                        onReply = { model.drafts.replies[key] = message }.takeIf { canWrite && message.canAnswer },
                         onLikes = { likesShown = it },
                     )
                 }
@@ -381,9 +381,9 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                 }
                 looking -> Text(t(R.string.socialb_looking_up_keys), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (media != null && !isGroupKey(key)) ChatMediaBar(media, kind, picker) { if (it == null) model.chatMedia.remove(key) else model.chatMedia[key] = it }
+            if (media != null && !isGroupKey(key)) ChatMediaBar(media, kind, picker) { if (it == null) model.drafts.media.remove(key) else model.drafts.media[key] = it }
             picker.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (reply != null && !isGroupKey(key)) ReplyingTo(reply, names) { model.chatReplies.remove(key) }
+            if (reply != null && !isGroupKey(key)) ReplyingTo(reply, names) { model.drafts.replies.remove(key) }
             if (!isGroupKey(key)) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
                     value = draft,

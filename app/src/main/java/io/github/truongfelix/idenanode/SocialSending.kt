@@ -33,6 +33,17 @@ data class EditorContent(val text: String, val image: ImageDraft?, val textOnIpf
 fun contentToPutBack(sent: EditorContent?, text: String, image: ImageDraft?): EditorContent? =
     sent?.takeIf { text.isBlank() && image == null }
 
+/**
+ * What the editor keeps ([now]) once the node took the post [sent]: what was typed or chosen since. The topic and the
+ * place of the text go with what stays.
+ */
+fun contentAfterSending(sent: EditorContent, now: EditorContent): EditorContent {
+    val text = if (now.text == sent.text) "" else now.text
+    val image = now.image.takeIf { it !== sent.image }
+    return if (text.isBlank() && image == null) EditorContent(text, null, false, if (now.topic == sent.topic) "" else now.topic)
+    else now.copy(text = text, image = image)
+}
+
 /** What the report of a failed send says of the editor's post ([sent]), put back or not; null for a like or a tip. */
 fun putBackNote(sent: EditorContent?, putBack: Boolean): String? = when {
     sent == null -> null
@@ -100,8 +111,9 @@ class PendingPost(
     val fee: PostFee,
     val detail: String?,
     val files: List<IpfsFile> = emptyList(),
-    /** Whether sending it ends the editor's draft (kept until the block, put back if the send fails). */
-    val fromEditor: Boolean = false,
+    /** For the editor's post: its draft and what it held (they leave the editor, and come back if the send fails). */
+    val sentDraft: Draft? = null,
+    val content: EditorContent? = null,
     /** For a like or an unlike ([like] false): the post, reply or comment it likes or no longer likes. */
     val likeOf: Long? = null,
     val like: Boolean = true,
@@ -109,6 +121,8 @@ class PendingPost(
     val memberExtra: MemberExtra? = null,
     /** Run once the node took it: a message's text then leaves its conversation. */
     val onSent: () -> Unit = {},
+    /** For a message: puts it back in its conversation when the send fails after that; whether there was room. */
+    val onFailed: (() -> Boolean)? = null,
     /** For a message of contract v7: its kind ([KIND_PRIVATE], [KIND_CLEAR], [KIND_PUBLIC]), who can read it. */
     val privacy: String? = null,
     /** For a like of a message: that message's id (messages are numbered apart from posts). */
@@ -228,7 +242,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
      * [likeOf]: it is a like of the message of that id. [media] is stored on IPFS first, encrypted unless public, with its
      * own fee.
      */
-    fun prepareMessage(recipients: List<String>, keys: List<String>, body: MessageBody, kind: String = KIND_PRIVATE, likeOf: Long? = null, media: ChatMedia? = null, onSent: () -> Unit = {}) {
+    fun prepareMessage(recipients: List<String>, keys: List<String>, body: MessageBody, kind: String = KIND_PRIVATE, likeOf: Long? = null, media: ChatMedia? = null, onFailed: (() -> Boolean)? = null, onSent: () -> Unit = {}) {
         val what = if (likeOf != null) t(R.string.social_what_like) else if (kind == KIND_PUBLIC) t(R.string.social_what_public_message) else t(R.string.social_what_message)
         prepareWith(what) { posting, from ->
             val me = from.lowercase()
@@ -253,7 +267,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 if (balance < most) throw IOException(balanceText(most, balance))
             }
             val key = "message:$kind:$others:$body:${media != null}"
-            PendingPost(what, call, from, fee, detail, files, onSent = onSent, privacy = kind, messageLikeOf = likeOf, sendKey = key)
+            PendingPost(what, call, from, fee, detail, files, onSent = onSent, onFailed = onFailed, privacy = kind, messageLikeOf = likeOf, sendKey = key)
         }
     }
 
@@ -272,15 +286,16 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
      */
     fun prepareDraft() {
         val current = draft ?: return
-        val text = draftText.trim()
-        val image = draftImage
+        val content = EditorContent(draftText, draftImage, textOnIpfs, draftTopic)
+        val text = content.text.trim()
+        val image = content.image
         val textFile = textOnIpfs && text.isNotEmpty()
         // A new post may go in a topic: its channel.
-        val channel = if (current.target != PostTarget.NEW_POST || draftTopic.isBlank()) current.target.channel
-        else typedTopic(draftTopic)?.let(::topicChannel)
+        val channel = if (current.target != PostTarget.NEW_POST || content.topic.isBlank()) current.target.channel
+        else typedTopic(content.topic)?.let(::topicChannel)
         prepareWith(current.what) { posting, from ->
-            if (current.target == PostTarget.NEW_POST && draftTopic.isNotBlank() && channel == null) {
-                throw IOException(t(R.string.social_error_topic_name, draftTopic.trim()))
+            if (current.target == PostTarget.NEW_POST && content.topic.isNotBlank() && channel == null) {
+                throw IOException(t(R.string.social_error_topic_name, content.topic.trim()))
             }
             val files = ArrayList<IpfsFile>()
             fun file(what: String, bytes: ByteArray) = ipfsFile(posting, from, what, bytes).also { files += it }
@@ -294,7 +309,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             val most = fee.maxFee + files.sumOf { it.fee * BigDecimal(2) } + BigDecimal(call.amount)
             val balance = posting.balance(from)
             if (balance < most) throw IOException(balanceText(most, balance))
-            PendingPost(current.what, call, from, fee, null, files, fromEditor = true)
+            PendingPost(current.what, call, from, fee, null, files, sentDraft = current, content = content)
         }
     }
 
@@ -423,19 +438,12 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             busy = false
             inFlight = inFlight + InFlight(pending.what, pending.call, hash)
             pending.onSent()
-            val sentContent = if (pending.fromEditor) EditorContent(draftText, draftImage, textOnIpfs, draftTopic) else null
-            if (pending.fromEditor) {
-                draft = null
-                draftText = ""
-                draftImage = null
-                textOnIpfs = false
-                draftTopic = ""
-            }
+            pending.content?.let { leaveEditor(pending.sentDraft, it) }
             sent.add(hash, pending.likeOf, pending.like, pending.messageLikeOf)
             report(t(R.string.social_send_waiting, pending.what, hash.take(10)))
             val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(context), hash) }
             inFlight = inFlight.filter { it.hash != hash }
-            val note = if (block == null || block.error != null) putBack(sentContent) else null
+            val note = if (block == null || block.error != null) putBack(pending) else null
             when {
                 block == null -> {
                     sent.remove(hash)
@@ -462,16 +470,26 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
         return if (refused) t(R.string.social_send_refused, what, text) else t(R.string.voting_action_result, what, text)
     }
 
-    /** Puts the editor's post that failed ([sent]) back in an empty editor; what the report says of it. */
-    private fun putBack(sent: EditorContent?): String? {
-        val back = contentToPutBack(sent, draftText, draftImage)
-        if (back != null) {
-            draftText = back.text
-            draftImage = back.image
-            textOnIpfs = back.textOnIpfs
-            draftTopic = back.topic
-        }
-        return putBackNote(sent, back != null)
+    /** The node took the post [sent] of the editor: the editor closes, unless something else was written since. */
+    private fun leaveEditor(from: Draft?, sent: EditorContent) {
+        val left = contentAfterSending(sent, EditorContent(draftText, draftImage, textOnIpfs, draftTopic))
+        if (draft == from && left.text.isBlank() && left.image == null) draft = null
+        show(left)
+    }
+
+    private fun show(content: EditorContent) {
+        draftText = content.text
+        draftImage = content.image
+        textOnIpfs = content.textOnIpfs
+        draftTopic = content.topic
+    }
+
+    /** Puts what failed ([pending]) back where it was written, if there is room; what the report says of it. */
+    private fun putBack(pending: PendingPost): String? {
+        pending.onFailed?.let { return if (it()) t(R.string.social_message_back) else t(R.string.social_message_not_back) }
+        val back = contentToPutBack(pending.content, draftText, draftImage)
+        back?.let(::show)
+        return putBackNote(pending.content, back != null)
     }
 
     companion object {

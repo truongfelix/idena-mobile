@@ -1,7 +1,9 @@
 package io.github.truongfelix.idenanode
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SocialDraftTest {
@@ -26,5 +28,46 @@ class SocialDraftTest {
     fun aLikeOrATipHasNoDraft() {
         assertNull(contentToPutBack(null, "", null))
         assertNull(putBackNote(null, putBack = false))
+    }
+
+    @Test
+    fun whatWasWrittenSinceStaysInTheEditor() {
+        val image = ImageDraft(mapOf(512 to byteArrayOf(2)), 512)
+        val whole = EditorContent("a post", image, textOnIpfs = true, topic = "news")
+        assertEquals("nothing since: an empty editor", EditorContent("", null, false, ""), contentAfterSending(whole, whole))
+        assertEquals("the text went on, the picture was sent", EditorContent("a post and more", null, true, "news"), contentAfterSending(whole, whole.copy(text = "a post and more")))
+        val other = ImageDraft(mapOf(512 to byteArrayOf(2)), 512)
+        assertEquals("another picture", EditorContent("", other, true, "news"), contentAfterSending(whole, whole.copy(image = other)))
+        assertEquals("another topic", EditorContent("", null, false, "sport"), contentAfterSending(whole, whole.copy(topic = "sport")))
+    }
+
+    private val message = ChatMessage("0x1", 11, 220, 0, "0xa", listOf("0xa", "0xb"), "hello")
+    private val picture = ChatMedia(ImageDraft(mapOf(512 to byteArrayOf(2)), 512))
+
+    private fun ChatDrafts.write(key: String, text: String) = apply { texts[key] = text; replies[key] = message; media[key] = picture }
+
+    @Test
+    fun aMessageLeavesItsFieldOnceSentAndComesBackWhenItFails() {
+        val drafts = ChatDrafts().write("k", " hello ")
+        val sent = drafts.of("k", "hello")
+        drafts.sent("k", sent)
+        assertTrue(drafts.texts.isEmpty() && drafts.replies.isEmpty() && drafts.media.isEmpty())
+        assertTrue(drafts.putBack("k", sent))
+        assertEquals("hello", drafts.texts["k"])
+        assertEquals(message, drafts.replies["k"])
+        assertTrue(drafts.media["k"] === picture)
+    }
+
+    @Test
+    fun whatWasWrittenSinceStaysInAConversation() {
+        val drafts = ChatDrafts().write("k", "hello")
+        val sent = drafts.of("k", "hello")
+        drafts.texts["k"] = "hello, and more"
+        drafts.sent("k", sent)
+        assertEquals("hello, and more", drafts.texts["k"])
+        assertTrue("sent", drafts.media.isEmpty() && drafts.replies.isEmpty())
+        assertFalse(drafts.putBack("k", sent))
+        assertEquals("hello, and more", drafts.texts["k"])
+        assertTrue(drafts.media.isEmpty())
     }
 }

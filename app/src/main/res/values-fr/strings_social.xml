@@ -93,6 +93,8 @@
     <string name="social_tab_profile">Vous</string>
     <string name="social_draft_back">Le brouillon est de retour dans l\'éditeur.</string>
     <string name="social_draft_not_back">L\'éditeur contient un autre brouillon : celui-ci n\'y a pas été remis.</string>
+    <string name="social_message_back">Le message est de retour dans sa conversation.</string>
+    <string name="social_message_not_back">Sa conversation contient un autre message en cours : celui-ci n\'y a pas été remis.</string>
     <string name="social_file_text">texte</string>
     <string name="social_file_image">image</string>
     <string name="social_file_picture">image</string>

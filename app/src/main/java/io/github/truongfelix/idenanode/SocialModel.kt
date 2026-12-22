@@ -386,14 +386,9 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     val pages: SnapshotStateList<SocialPage>
         get() = stacks.getValue(view)
 
-    /** Each conversation's text not sent yet, by its key, while the app runs (emptied once the node took it). */
-    val chatDrafts = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    /** The messages being written, each until the node took it. */
+    val drafts = ChatDrafts()
 
-    /** By conversation key: the message the text being written answers (contract v7). */
-    val chatReplies = mutableStateMapOf<String, ChatMessage>()
-
-    /** By conversation key: the picture or video the message being written carries. */
-    val chatMedia = mutableStateMapOf<String, ChatMedia>()
     private val pageStates = HashMap<SocialPage, PageState>()
     val profileTabs = mutableStateMapOf<String, ProfileTab>()
     val feedState = LazyListState()
@@ -682,20 +677,18 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     }
 
     /**
-     * Sends [text] to [others] (lowercase) once each one's public key is known, with the media chosen ([chatMedia]) and
-     * answering the message picked ([chatReplies]).
+     * Sends [text] to [others] (lowercase) once each one's public key is known, with the media chosen and
+     * answering the message picked ([drafts]).
      */
     fun sendMessage(others: List<String>, text: String, conversation: String) {
         // The conversation's kind (contract v7): a public message is not encrypted and needs no key.
         val kind = kindOfConversation(conversation)
         val keys = others.map { messageKeys[it].orEmpty() }
         if (kind != KIND_PUBLIC && keys.any { it.isEmpty() }) return
-        val answered = chatReplies[conversation]
-        val media = chatMedia[conversation]
-        sending.prepareMessage(others, keys, MessageBody(text, replyToMessageId = answered?.messageId?.toString().orEmpty()), kind, media = media) {
-            chatDrafts.remove(conversation)
-            if (chatReplies[conversation] == answered) chatReplies.remove(conversation)
-            if (chatMedia[conversation] === media) chatMedia.remove(conversation)
+        val draft = drafts.of(conversation, text)
+        val body = MessageBody(text, replyToMessageId = draft.reply?.messageId?.toString().orEmpty())
+        sending.prepareMessage(others, keys, body, kind, media = draft.media, onFailed = { drafts.putBack(conversation, draft) }) {
+            drafts.sent(conversation, draft)
         }
     }
 
@@ -764,7 +757,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
             val latest = allConversations.firstOrNull { it.key == key }
             val group = latest?.group?.key
             if (group == null || latest.removedMe) return@launch
-            sending.prepareGroupMessage(group, text, chatTitle(latest)) { chatDrafts.remove(key) }
+            val draft = ChatDraft(text)
+            sending.prepareGroupMessage(group, text, chatTitle(latest), onFailed = { drafts.putBack(key, draft) }) { drafts.sent(key, draft) }
         }
     }
 

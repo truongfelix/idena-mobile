@@ -93,6 +93,8 @@
     <string name="social_tab_profile">You</string>
     <string name="social_draft_back">The draft is back in the editor.</string>
     <string name="social_draft_not_back">The editor holds another draft, so this one was not put back.</string>
+    <string name="social_message_back">The message is back in its conversation.</string>
+    <string name="social_message_not_back">Its conversation holds another message being written, so this one was not put back.</string>
     <string name="social_file_text">text</string>
     <string name="social_file_image">picture</string>
     <string name="social_file_picture">picture</string>
