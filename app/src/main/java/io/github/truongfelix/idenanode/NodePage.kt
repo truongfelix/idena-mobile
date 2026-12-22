@@ -22,6 +22,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,18 +79,7 @@ private fun SyncCard(model: NodeModel, setSync: (Boolean) -> Unit, onDetails: ()
             StatusDot(model.bar.health, size = 14)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 FitText(t(R.string.node_sync_title), MaterialTheme.typography.titleMedium)
-                Text(
-                    when {
-                        state.startError != null -> t(R.string.node_stopped_could_not_start)
-                        status != null && status.syncing -> model.bar.label
-                        status != null && headIsStale(status.headTime, System.currentTimeMillis() / 1000) -> t(R.string.node_running_behind)
-                        status != null -> t(R.string.node_running_synced)
-                        state.syncEnabled -> state.startPhase?.let { startLabel(it, state.runningForMs) } ?: model.bar.label
-                        !state.hasKey -> t(R.string.node_stopped_no_key)
-                        else -> t(R.string.node_stopped)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text(model.syncLine, style = MaterialTheme.typography.bodyMedium)
             }
             SyncSwitch(model, setSync)
         }
@@ -176,6 +166,8 @@ private fun miningActions(status: NodeStatus) = MiningActions.of(
 fun MiningDialog(mining: MiningActionState, scope: CoroutineScope, onChanged: suspend () -> Unit) {
     val context = LocalContext.current
     val lock = rememberPhoneLock()
+    // Not asked any more once the node is gone: the question would come back by itself with it, over any page.
+    DisposableEffect(mining) { onDispose { mining.change = null } }
 
     fun send(change: MiningChange) {
         mining.message = null

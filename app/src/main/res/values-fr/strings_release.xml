@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- New versions: the Node card's line, the question asked once, the release's page and notification (ReleaseViews.kt, ReleaseCheck.kt). -->
+<!-- New versions: the menu's line, the question asked once, the release's page and notification (ReleaseViews.kt, ReleaseCheck.kt). -->
 <resources>
     <string name="release_title">Nouvelles versions</string>
     <string name="release_line">Demande à GitHub une fois par jour s\'il y a une nouvelle version de l\'application</string>

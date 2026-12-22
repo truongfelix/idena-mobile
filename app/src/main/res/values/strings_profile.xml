@@ -168,7 +168,6 @@
     <string name="profile_full_address">Show the whole address</string>
     <string name="profile_short_address">Show the short address</string>
     <string name="profile_identity">Identity</string>
-    <string name="profile_age">Age</string>
     <plurals name="profile_n_epochs">
         <item quantity="one">%1$d epoch</item>
         <item quantity="other">%1$d epochs</item>

@@ -135,6 +135,18 @@ class StatusTest {
     }
 
     @Test
+    fun theNodePageNamesTheProblemNeverSyncedOverIt() {
+        assertEquals("Running, synced", nodeSyncLine(running))
+        assertEquals("No peers", nodeSyncLine(running.copy(node = synced.copy(peers = 0))))
+        assertEquals("Looking for peers · 1 min", nodeSyncLine(running.copy(node = synced.copy(peers = 0), runningForMs = 60_000)))
+        assertEquals(nodeBarState(running.copy(node = synced.copy(wrongTime = true))).label, nodeSyncLine(running.copy(node = synced.copy(wrongTime = true))))
+        assertEquals("The node does not answer", nodeSyncLine(running.copy(node = null)))
+        assertEquals("The node is slow to answer", nodeSyncLine(running.copy(silent = true)))
+        // The battery has its own row on the page.
+        assertEquals("Running, synced", nodeSyncLine(running.copy(backgroundIssue = "battery saver on")))
+    }
+
+    @Test
     fun aSilentNodeIsSlowNotSyncedNorGone() {
         assertEquals(BarState(Health.Warn, "The node is slow to answer"), nodeBarState(running.copy(silent = true)))
         assertEquals("Slow", dotWord(running.copy(silent = true)))
