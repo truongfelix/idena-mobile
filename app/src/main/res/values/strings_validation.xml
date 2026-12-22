@@ -260,6 +260,8 @@
     </plurals>
     <string name="reminder_node_off">Your node does not answer: open the app and check that Sync is on.</string>
     <string name="reminder_node_syncing">Your node is still syncing: keep Sync on and the phone connected.</string>
+    <string name="reminder_next_unknown_title">When is the next validation?</string>
+    <string name="reminder_next_unknown_text">Sync is off since the last validation. Turn it on: your node reads the next date, and the app can remind you in time.</string>
     <string name="reminder_keep_sync">Keep Sync on and the phone charged.</string>
     <string name="reminder_open_now">Open the app now and stay in it.</string>
 </resources>
