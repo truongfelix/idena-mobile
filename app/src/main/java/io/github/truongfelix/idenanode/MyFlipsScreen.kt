@@ -121,7 +121,7 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
         scope.launch {
             val fee = withContext(Dispatchers.IO) { runCatching { rpc(context).estimateDeleteFlip(current.address, row.cid) } }
             busy = null
-            fee.onSuccess { pending = PendingDelete(row, it) }.onFailure { message = t(R.string.flip_delete_refuses, it.message.toString()) }
+            fee.onSuccess { pending = PendingDelete(row, it) }.onFailure { e -> message = sendFailureText(e) { t(R.string.flip_delete_refuses, it) } }
         }
     }
 
@@ -131,7 +131,7 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
         scope.launch {
             val hash = withContext(Dispatchers.IO) { runCatching { rpc(context).deleteFlip(row.cid) } }.getOrElse {
                 busy = null
-                message = t(R.string.flip_delete_refused, it.message.toString())
+                message = sendFailureText(it) { reason -> t(R.string.flip_delete_refused, reason) }
                 return@launch
             }
             busy = null

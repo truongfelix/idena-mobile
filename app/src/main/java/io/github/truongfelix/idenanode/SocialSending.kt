@@ -113,6 +113,8 @@ class PendingPost(
     val privacy: String? = null,
     /** For a like of a message: that message's id (messages are numbered apart from posts). */
     val messageLikeOf: Long? = null,
+    /** For a message, encrypted anew at each try: what makes it the same message ([SocialPosting.send]). */
+    val sendKey: String? = null,
 ) {
     val totalFee: BigDecimal
         get() = fee.fee + files.sumOf { it.fee }
@@ -250,7 +252,9 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 val balance = posting.balance(from)
                 if (balance < most) throw IOException(balanceText(most, balance))
             }
-            PendingPost(what, call, from, fee, detail, files, onSent = onSent, privacy = kind, messageLikeOf = likeOf)
+            // Of the media, its content: encrypted again, its file is another.
+            val key = "message:$kind:$others:$body:${media?.image?.bytes?.contentHashCode()}"
+            PendingPost(what, call, from, fee, detail, files, onSent = onSent, privacy = kind, messageLikeOf = likeOf, sendKey = key)
         }
     }
 
@@ -368,7 +372,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             }
             busy = false
             result.onSuccess { confirm = it }.onFailure {
-                if (it is NoIdnaException) noIdna = true else report(t(R.string.social_send_refused, what, "${it.message}"), ERROR_KEEP_MS)
+                if (it is NoIdnaException) noIdna = true else report(socialFailureText(what, it), ERROR_KEEP_MS)
             }
         }
     }
@@ -398,11 +402,15 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
     fun send(pending: PendingPost) {
         busy = true
         scope.launch {
+            // What is said of a first try whose answer was lost, found now: sent, and not again.
+            var first: String? = null
             val hash = withContext(Dispatchers.IO) {
                 runCatching {
                     val posting = SocialPosting(rpc(context))
-                    for (file in pending.files) {
-                        if (file.stored) continue
+                    // The files have their own fees: not paid for a call that is not sent again.
+                    val files = pending.files.filter { !it.stored }
+                    val again = files.isNotEmpty() && posting.firstTry(pending.from, pending.call, pending.fee.maxFee, pending.sendKey) != null
+                    for (file in if (again) emptyList() else files) {
                         withContext(Dispatchers.Main) { report(t(R.string.social_send_storing, pending.what, file.shownName)) }
                         val cid = posting.add(file.bytes)
                         if (cid != file.cid) throw IOException(t(R.string.social_error_other_cid, file.shownName, cid))
@@ -410,11 +418,11 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                         posting.store(cid)
                         stored += cid
                     }
-                    posting.send(pending.from, pending.call, pending.fee.maxFee)
+                    posting.sendOnce(pending.from, pending.call, pending.fee.maxFee, pending.sendKey) { first = it.message }
                 }
             }.getOrElse {
                 busy = false
-                report(t(R.string.social_send_refused, pending.what, "${it.message}"), ERROR_KEEP_MS)
+                report(socialFailureText(pending.what, it), ERROR_KEEP_MS)
                 return@launch
             }
             busy = false
@@ -429,8 +437,9 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 draftTopic = ""
             }
             sent.add(hash, pending.likeOf, pending.like, pending.messageLikeOf)
-            report(t(R.string.social_send_waiting, pending.what, hash.take(10)))
-            val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(rpc(context)), hash) }
+            val found = first?.let { t(R.string.voting_action_result, pending.what, it) }
+            report(found ?: t(R.string.social_send_waiting, pending.what, hash.take(10)))
+            val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(context), hash) }
             inFlight = inFlight.filter { it.hash != hash }
             val note = if (block == null || block.error != null) putBack(sentContent) else null
             when {
@@ -445,7 +454,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 }
                 else -> {
                     sent.inBlock(hash, block.height)
-                    report(t(R.string.social_send_in_block, pending.what), DONE_KEEP_MS)
+                    report(found ?: t(R.string.social_send_in_block, pending.what), DONE_KEEP_MS)
                     onInBlock()
                 }
             }
@@ -472,6 +481,15 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
         private const val ERROR_KEEP_MS = 120_000L
         private const val DONE_KEEP_MS = 30_000L
     }
+}
+
+/**
+ * What the status bar says of [what], which failed with [error] before it was with the node, or without its answer. Only
+ * the node and the contract refuse: the app's own reasons (the balance, a file too large) are said alone.
+ */
+fun socialFailureText(what: String, error: Throwable): String {
+    val text = sendFailureText(error) { it }
+    return if (error is RpcError || error is ContractRefusal) t(R.string.social_send_refused, what, text) else t(R.string.voting_action_result, what, text)
 }
 
 /** A paid action sent and waiting for its block: what it is (the confirmation's title), its call, its transaction. */

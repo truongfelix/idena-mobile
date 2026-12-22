@@ -450,7 +450,8 @@ private fun KeywordRules(reportsAllowed: Int, flipCount: Int, onClose: () -> Uni
         onDismissRequest = onClose,
         title = { Text(t(R.string.validation_keyword_check)) },
         text = {
-            Text(t(R.string.validation_keyword_rules, reportsAllowed, flipCount))
+            // It scrolls: with large fonts the rules are taller than the dialog.
+            Text(t(R.string.validation_keyword_rules, reportsAllowed, flipCount), Modifier.verticalScroll(rememberScrollState()))
         },
         confirmButton = { TextButton(onClick = onClose) { Text(t(R.string.common_ok)) } },
     )

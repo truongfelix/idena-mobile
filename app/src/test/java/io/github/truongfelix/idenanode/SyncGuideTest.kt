@@ -57,7 +57,7 @@ class SyncGuideTest {
         assertEquals(listOf(GuideHint.SnapshotWaits), syncGuide(input(waiting), 60_000).hints)
         // 2026-10-12: a stale snapshot held a phone at 30% for hours.
         assertEquals(listOf(GuideHint.SnapshotWaits, GuideHint.SnapshotLong, GuideHint.PriorityPeers), syncGuide(input(waiting), GUIDE_SNAPSHOT_LONG_MS).hints)
-        assertEquals("Waiting for the snapshot", syncGuide(input(waiting), 0).line)
+        assertEquals("Waiting for the network's latest state", syncGuide(input(waiting), 0).line)
         assertTrue(GuideHint.SnapshotLong.text(42).contains("42"))
     }
 

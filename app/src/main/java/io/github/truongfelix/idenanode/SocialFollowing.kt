@@ -227,9 +227,8 @@ fun ListsBackup(model: SocialModel) {
             Pill(t(R.string.socialb_import), enabled = true) { importer.launch(arrayOf("application/json", "application/octet-stream", "text/*")) }
         }
         note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
-        Text(
-            t(R.string.socialb_lists_note),
-            style = MaterialTheme.typography.bodySmall,
+        LearnMore(
+            t(R.string.socialb_lists_note), t(R.string.socialb_lists_note_more), title = t(R.string.socialb_lists_title),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

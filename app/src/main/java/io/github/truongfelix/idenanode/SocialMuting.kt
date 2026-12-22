@@ -34,9 +34,8 @@ fun MutedView(model: SocialModel, modifier: Modifier = Modifier) {
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item { Text(t(R.string.socialb_muted_accounts), style = MaterialTheme.typography.titleLarge) }
         item {
-            Text(
-                t(R.string.socialb_muted_accounts_note),
-                style = MaterialTheme.typography.bodySmall,
+            LearnMore(
+                t(R.string.socialb_muted_accounts_note), t(R.string.socialb_muted_accounts_note_more), title = t(R.string.socialb_muted_accounts),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

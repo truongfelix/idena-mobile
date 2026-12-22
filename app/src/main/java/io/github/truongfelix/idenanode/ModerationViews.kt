@@ -483,8 +483,7 @@ fun CommunityModerationSetting(moderation: SocialModeration, isModerator: Boolea
                 Text(t(label), Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Text(t(R.string.mod_setting_note_who), style = MaterialTheme.typography.bodySmall, color = muted)
-        Text(t(R.string.mod_setting_note_what), style = MaterialTheme.typography.bodySmall, color = muted)
+        LearnMore(t(R.string.mod_setting_note), t(R.string.mod_setting_note_more), title = t(R.string.mod_setting_title), color = muted)
         if (moderation.on) {
             moderation.error?.let { Text(t(R.string.mod_setting_error, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 ?: moderation.high?.let { Text(t(R.string.mod_setting_read_through, "%,d".format(it)), style = MaterialTheme.typography.bodySmall, color = muted) }

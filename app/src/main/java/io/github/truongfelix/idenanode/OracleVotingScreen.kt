@@ -78,7 +78,7 @@ fun OracleVotingScreen(contract: String, me: String, onClose: () -> Unit, modifi
     val pending = view?.sent?.takeIf { view.voting.state == VotingState.OPEN }
     LaunchedEffect(pending) {
         if (pending == null) return@LaunchedEffect
-        val inBlock = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))), pending.secretVoteTx) }
+        val inBlock = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(context), pending.secretVoteTx) }
         when {
             inBlock == null -> message = t(R.string.voting_your_vote_not_sent, NOT_SENT)
             inBlock.error != null -> message = t(R.string.voting_refused_your_vote, inBlock.error.toString())
@@ -152,7 +152,7 @@ fun OracleVotingScreen(contract: String, me: String, onClose: () -> Unit, modifi
                                     }
                                 }
                                 busy = null
-                                sent.onFailure { message = t(R.string.voting_vote_was_not_sent, it.message.toString()) }
+                                sent.onFailure { e -> message = sendFailureText(e) { t(R.string.voting_vote_was_not_sent, it) } }
                                 reads++
                             }
                         }

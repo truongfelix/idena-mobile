@@ -146,7 +146,7 @@ class SocialPosting(private val rpc: NodeRpc) {
      */
     fun estimateReceipt(from: String, call: SocialCall): JSONObject {
         val receipt = rpc.call("contract_estimateCall", callArgs(from, call, null)) as JSONObject
-        receiptErrors(receipt).firstOrNull()?.let { throw IOException(it) }
+        receiptErrors(receipt).firstOrNull()?.let { throw ContractRefusal(it) }
         return receipt
     }
 
@@ -158,14 +158,32 @@ class SocialPosting(private val rpc: NodeRpc) {
      */
     fun estimate(from: String, call: SocialCall): PostFee {
         val receipt = rpc.call("contract_estimateCall", callArgs(from, call, null)) as JSONObject
-        if (!receipt.optBoolean("success")) throw IOException(receipt.optString("error").ifEmpty { t(R.string.social_error_contract_refused) })
+        if (!receipt.optBoolean("success")) throw ContractRefusal(receipt.optString("error").ifEmpty { t(R.string.social_error_contract_refused) })
         val fee = BigDecimal(receipt.optString("txFee", "0")) + BigDecimal(receipt.optString("gasCost", "0"))
         return PostFee(fee, (fee * BigDecimal(2)).setScale(6, RoundingMode.UP))
     }
 
-    /** Sends the call; returns the transaction hash. */
-    fun send(from: String, call: SocialCall, maxFee: BigDecimal): String =
-        rpc.call("contract_call", callArgs(from, call, maxFee)) as String
+    /** Sends the call; returns the transaction hash. [key] names the action when the call differs at each try (an encrypted message). */
+    fun send(from: String, call: SocialCall, maxFee: BigDecimal, key: String? = null): String {
+        val params = callArgs(from, call, maxFee)
+        return rpc.send("contract_call", params) { callTrace(params, key ?: sendKey(call)) }
+    }
+
+    /**
+     * As [send]; a first try whose answer was lost and that the node has counts as sent, [first] is told of it. One of long
+     * ago does not: the same text may be meant once more, and is not to leave the editor unsent.
+     */
+    fun sendOnce(from: String, call: SocialCall, maxFee: BigDecimal, key: String?, first: (SendRepeated) -> Unit): String = try {
+        send(from, call, maxFee, key)
+    } catch (e: SendRepeated) {
+        if (e.since != null) throw e
+        first(e)
+        e.hash
+    }
+
+    /** A first try of [send] whose answer was lost ([TxSender.firstTry]). */
+    fun firstTry(from: String, call: SocialCall, maxFee: BigDecimal, key: String? = null): String? =
+        rpc.firstTry { callTrace(callArgs(from, call, maxFee), key ?: sendKey(call)) }
 
     /** The spendable balance of [address] in iDNA. */
     fun balance(address: String): BigDecimal =
@@ -217,9 +235,19 @@ class SocialPosting(private val rpc: NodeRpc) {
 
     /**
      * Sends the storeToIpfs transaction of [cid] (added before): the network's nodes keep the file. The node
-     * sets the nonce and a max fee of twice the fee. Returns the transaction hash.
+     * sets the nonce and a max fee of twice the fee. Returns the transaction hash; asked again after a lost answer, that
+     * of the first when the node has it.
      */
-    fun store(cid: String): String = rpc.call("dna_storeToIpfs", JSONArray().put(JSONObject().put("cid", cid))) as String
+    fun store(cid: String): String = try {
+        rpc.send("dna_storeToIpfs", JSONArray().put(JSONObject().put("cid", cid))) {
+            val from = rpc.call("dna_getCoinbaseAddr") as String
+            SendTrace("${from.lowercase()}:store:$cid", from, "storeToIpfs", pieces = listOf(bytesToHex(cidBytes(cid)).removePrefix("0x")))
+        }
+    } catch (e: SendRepeated) {
+        e.hash
+    } catch (e: SendUnsure) {
+        throw StoreUnsure(e)
+    }
 
     companion object {
         /** What goes with a post: nothing (contract v7 keeps what is sent with anything but a tip, as the website, Q-70). */

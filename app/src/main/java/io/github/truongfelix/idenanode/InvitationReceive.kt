@@ -48,7 +48,7 @@ fun AcceptInvitationSection(status: NodeStatus, actions: InviteActionState, scop
             val hash = withContext(Dispatchers.IO) {
                 runCatching { rpc(context).acceptInvitation() }
             }.getOrElse {
-                actions.message = t(R.string.wallet_node_refused, it.message.toString())
+                actions.message = sendFailureText(it) { reason -> t(R.string.wallet_node_refused, reason) }
                 return@launch
             }
             actions.busy = t(R.string.wallet_tx_waiting, hash.take(10))
@@ -99,7 +99,7 @@ fun ActivateCodeSection(status: NodeStatus, actions: InviteActionState, scope: C
         scope.launch {
             val hash = withContext(Dispatchers.IO) { runCatching { rpc(context).activateInvite(code) } }.getOrElse {
                 actions.busy = null
-                actions.message = t(R.string.wallet_invite_code_refused, it.message.toString())
+                actions.message = sendFailureText(it) { reason -> t(R.string.wallet_invite_code_refused, reason) }
                 return@launch
             }
             actions.busy = t(R.string.wallet_invite_activated_waiting)
