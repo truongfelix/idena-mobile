@@ -417,14 +417,17 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     }
 
     /** The vouch offers made to the account that wait for its answer (B-81): in Notifications, counted in its badge. */
-    var offersToMe by mutableStateOf<List<VouchEntry>>(emptyList())
-        private set
+    private var allOffers by mutableStateOf<List<VouchEntry>>(emptyList())
+
+    /** [allOffers] without those of blocked accounts, nor of accounts banned while Community moderation is on. */
+    val offersToMe: List<VouchEntry>
+        get() = allOffers.filter { it.address.lowercase() !in blocked && (!moderation.on || moderation.state.activeBan(it.address, moderation.epoch) == null) }
 
     /** Reads the vouch offers to the account again (after each scan step and each action in a block). */
     fun refreshOffers() {
         val me = myAddress ?: return
         scope.launch {
-            withContext(Dispatchers.IO) { runCatching { NodeProfilesSource(rpc(context)).offersTo(me) }.getOrNull() }?.let { offersToMe = it }
+            withContext(Dispatchers.IO) { runCatching { NodeProfilesSource(rpc(context)).offersTo(me) }.getOrNull() }?.let { allOffers = it }
         }
     }
 
@@ -816,12 +819,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         // While Community moderation's first read holds the feed, nothing is announced: the empty feed holds no news.
         if (moderation.loading) return
         refreshOffers()
-        val current = feed
-        val placeholders = moderated.placeholders
-        // An answer Community moderation hid is no notification.
-        allActivity = withContext(Dispatchers.Default) {
-            socialActivity(current, me).filter { item -> item.answer?.hash?.lowercase() !in placeholders }
-        }
+        val current = moderated
+        allActivity = withContext(Dispatchers.Default) { moderatedActivity(current, me) }
         val through = cache?.authorsHeight ?: return
         if (seenThrough == null) {
             // The first scan: what is there already is not news.

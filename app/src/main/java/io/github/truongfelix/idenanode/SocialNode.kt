@@ -368,6 +368,11 @@ object SocialStore {
         blockedTopicsFile(context).writeText(topics.sorted().joinToString("\n"))
     }
 
+    /** Everything hidden on this phone ([Hiding]), with the accounts blocked and muted in [people]. */
+    fun hiding(context: Context, people: Map<String, Person>): Hiding = Hiding(
+        blockedAddresses(people), WordFilter(hiddenWords(context)), hiddenPosts(context), blockedTopics(context), mutedAddresses(people), picturesMode(context),
+    )
+
     private fun peopleFile(context: Context) = File(dir(context), "people.json")
 
     /** The People list ([Person]); empty when there is none yet. */

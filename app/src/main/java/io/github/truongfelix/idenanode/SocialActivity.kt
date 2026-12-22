@@ -71,6 +71,10 @@ fun socialActivity(feed: List<SocialPost>, me: String): List<ActivityItem> {
     return items.sortedWith(compareByDescending<ActivityItem> { it.height }.thenByDescending { it.index })
 }
 
+/** The activity on [me]'s posts in the feed Community moderation shows: an answer it hid is none. */
+fun moderatedActivity(moderated: ModeratedFeed, me: String): List<ActivityItem> =
+    socialActivity(moderated.feed, me).filter { it.answer?.hash?.lowercase() !in moderated.placeholders }
+
 /** What can notify the identity, each kind on or off: likes, replies and comments, tips. */
 enum class NotifyKind(@StringRes private val titleId: Int) {
     Likes(R.string.social_notify_likes), Comments(R.string.social_notify_comments), Tips(R.string.social_notify_tips),

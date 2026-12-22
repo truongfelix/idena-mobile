@@ -47,12 +47,13 @@ fun messagePreview(message: ChatMessage): String = when {
 
 /**
  * The notifications of [store] for [me]: one per conversation shown (not hidden on the phone, not in Requests, no
- * blocked account) with messages from others not read yet, a group's key messages too ("… added you").
+ * blocked account) with messages from others not read yet, a group's key messages too ("… added you"); none of the
+ * messages Community moderation [dropped].
  */
-fun chatNotices(store: ChatStore, me: String, people: Map<String, Person>): List<ChatNotice> {
+fun chatNotices(store: ChatStore, me: String, people: Map<String, Person>, dropped: (ChatMessage) -> Boolean = { false }): List<ChatNotice> {
     val names = peopleNames(people)
     val blocked = people.values.filter { it.blocked }.mapTo(HashSet()) { it.address }
-    return visibleConversations(conversations(store.chatLines, me, people, store.groupKeys), blocked)
+    return visibleConversations(conversations(store.chatLines.filterNot(dropped), me, people, store.groupKeys), blocked)
         .filter { !it.isRequest && it.key !in store.hiddenChats }
         .mapNotNull { conversation ->
             val unread = store.unreadMessages(conversation, me)
@@ -164,10 +165,10 @@ object ChatNotifications {
     /**
      * One check of the node's service: opens [calls] (the scan's messages) for [me] with the node ([rpc]) and the
      * groups' keys, then posts each conversation's notification when it has a newer message (one swiped away stays
-     * away until then), and removes those read or hidden.
+     * away until then), and removes those read or hidden; none for a message Community moderation [dropped].
      */
     @Synchronized
-    fun check(context: Context, rpc: NodeRpc, me: String, calls: List<MessageCall>, calls17: List<Message17Call>, people: Map<String, Person>) {
+    fun check(context: Context, rpc: NodeRpc, me: String, calls: List<MessageCall>, calls17: List<Message17Call>, people: Map<String, Person>, dropped: (ChatMessage) -> Boolean) {
         val saved = runCatching { ChatStore.fromJson(JSONObject(SocialChats.file(context, me).readText())) }.getOrDefault(ChatStore())
         val mine = opened?.takeIf { it.first == me }?.second
             ?: runCatching { ChatStore.fromJson(JSONObject(openedFile(context, me).readText())) }.getOrNull()
@@ -182,7 +183,7 @@ object ChatNotifications {
         val state = announced(context, me)
         val since = state?.first ?: (calls.map { it.height } + calls17.map { it.height }).maxOrNull() ?: 0
         val posted = state?.second.orEmpty()
-        val notices = chatNotices(store, me, people).filter { it.newest.first > since }
+        val notices = chatNotices(store, me, people, dropped).filter { it.newest.first > since }
         val manager = context.getSystemService(NotificationManager::class.java)
         (posted.keys - notices.mapTo(HashSet()) { it.key }).forEach { runCatching { manager.cancel(it, NOTIFICATION_ID) } }
         createChannel(context)
