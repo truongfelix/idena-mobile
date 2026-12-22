@@ -134,6 +134,7 @@ fun SocialScreen(
     val vouched by remember(model) { derivedStateOf(structuralEqualityPolicy()) { vouchedMembers(model.profiles.values) } }
     CompositionLocalProvider(
         LocalNames provides model.names,
+        LocalPublicName provides model::publicName,
         LocalPictures provides shownPictures(model.shownProfiles),
         LocalVouched provides vouched,
         LocalHiding provides HiddenContent(model.hiding, myAddress),
@@ -215,6 +216,7 @@ fun SocialScreen(
                     onTip = { tipping = it },
                     onWho = { who = it },
                     answeringId = current?.target?.replyTo?.takeIf { current.target.channel != null },
+                    loading = model.firstLoad,
                     footer = { if (!it.isOlder && !it.deleted) ReplyBar(model, it, canPost = canAct) },
                 )
             }
@@ -316,33 +318,36 @@ fun SocialScreen(
             page is SocialPage.Profile -> key(page) {
                 Column(Modifier.fillMaxSize()) {
                     BackRow(model::back)
-                    ProfileList(
-                        address = page.address,
-                        feed = feed,
-                        states = states,
-                        myAddress = myAddress,
-                        canAct = canAct,
-                        historyDone = historyDone,
-                        person = model.person(page.address),
-                        onFollow = { model.setPerson(it) },
-                        onName = { naming = it },
-                        onBlock = { model.setPerson(it) },
-                        listState = model.pageState(page).list,
-                        tab = model.profileTabs[page.address] ?: ProfileTab.Posts,
-                        onTab = { model.profileTabs[page.address] = it },
-                        onOpen = openThread,
-                        onProfile = model::openProfile,
-                        onLike = likePost,
-                        onTip = { tipping = it },
-                        onWho = { who = it },
-                        modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
-                        contract = model.profiles[page.address.lowercase()]?.let(model::shownProfile),
-                        myContract = myAddress?.let { model.profiles[it.lowercase()] },
-                        onContract = { model.profiles[it.address] = it },
-                        reload = model.profileWrites,
-                        onProfileCall = model.profileAction,
-                        onPeople = { model.open(SocialPage.People(page.address, it)) },
-                    )
+                    PullRefresh(model.refreshing, model::refreshProfilePage, model.pageState(page).list, Modifier.weight(1f)) {
+                        ProfileList(
+                            address = page.address,
+                            feed = feed,
+                            states = states,
+                            myAddress = myAddress,
+                            canAct = canAct,
+                            historyDone = historyDone,
+                            person = model.person(page.address),
+                            onFollow = { model.setPerson(it) },
+                            onName = { naming = it },
+                            onBlock = { model.setPerson(it) },
+                            listState = model.pageState(page).list,
+                            tab = model.profileTabs[page.address] ?: ProfileTab.Posts,
+                            onTab = { model.profileTabs[page.address] = it },
+                            onOpen = openThread,
+                            onProfile = model::openProfile,
+                            onLike = likePost,
+                            onTip = { tipping = it },
+                            onWho = { who = it },
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                            loading = model.firstLoad,
+                            contract = model.profiles[page.address.lowercase()]?.let(model::shownProfile),
+                            myContract = myAddress?.let { model.profiles[it.lowercase()] },
+                            onContract = { model.profiles[it.address] = it },
+                            reload = model.profileWrites,
+                            onProfileCall = model.profileAction,
+                            onPeople = { model.open(SocialPage.People(page.address, it)) },
+                        )
+                    }
                 }
             }
             model.view == SocialView.Feed -> {
@@ -389,70 +394,79 @@ fun SocialScreen(
                 }
                 val headerDp = with(LocalDensity.current) { headerHeight.toDp() }
                 Box(Modifier.fillMaxSize().clipToBounds()) {
-                    LazyColumn(
-                        Modifier.fillMaxSize().nestedScroll(slide).padding(horizontal = 16.dp),
-                        state = model.feedState,
-                        contentPadding = PaddingValues(top = headerDp, bottom = POST_BUTTON_ROOM),
+                    PullRefresh(
+                        model.refreshing, model::refresh, model.feedState, Modifier.fillMaxSize(),
+                        // Under the header, wherever it slid to.
+                        indicatorTop = { headerHeight - headerOffset.roundToInt() },
                     ) {
-                        if (topicSearch) {
-                            topicItems(feed, query, model.followedTopics, model::openTopic, model::setTopicFollowed)
-                            return@LazyColumn
-                        }
-                        val found = hits
-                        if (query.length >= MIN_SEARCH) {
-                            when {
-                                found == null -> item(key = "searching") { Text(t(R.string.social_searching), style = MaterialTheme.typography.bodySmall) }
-                                found.isEmpty() -> item(key = "none") { Text(t(R.string.social_search_nothing), style = MaterialTheme.typography.bodySmall) }
-                                else -> itemsIndexed(found, key = { _, hit -> hitKey(hit) }) { i, hit ->
-                                    HitCard(
-                                        hit,
-                                        first = i == 0,
-                                        states = states,
-                                        myAddress = myAddress,
-                                        canAct = canAct,
-                                        onProfile = model::openProfile,
-                                        onOpen = openThread,
-                                        onLike = { target -> model.sending.preparePost(t(R.string.social_what_like), LIKE, target) },
-                                        onTip = { tipping = it },
-                                        onWho = { who = it },
-                                    )
+                        LazyColumn(
+                            Modifier.fillMaxSize().nestedScroll(slide).padding(horizontal = 16.dp),
+                            state = model.feedState,
+                            contentPadding = PaddingValues(top = headerDp, bottom = POST_BUTTON_ROOM),
+                        ) {
+                            if (topicSearch) {
+                                topicItems(feed, query, model.followedTopics, model::openTopic, model::setTopicFollowed)
+                                return@LazyColumn
+                            }
+                            val found = hits
+                            if (query.length >= MIN_SEARCH) {
+                                when {
+                                    found == null -> item(key = "searching") { Text(t(R.string.social_searching), style = MaterialTheme.typography.bodySmall) }
+                                    found.isEmpty() -> item(key = "none") { Text(t(R.string.social_search_nothing), style = MaterialTheme.typography.bodySmall) }
+                                    else -> itemsIndexed(found, key = { _, hit -> hitKey(hit) }) { i, hit ->
+                                        HitCard(
+                                            hit,
+                                            first = i == 0,
+                                            states = states,
+                                            myAddress = myAddress,
+                                            canAct = canAct,
+                                            onProfile = model::openProfile,
+                                            onOpen = openThread,
+                                            onLike = { target -> model.sending.preparePost(t(R.string.social_what_like), LIKE, target) },
+                                            onTip = { tipping = it },
+                                            onWho = { who = it },
+                                        )
+                                    }
                                 }
+                                return@LazyColumn
                             }
-                            return@LazyColumn
-                        }
-                        // Nothing read yet: the way there (B-128); then, while the older posts are read, why to stay (B-130).
-                        if (feed.isEmpty()) item(key = "empty") { guide?.invoke() ?: Text(t(R.string.social_no_posts_yet), style = MaterialTheme.typography.bodySmall) }
-                        else if (sorted.isEmpty()) item(key = "empty") { Text(emptyFeedText(model), style = MaterialTheme.typography.bodySmall) }
-                        if (feed.isNotEmpty()) historyLine(model.cache, model.scanning)?.let { line ->
-                            item(key = "history") {
-                                Text(line, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // Nothing read yet: the way there (B-128); then, while the older posts are read, why to stay (B-130).
+                            // The first posts being read: placeholders in their place, over the guide.
+                            if (feed.isEmpty() && model.firstLoad) {
+                                historyLine(model.cache, model.scanning)?.let { line -> item(key = "history") { HistoryLine(line) } }
+                                item(key = "loading") { FeedPlaceholder() }
+                                if (model.ready) guide?.let { item(key = "empty") { it() } }
+                            } else if (feed.isEmpty()) item(key = "empty") { guide?.invoke() ?: Text(t(R.string.social_no_posts_yet), style = MaterialTheme.typography.bodySmall) }
+                            else if (sorted.isEmpty()) item(key = "empty") { Text(emptyFeedText(model), style = MaterialTheme.typography.bodySmall) }
+                            if (feed.isNotEmpty()) historyLine(model.cache, model.scanning)?.let { line ->
+                                item(key = "history") { HistoryLine(line) }
                             }
-                        }
-                        // An ad after each POSTS_PER_AD posts.
-                        items(
-                            feedRows(sorted.size),
-                            key = { row -> feedAdAt(row)?.let { "ad:$it" } ?: sorted[feedPostAt(row)].id },
-                            contentType = { row -> if (feedAdAt(row) != null) "ad" else "post" },
-                        ) { row ->
-                            val adNumber = feedAdAt(row)
-                            // A thin line between the rows, as Reddit's feed.
-                            Column {
-                                if (row > 0) HorizontalDivider()
-                                if (adNumber != null) {
-                                    FeedAd(ads, adNumber, Modifier.padding(vertical = 8.dp))
-                                } else {
-                                    val post = sorted[feedPostAt(row)]
-                                    PostCard(
-                                        post = post,
-                                        states = states,
-                                        myAddress = myAddress,
-                                        canAct = canAct,
-                                        onOpen = { openThread(post.id, null) },
-                                        onProfile = model::openProfile,
-                                        onLike = { likePost(post) },
-                                        onTip = { tipping = post },
-                                        onWho = { who = post },
-                                    )
+                            // An ad after each POSTS_PER_AD posts.
+                            items(
+                                feedRows(sorted.size),
+                                key = { row -> feedAdAt(row)?.let { "ad:$it" } ?: sorted[feedPostAt(row)].id },
+                                contentType = { row -> if (feedAdAt(row) != null) "ad" else "post" },
+                            ) { row ->
+                                val adNumber = feedAdAt(row)
+                                // A thin line between the rows, as Reddit's feed.
+                                Column {
+                                    if (row > 0) HorizontalDivider()
+                                    if (adNumber != null) {
+                                        FeedAd(ads, adNumber, Modifier.padding(vertical = 8.dp))
+                                    } else {
+                                        val post = sorted[feedPostAt(row)]
+                                        PostCard(
+                                            post = post,
+                                            states = states,
+                                            myAddress = myAddress,
+                                            canAct = canAct,
+                                            onOpen = { openThread(post.id, null) },
+                                            onProfile = model::openProfile,
+                                            onLike = { likePost(post) },
+                                            onTip = { tipping = post },
+                                            onWho = { who = post },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -480,47 +494,53 @@ fun SocialScreen(
                     Spacer(Modifier.height(2.dp))
                     if (model.view == SocialView.Activity) Text(t(R.string.social_tab_notifications), style = MaterialTheme.typography.titleLarge)
                     when (model.view) {
-                        SocialView.Activity -> ActivityList(model, Modifier.weight(1f)) { item -> openThread(item.threadId, item.focusId) }
+                        SocialView.Activity -> PullRefresh(model.refreshing, model::refresh, model.activityState, Modifier.weight(1f)) {
+                            ActivityList(model, Modifier.fillMaxSize()) { item -> openThread(item.threadId, item.focusId) }
+                        }
                         SocialView.Messages -> MessagesList(model, Modifier.weight(1f))
                         SocialView.Me -> {
                             if (myAddress == null) {
-                                if (guide != null) Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { guide() }
+                                if (model.firstLoad) ProfilePlaceholder(Modifier.weight(1f))
+                                else if (guide != null) Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { guide() }
                                 else Text(t(R.string.social_waiting_address), style = MaterialTheme.typography.bodyMedium)
                             }
-                            else ProfileList(
-                                address = myAddress,
-                                feed = feed,
-                                states = states,
-                                myAddress = myAddress,
-                                canAct = canAct,
-                                historyDone = historyDone,
-                                person = model.person(myAddress),
-                                onFollow = { model.setPerson(it) },
-                                onName = { naming = it },
-                                onBlock = { model.setPerson(it) },
-                                listState = model.myProfileState,
-                                mine = MyProfileLinks(
-                                    people = followedPeople(model.people).size,
-                                    topics = model.followedTopics.size,
-                                    onFollowing = { topics -> model.open(SocialPage.Following(topics)) },
-                                    onSettings = { model.open(SocialPage.Settings) },
-                                ),
-                                tab = model.profileTabs[myAddress] ?: ProfileTab.Posts,
-                                onTab = { model.profileTabs[myAddress] = it },
-                                onOpen = openThread,
-                                onProfile = model::openProfile,
-                                onLike = likePost,
-                                onTip = { tipping = it },
-                                onWho = { who = it },
-                                modifier = Modifier.weight(1f),
-                                contract = model.profiles[myAddress.lowercase()],
-                                onContract = { model.profiles[it.address] = it },
-                                onEditProfile = { editingProfile = true },
-                                reload = model.profileWrites,
-                                onProfileCall = model.profileAction,
-                                onPeople = { model.open(SocialPage.People(myAddress, it)) },
-                                myTask = myTask,
-                            )
+                            else PullRefresh(model.refreshing, model::refreshProfilePage, model.myProfileState, Modifier.weight(1f)) {
+                                ProfileList(
+                                    address = myAddress,
+                                    feed = feed,
+                                    states = states,
+                                    myAddress = myAddress,
+                                    canAct = canAct,
+                                    historyDone = historyDone,
+                                    person = model.person(myAddress),
+                                    onFollow = { model.setPerson(it) },
+                                    onName = { naming = it },
+                                    onBlock = { model.setPerson(it) },
+                                    listState = model.myProfileState,
+                                    mine = MyProfileLinks(
+                                        people = followedPeople(model.people).size,
+                                        topics = model.followedTopics.size,
+                                        onFollowing = { topics -> model.open(SocialPage.Following(topics)) },
+                                        onSettings = { model.open(SocialPage.Settings) },
+                                    ),
+                                    tab = model.profileTabs[myAddress] ?: ProfileTab.Posts,
+                                    onTab = { model.profileTabs[myAddress] = it },
+                                    onOpen = openThread,
+                                    onProfile = model::openProfile,
+                                    onLike = likePost,
+                                    onTip = { tipping = it },
+                                    onWho = { who = it },
+                                    modifier = Modifier.fillMaxSize(),
+                                    loading = model.firstLoad,
+                                    contract = model.profiles[myAddress.lowercase()],
+                                    onContract = { model.profiles[it.address] = it },
+                                    onEditProfile = { editingProfile = true },
+                                    reload = model.profileWrites,
+                                    onProfileCall = model.profileAction,
+                                    onPeople = { model.open(SocialPage.People(myAddress, it)) },
+                                    myTask = myTask,
+                                )
+                            }
                         }
                         SocialView.Feed -> {}
                     }
@@ -608,6 +628,12 @@ fun SocialScreen(
         }
     }
     }
+}
+
+/** How far the older posts are read ([historyLine]), over the feed. */
+@Composable
+private fun HistoryLine(line: String) {
+    Text(line, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Opens the editor for a new post, in topic [topic] when given (else in the topic typed last, if any). */

@@ -74,7 +74,8 @@ fun ActivityList(model: SocialModel, modifier: Modifier, onOpen: (ActivityItem) 
         }
         // The vouch offers made to the account wait here for its answer (B-81).
         items(model.offersToMe, key = { "offer:${it.address}" }) { offer -> OfferCard(offer.address, onProfile = model::openProfile) }
-        if (items.isEmpty()) item { Text(t(R.string.socialb_no_activity), style = MaterialTheme.typography.bodyMedium) }
+        if (items.isEmpty() && model.firstLoad) item { ActivityPlaceholder() }
+        else if (items.isEmpty()) item { Text(t(R.string.socialb_no_activity), style = MaterialTheme.typography.bodyMedium) }
         items(items, key = { "${it.kind}:${it.height}:${it.index}:${it.what.hash}" }) { item ->
             ActivityCard(item, isNew = newAfter != null && item.height > newAfter, onProfile = model::openProfile) { onOpen(item) }
         }

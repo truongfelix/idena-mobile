@@ -64,7 +64,8 @@ private fun SocialProfile.list(tab: ProfileTab): List<ProfileItem> = when (tab) 
 /**
  * The profile of [address], as idena.social's: the identity (state, age and stake from the node), what
  * it received and gave, then one list at a time ([tab]): its posts with their pills as in the feed;
- * its replies, comments, likes, tips and media as entries that open their thread at them.
+ * its replies, comments, likes, tips and media as entries that open their thread at them. While the posts are first
+ * read ([loading]), an empty list is a placeholder.
  */
 @Composable
 fun ProfileList(
@@ -90,6 +91,7 @@ fun ProfileList(
     mine: MyProfileLinks? = null,
     contract: ContractProfile? = null,
     myContract: ContractProfile? = null,
+    loading: Boolean = false,
     onContract: (ContractProfile) -> Unit = {},
     onEditProfile: (() -> Unit)? = null,
     reload: Int = 0,
@@ -102,7 +104,7 @@ fun ProfileList(
     // The last answers while the app runs ([ProfileReads]), read again at each opening; null while first asked.
     var identity by remember(address) { mutableStateOf(ProfileReads.identity(address)?.let { Result.success(it) }) }
     var trust by remember(address) { mutableStateOf(ProfileReads.trust(address)?.let { Result.success(it) }) }
-    LaunchedEffect(address) {
+    LaunchedEffect(address, reload) {
         val read = withContext(Dispatchers.IO) { runCatching { NodeSocialSource(rpc(context)).identity(address) } }
         read.onSuccess { ProfileReads.keep(address, it) }
         identity = afterRead(read, identity)
@@ -157,7 +159,8 @@ fun ProfileList(
                 }
             }
         }
-        if (items.isEmpty()) item { Text(t(R.string.socialb_nothing_here), style = MaterialTheme.typography.bodyMedium) }
+        if (items.isEmpty() && loading) item { FeedPlaceholder(posts = 3) }
+        else if (items.isEmpty()) item { Text(t(R.string.socialb_nothing_here), style = MaterialTheme.typography.bodyMedium) }
         if (tab == ProfileTab.Posts) {
             items(items, key = { it.node.id }) { item ->
                 PostCard(
@@ -242,8 +245,9 @@ private fun ProfileHeader(
         ContractProfileLines(contract, LocalNames.current, myAddress, isMe, localName = person.name.isNotEmpty())
         if (!isMe && person.blocked) Text(BLOCKED_TEXT, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         val palette = statusPalette()
-        Text(
-            identity?.fold(
+        if (identity == null) LinePlaceholder()
+        else Text(
+            identity.fold(
                 {
                     buildAnnotatedString {
                         // A vouched member: "Vouched" alone, without an age or a stake of its own (B-316).
@@ -254,7 +258,7 @@ private fun ProfileHeader(
                     }
                 },
                 { AnnotatedString(t(R.string.socialb_identity_no_answer, "${it.message}")) },
-            ) ?: AnnotatedString(t(R.string.socialb_identity_asking)),
+            ),
             style = MaterialTheme.typography.bodyMedium,
         )
         // In this order (B-91, user 2026-10-17): Trust, members and invitees, likes, tips, then what one follows.
