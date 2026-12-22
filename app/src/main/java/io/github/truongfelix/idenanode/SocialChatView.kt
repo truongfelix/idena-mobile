@@ -376,7 +376,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                 outOfGroup -> Text(t(R.string.chat_hidden), Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
                 isGroupKey(key) -> Text(t(R.string.group_before_v7), Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
                 noKey.isNotEmpty() -> {
-                    Text(noKeyText(noKey, model.names), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    LearnMore(noKeyText(noKey, model.names), t(R.string.socialb_no_key_more), color = MaterialTheme.colorScheme.error)
                     if (noKey.size == 1) TextButton(onClick = { addingCode = noKey.first() }) { Text(t(R.string.msgcode_add)) }
                 }
                 looking -> Text(t(R.string.socialb_looking_up_keys), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

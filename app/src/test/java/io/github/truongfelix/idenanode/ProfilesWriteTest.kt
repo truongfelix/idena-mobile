@@ -161,7 +161,7 @@ class ProfilesWriteTest {
         val member = PendingPost("Name @felixflx", call, pending.from, pending.fee, null, memberExtra = MemberExtra("2.43375", lapsed = false))
         assertTrue("As a vouched member, you also send 2.43375 iDNA" in confirmText(member))
         val lapsed = PendingPost("Name @felixflx", call, pending.from, pending.fee, null, memberExtra = MemberExtra("2.43375", lapsed = true))
-        assertTrue("Ending the vouch first avoids it" in confirmText(lapsed))
+        assertTrue("End the vouch first to avoid it" in confirmText(lapsed))
         assertEquals("on Idena Social", placeOf(PendingPost("Post", SocialPosting.post("{}"), pending.from, pending.fee, null)))
     }
 

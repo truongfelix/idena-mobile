@@ -13,7 +13,7 @@
     <string name="ceremony_practice_title">Practice validation</string>
     <string name="ceremony_practice_intro">The validation screens with the sample flips of the Idena web app. Nothing is sent.</string>
     <string name="ceremony_practice_short">Short session: %1$d flips in 2 minutes. For each flip, tap the story that makes sense.</string>
-    <string name="ceremony_practice_long">Long session: %1$d flips in %1$d minutes. Solve them, then check the keywords of each flip (the stories cannot change after that): approve it, or report it (up to %2$d flips) when a keyword is not in the story, numbers or letters show the order, it needs reading text, or it lists objects instead of telling a story. Then mark one approved flip as the best. Submit comes once every flip is answered.</string>
+    <string name="ceremony_practice_long">Long session: %1$d flips in %1$d minutes. Solve them, then check their keywords (the stories cannot change after that).\n\nApprove a flip, or report it (up to %2$d flips) when a keyword is not in the story, numbers or letters show the order, it needs reading text, or it lists objects instead of telling a story. Then mark one approved flip as the best.\n\nSubmit comes once every flip is answered.</string>
     <string name="ceremony_start_short">Start the short session</string>
     <string name="ceremony_results_title">Practice results</string>
     <string name="ceremony_stories_right">%1$d of %2$d stories right</string>
@@ -68,21 +68,21 @@
         <item quantity="other">%1$s %2$d not loaded.</item>
     </plurals>
     <string name="validation_keyword_check">Keyword check</string>
-    <string name="validation_keyword_rules">Approve a flip when its story shows both keywords. Report it when a keyword is not in the story, numbers or letters show the order, it needs reading text, or it lists objects instead of telling a story. Report at most %1$d of these %2$d flips and mark one approved flip as the best (★): more makes the node ignore all your grades. Submit comes once every flip with keywords is approved or reported and the best is marked. Tap a picture to see it full screen. The stories cannot be changed any more.</string>
+    <string name="validation_keyword_rules">Approve a flip when its story shows both keywords.\n\nReport it when:\n• a keyword is not in the story\n• numbers or letters show the order\n• it needs reading text\n• it lists objects instead of telling a story\n\nReport at most %1$d of these %2$d flips and mark one approved flip as the best (★). With more reports the node ignores all your grades.\n\nSubmit comes once every flip with keywords is approved or reported and the best is marked. Tap a picture to see it full screen. The stories cannot be changed any more.</string>
     <string name="validation_keywords_not_available">The keywords of this flip are not available yet.</string>
     <string name="validation_loading">Loading…</string>
     <string name="validation_none_now">No validation now</string>
     <string name="validation_no_time">The node did not give the validation time.</string>
     <string name="validation_next_time">The next validation: %1$s (%2$s).</string>
     <string name="validation_node_no_answer">The node does not answer</string>
-    <string name="validation_node_no_answer_text">Switch sync on in the main screen, and wait until the node is synced.</string>
+    <string name="validation_node_no_answer_text">On the Node page, switch Sync on and wait until the node is synced.</string>
     <string name="validation_leave_title">Leave the validation?</string>
     <string name="validation_leave_text">The answers of this session are not sent yet. You can come back while the session lasts.</string>
     <string name="validation_answers_sent">Answers sent</string>
-    <string name="validation_sent_before">Answers for this identity were already sent, by this app earlier or by another app with the same key. Validating one identity in two apps at once can make the validation fail.</string>
+    <string name="validation_sent_before">Answers for this identity were already sent, by this app or by another one with the same key. Validating in two apps at once can make the validation fail.</string>
     <string name="validation_in_blocks">Your short and long answers are in blocks: you can close the app.</string>
     <string name="validation_putting_in_blocks">The node is putting your answers in blocks. Keep the app open until this screen says it is done.</string>
-    <string name="validation_ends_at">The validation ends at %1$s. Its result shows on the main screen a few minutes later, as the identity status.</string>
+    <string name="validation_ends_at">The validation ends at %1$s. Its result shows on the Identity page a few minutes later.</string>
     <string name="validation_title">Validation</string>
     <string name="validation_short_starts_at">The short session starts at %1$s (%2$s).</string>
     <string name="validation_keep_open">Keep this screen open: the session opens by itself. The flips load in the meantime.</string>
@@ -104,7 +104,7 @@
     <string name="flip_reason_unrelated">Several unrelated stories</string>
     <string name="flip_reason_waking_up">The \"waking up\" template</string>
     <string name="flip_reason_thumbs">Thumbs up or down</string>
-    <string name="flip_reason_inserted">Images inserted into a page or a painting</string>
+    <string name="flip_reason_inserted">Pictures inserted into a page or a painting</string>
     <string name="flip_reason_good">A good flip</string>
     <string name="flip_step_words">Words</string>
     <string name="flip_step_pictures">Pictures</string>
@@ -124,7 +124,7 @@
     <string name="flip_pictures_changed">A picture changed while they were protected: tap Next again.</string>
     <string name="flip_sending">Sending the flip to the node…</string>
     <string name="flip_too_large">the flip is too large</string>
-    <string name="flip_submitted">Flip submitted (%1$s…). The node keeps it on IPFS and sends it at the validation.</string>
+    <string name="flip_submitted">Flip submitted (%1$s…). The node keeps it and sends it at the validation.</string>
     <string name="flip_refused">The node refused the flip: %1$s</string>
     <string name="flip_quota">Flips: %1$d of %2$d made</string>
     <string name="flip_quota_up_to">Flips: %1$d of %2$d made (up to %3$d)</string>
@@ -134,7 +134,7 @@
         <item quantity="other">If %1$d required flips are still missing at the validation, the identity becomes %2$s.</item>
     </plurals>
     <string name="flip_words_intro">Tell a short story in four pictures that uses both words:</string>
-    <string name="flip_words_rules">Make the story clear for people and not for a computer: the order of the pictures must matter. No text, letters or numbers in the pictures, no violence. One of the four will be a nonsense \"anti-AI\" picture.</string>
+    <string name="flip_words_rules">People must understand the story, and a computer must not: the order of the pictures must matter. No text, letters, numbers or violence. One of the four will be a nonsense “anti-AI” picture.</string>
     <string name="flip_other_words">Other words</string>
     <string name="flip_android_cannot_read">Android cannot read this picture</string>
     <string name="flip_preparing_picture">Preparing the picture…</string>
@@ -150,7 +150,7 @@
     <string name="flip_full_size">Full size</string>
     <string name="flip_use_own_picture">Use my own picture here</string>
     <string name="flip_own_ask_title">Use your own picture instead?</string>
-    <string name="flip_own_ask_text">We recommend using 3 pictures to tell your story, so that the nonsense picture can be added to mislead bots. Without it, your flip has 4 pictures of your own.</string>
+    <string name="flip_own_ask_text">We recommend telling your story in 3 pictures and keeping the nonsense one, which misleads bots. Without it, your flip has 4 pictures of your own.</string>
     <string name="flip_own_confirm">Yes, use my own picture</string>
     <string name="flip_own_keep_anti_ai">Keep the anti-AI picture</string>
     <string name="flip_back_to_anti_ai">Back to the anti-AI picture</string>
@@ -173,12 +173,13 @@
     <string name="flip_picture_n">Picture %1$d:</string>
     <string name="flip_camera">Camera</string>
     <string name="flip_gallery">Gallery</string>
-    <string name="flip_image_search">Image search</string>
+    <string name="flip_image_search">Picture search</string>
     <string name="flip_image_search_sources">Openverse, Wikimedia · pictures only</string>
     <string name="flip_next_protect">Next: protect and shuffle</string>
     <string name="flip_choose_pictures">Choose the %1$d story pictures</string>
-    <string name="flip_search_ask_title">Turn on image search?</string>
-    <string name="flip_search_ask_text">The search asks two services directly from this phone: Openverse and Wikimedia Commons. Each sees the phone\'s internet address and the words searched. Only pictures are shown, never web pages, and each comes from the service that found it. Everything else in the app talks only to your own node.</string>
+    <string name="flip_search_ask_title">Turn on picture search?</string>
+    <string name="flip_search_ask_text">This phone sends the words you search to Openverse and Wikimedia Commons. Each also sees the phone\'s internet address.</string>
+    <string name="flip_search_ask_text_more">Only pictures are shown, never web pages, and each comes from the service that found it.\n\nApart from this search and the check for new versions, the app asks no other internet service: everything goes through your own node.</string>
     <string name="flip_turn_on">Turn on</string>
     <string name="flip_search_both">Both</string>
     <string name="flip_search_pictures">Search pictures</string>
@@ -187,7 +188,8 @@
     <string name="flip_getting_anti_ai">Getting pictures for the anti-AI picture…</string>
     <string name="flip_not_enough_pictures">Not enough pictures could be read.</string>
     <string name="flip_use_for_anti_ai">Use for anti-AI</string>
-    <string name="flip_shuffle_help">Left: the story. Right: the same pictures in an order that breaks it. At the validation, people see both and pick the one that makes sense. Move a picture on the right with ▲ ▼, or tap Shuffle. Tap a picture to see it full size.</string>
+    <string name="flip_shuffle_help">Put the pictures on the right in an order that breaks the story: move one with ▲ ▼, or tap Shuffle.</string>
+    <string name="flip_shuffle_help_more">Left: the story. Right: the same pictures in another order. At the validation, people see both and pick the one that makes sense.\n\nTap a picture to see it full size.</string>
     <string name="flip_shuffle_more">The right side still tells the story: change its order.</string>
     <string name="flip_shuffle">Shuffle</string>
     <string name="flip_noise_open">Noise of picture %1$d…</string>
@@ -197,7 +199,7 @@
     <string name="flip_noise_grain">Grain: %1$d%%</string>
     <string name="flip_noise_hue">Color shift: %1$d°</string>
     <string name="flip_noise_regenerate">Regenerate</string>
-    <string name="flip_submit_info">The node encrypts the flip, keeps it on IPFS and publishes it with a transaction signed by your identity. A flip has no fee.</string>
+    <string name="flip_submit_info">The node encrypts the flip and publishes it, signed by your identity. A flip has no fee.</string>
     <string name="flip_keep_running">Keep the node running until the validation: it hands out the keys of your flips then.</string>
     <string name="flip_accepted_until">Flips are accepted until %1$s.</string>
     <string name="flip_submit_flip">Submit the flip</string>

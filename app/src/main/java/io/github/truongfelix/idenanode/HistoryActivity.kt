@@ -175,9 +175,7 @@ private fun CeremoniesList(history: IdentityHistory, modifier: Modifier) {
             CeremonyCard(row, expanded = open == row.epoch, onClick = { open = if (open == row.epoch) null else row.epoch })
         }
         item {
-            Note(
-                t(R.string.wallet_history_ceremonies_note),
-            )
+            LearnMore(t(R.string.wallet_history_ceremonies_note), t(R.string.wallet_history_ceremonies_note_more), title = t(R.string.wallet_history_tab_ceremonies), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

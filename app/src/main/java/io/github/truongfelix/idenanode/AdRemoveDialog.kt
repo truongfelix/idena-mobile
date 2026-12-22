@@ -59,8 +59,7 @@ fun RemoveFromProfileDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (
                     scope.launch {
                         val sent = withContext(Dispatchers.IO) {
                             runCatching {
-                                val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
-                                waitForBlock(NodeTxLookup(rpc), myAdsNode(context).sendRemoval(me, ready))
+                                waitForBlock(NodeTxLookup(context), myAdsNode(context).sendRemoval(me, ready))
                             }
                         }
                         busy = null
@@ -69,7 +68,7 @@ fun RemoveFromProfileDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (
                                 onSuccess = { block ->
                                     if (block == null) t(R.string.ads_not_removed, NOT_SENT) else t(R.string.ads_removed, ad.title)
                                 },
-                                onFailure = { t(R.string.ads_not_sent, it.message.toString()) },
+                                onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_sent, it) } },
                             ),
                         )
                     }

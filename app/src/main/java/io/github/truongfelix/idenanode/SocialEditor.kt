@@ -170,10 +170,7 @@ fun DraftImageChoice(image: ImageDraft, feePerGas: BigDecimal?, onChange: (Image
 /** What "Text on IPFS" does. */
 @Composable
 fun TextOnIpfsNote() {
-    Text(
-        t(R.string.social_text_on_ipfs_note),
-        style = MaterialTheme.typography.bodySmall,
-    )
+    LearnMore(t(R.string.social_text_on_ipfs_note), t(R.string.social_text_on_ipfs_note_more), title = t(R.string.social_text_on_ipfs))
 }
 
 /**

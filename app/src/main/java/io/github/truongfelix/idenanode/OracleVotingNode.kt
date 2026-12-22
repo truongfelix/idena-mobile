@@ -71,7 +71,8 @@ class OracleVotingNode(private val rpc: NodeRpc) {
      */
     fun send(plan: VotePlan): String {
         rpc.call("contract_call", voteParams(plan.from, plan.contract, plan.option, plan.salt, plan.voteBlock, plan.maxFee))
-        return rpc.call("contract_call", secretVoteParams(plan.from, plan.contract, plan.voteHash, plan.payment, plan.maxFee)) as String
+        val secret = secretVoteParams(plan.from, plan.contract, plan.voteHash, plan.payment, plan.maxFee)
+        return rpc.send("contract_call", secret) { callTrace(secret) }
     }
 
     private companion object {
