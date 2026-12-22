@@ -1,6 +1,7 @@
 package io.github.truongfelix.idenanode
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
@@ -65,6 +66,14 @@ class ValidationActivity : AppActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        /** Opens the validation: the screen already open comes to the front, for a second one would start without its answers. */
+        fun open(context: Context) = context.startActivity(intent(context))
+
+        internal fun intent(context: Context): Intent =
+            Intent(context, ValidationActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
     }
 }
 

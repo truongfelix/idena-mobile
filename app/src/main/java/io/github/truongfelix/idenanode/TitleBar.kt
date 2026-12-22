@@ -132,7 +132,7 @@ fun TitleStrip(notice: TitleNotice, node: NodeModel, onSync: () -> Unit, onPage:
     }
     val action = {
         when (notice) {
-            TitleNotice.Validation -> context.startActivity(Intent(context, ValidationActivity::class.java))
+            TitleNotice.Validation -> ValidationActivity.open(context)
             TitleNotice.Problem -> onPage(AppPage.Node)
             TitleNotice.NoAccount -> onPage(AppPage.Identity)
             TitleNotice.SyncOff -> onSync()
