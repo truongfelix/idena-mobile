@@ -98,9 +98,16 @@ class NodeStartTest {
     @Test
     fun aFullStorageIsSaidInPlainWords() {
         val full = "The phone's storage is full. Free some space, then turn Sync on again."
-        assertEquals(full, startErrorText("open /data/x/CURRENT: no space left on device"))
-        assertEquals(full, startErrorText("java.io.IOException: write failed: ENOSPC (No space left on device)"))
-        assertEquals("cannot start RPC endpoint", startErrorText("cannot start RPC endpoint"))
+        assertEquals(full, startErrorText("open /data/x/CURRENT: no space left on device", syncOn = false))
+        assertEquals(full, startErrorText("java.io.IOException: write failed: ENOSPC (No space left on device)", syncOn = false))
+        assertEquals(full, startErrorText(STORAGE_FULL, syncOn = false))
+        val on = startErrorText(STORAGE_FULL, syncOn = true)
+        assertTrue(on, "storage is full" in on && "Sync" !in on)
+        for (syncOn in listOf(true, false)) assertEquals("cannot start RPC endpoint", startErrorText("cannot start RPC endpoint", syncOn))
+        assertFalse("turns sync off", isStorageFull("cannot start RPC endpoint"))
+        // Never at once: each try would wake the phone for nothing.
+        assertEquals(15 * 60_000L, storageRetryDelayMs(aroundValidation = true))
+        assertEquals(60 * 60_000L, storageRetryDelayMs(aroundValidation = false))
     }
 
     @Test

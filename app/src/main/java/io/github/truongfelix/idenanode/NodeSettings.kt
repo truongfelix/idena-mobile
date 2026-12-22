@@ -25,6 +25,11 @@ object NodeSettings {
     /** The last error of a node start, written by the node process for the screen. */
     fun startErrorFile(context: Context): File = File(nodeDir(context), "start_error.txt")
 
+    /** The node could not start for lack of storage: kept for the screen, and sync stays on, for the next tries. */
+    fun startRefused(context: Context, error: String) {
+        runCatching { startErrorFile(context).writeText(error) }
+    }
+
     /**
      * The node could not start for [error]: kept for the screen, and sync off. Without room to write it, the switch's
      * own file, empty, becomes the error's: it says that the storage is full ([startError]).
@@ -38,9 +43,16 @@ object NodeSettings {
         syncFile.delete()
     }
 
-    /** Why the last start failed ([startFailed]); null when it did not. */
-    fun startError(context: Context): String? =
-        read(startErrorFile(context))?.ifBlank { t(R.string.node_storage_full) }
+    /** Why the last start failed ([startFailed], [startRefused]); null when it did not. */
+    fun startError(context: Context): String? {
+        val error = read(startErrorFile(context))
+        val syncOn = isSyncEnabled(context)
+        return when {
+            // No room to write the error, or even its file.
+            error?.isBlank() == true || error == null && syncOn && NodeService.storageRefuses(context) -> startErrorText(STORAGE_FULL, syncOn)
+            else -> error
+        }
+    }
 
     /** When the service last started the node (milliseconds since 1970), or was asked to ([markStarting]). */
     fun startedAtFile(context: Context): File = File(nodeDir(context), "started_at")

@@ -37,7 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -113,12 +115,15 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
     val keywords = remember { loadKeywords(context) }
     var step by remember { mutableStateOf<CeremonyStep>(CeremonyStep.Checking) }
     var epoch by remember { mutableIntStateOf(-1) }
+    /** Why the node did not start, while it does not answer. */
+    var startError by remember { mutableStateOf<String?>(null) }
     // Reads the ceremony period now, and again every few seconds.
     var checks by remember { mutableIntStateOf(0) }
     LaunchedEffect(checks) {
         while (true) {
             val ceremony = withContext(Dispatchers.IO) { runCatching { rpc.ceremony() }.getOrNull() }
             val inSession = step is CeremonyStep.ShortSession || step is CeremonyStep.LongSession
+            startError = if (ceremony != null) null else withContext(Dispatchers.IO) { NodeSettings.startError(context) }
             if (ceremony != null) {
                 epoch = ceremony.epoch
                 val next = nextStep(context, ceremony, Instant.now())
@@ -126,8 +131,8 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
             } else if (!inSession) {
                 // A node busy during a session may miss a call: the session and its answers stay.
                 step = CeremonyStep.Message(
-                    t(R.string.validation_node_no_answer),
-                    t(R.string.validation_node_no_answer_text),
+                    t(if (startError != null) R.string.status_could_not_start else R.string.validation_node_no_answer),
+                    startError ?: t(R.string.validation_node_no_answer_text),
                 )
             }
             delay(3_000)
@@ -167,6 +172,8 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val waiting = step is CeremonyStep.Waiting || step is CeremonyStep.Done
     LaunchedEffect(waiting) { if (waiting) ads.run(lifecycle) }
+    // As the main screen: back here after freeing some storage, say, the node starts.
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { withContext(Dispatchers.IO) { NodeService.startAgain(context) } } }
 
     var leaving by remember { mutableStateOf(false) }
     BackHandler {
@@ -187,8 +194,8 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
             CeremonyStep.Checking -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             is CeremonyStep.Message -> Info(current.title, current.text, warning, onClose)
             is CeremonyStep.Waiting -> Waiting(current.times, shortFlips, ads.ads, warning)
-            is CeremonyStep.ShortSession -> RealSession(current.times, epoch, short = true, shortFlips, keeper(true), warning, blankRule(short = true, identity?.second), stateKnown = identity != null) { checks++ }
-            is CeremonyStep.LongSession -> RealSession(current.times, epoch, short = false, longFlips, keeper(false), warning, blankRule(short = false, identity?.second), stateKnown = identity != null) { checks++ }
+            is CeremonyStep.ShortSession -> RealSession(current.times, epoch, short = true, shortFlips, keeper(true), warning, startError, blankRule(short = true, identity?.second), stateKnown = identity != null) { checks++ }
+            is CeremonyStep.LongSession -> RealSession(current.times, epoch, short = false, longFlips, keeper(false), warning, startError, blankRule(short = false, identity?.second), stateKnown = identity != null) { checks++ }
             is CeremonyStep.Done -> Done(current.times, epoch, ads.ads, warning, onClose)
         }
     }
@@ -318,6 +325,7 @@ private fun RealSession(
     flips: SessionFlips,
     keeper: SessionKeeper?,
     warning: CeremonyWarning?,
+    startError: String?,
     blankRule: BlankRule,
     stateKnown: Boolean,
     onSent: () -> Unit,
@@ -387,7 +395,7 @@ private fun RealSession(
         }
         shown.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, style = MaterialTheme.typography.headlineSmall)
-            Text(state.error ?: t(R.string.validation_loading_flips))
+            Text(startError ?: state.error ?: t(R.string.validation_loading_flips))
         }
         else -> Session(
             title = title,
@@ -405,7 +413,7 @@ private fun RealSession(
             },
             // Seen once the line is on screen with the flips: this screen's scope outlives the line.
             onNoticeShown = { if (sentBeforeNotice) scope.launch(Dispatchers.IO) { runCatching { NodeSettings.sentBeforeNoticeSeenFile(context, epoch).createNewFile() } } },
-            warning = when (warning) {
+            warning = if (startError != null) t(R.string.status_could_not_start) else when (warning) {
                 null -> null
                 CeremonyWarning.WrongClock -> t(R.string.validation_wrong_clock)
                 CeremonyWarning.NoPeers -> t(R.string.status_no_peers)

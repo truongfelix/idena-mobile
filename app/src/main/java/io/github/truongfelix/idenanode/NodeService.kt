@@ -131,6 +131,7 @@ class NodeService : Service() {
     private fun runNode() {
         val dir = NodeSettings.nodeDir(this)
         dir.mkdirs()
+        val nearValidation = ValidationReminders.aroundValidation(this)
         NodeSettings.startErrorFile(this).delete()
         getSystemService(NotificationManager::class.java).cancel(FAILED_NOTIFICATION_ID)
         trimLog(nodeLogFile(this))
@@ -150,7 +151,7 @@ class NodeService : Service() {
         }
         val error = try {
             // A node short of storage ends its process as it writes, without a word, and Android starts it again.
-            if (!storageAllowsStart(dir.usableSpace, ValidationReminders.aroundValidation(this))) t(R.string.node_storage_full)
+            if (!storageAllowsStart(dir.usableSpace, nearValidation)) STORAGE_FULL
             else startNode(dir, NodeSettings.nodeConfig(apiKey, options))
         } catch (e: Exception) {
             "$e"
@@ -159,10 +160,17 @@ class NodeService : Service() {
         }
         if (error.isNotEmpty()) {
             Log.e(TAG, "Node start failed: $error")
-            val text = startErrorText(error)
-            NodeSettings.startFailed(this, text)
-            // Sync is off from here: the person may not be in the app, after a restart of the phone say.
-            runCatching { notifyFailedStart(text) }.onFailure { Log.w(TAG, "Failed start: $it") }
+            // Without storage sync stays on: the start is tried again later. Any other failure turns it off.
+            val retried = isStorageFull(error)
+            val text = startErrorText(error, syncOn = retried)
+            if (retried) {
+                NodeSettings.startRefused(this, text)
+                NodeRestartReceiver.startSoon(this, storageRetryDelayMs(nearValidation))
+            } else {
+                NodeSettings.startFailed(this, text)
+            }
+            // The person may not be in the app, after a restart of the phone say.
+            runCatching { notifyFailedStart(text, syncOff = !retried, nearValidation) }.onFailure { Log.w(TAG, "Failed start: $it") }
             handler.post { stopNode() }
             return
         }
@@ -368,11 +376,16 @@ class NodeService : Service() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Says that the node did not start, and why ([text]), until a tap or its next start. */
-    private fun notifyFailedStart(text: String) {
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+    /**
+     * Says that the node did not start, and why ([text]), until a tap or its next start; near a validation ([urgent])
+     * with a sound, as the reminders.
+     */
+    private fun notifyFailedStart(text: String, syncOff: Boolean, urgent: Boolean) {
+        val channel = if (urgent) ValidationReminders.channel(this) else null
+        val notification = NotificationCompat.Builder(this, channel ?: CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_idena)
-            .setContentTitle(t(R.string.node_failed_title))
+            .setContentTitle(t(if (syncOff) R.string.node_failed_title else R.string.node_refused_title))
+            .setPriority(if (urgent) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openNodePage())
@@ -443,7 +456,7 @@ class NodeService : Service() {
             // Else the last start, days ago perhaps, makes the screens say that the node does not answer.
             if (!NodeSettings.isSyncEnabled(context) || !processRuns(context)) NodeSettings.markStarting(context)
             runCatching { NodeSettings.setSyncEnabled(context, true) }.onFailure {
-                NodeSettings.startFailed(context, startErrorText("$it"))
+                NodeSettings.startFailed(context, startErrorText("$it", syncOn = false))
                 return
             }
             ContextCompat.startForegroundService(context, Intent(context, NodeService::class.java))
@@ -458,13 +471,24 @@ class NodeService : Service() {
             val runs = processRuns(context)
             // It gave its key: it runs. Asked at each return to the app, a busy one might not answer Android in time.
             if (runs && NodeSettings.hasApiKey(context)) return true
+            // Refused before for lack of storage, and said so: not tried again, nor said again, before there is room.
+            if (storageRefuses(context) && NodeSettings.startErrorFile(context).exists()) {
+                NodeRestartReceiver.startSoon(context, storageRetryDelayMs(ValidationReminders.aroundValidation(context)))
+                return false
+            }
             if (!runs) NodeSettings.markStarting(context)
             return runCatching { ContextCompat.startForegroundService(context, Intent(context, NodeService::class.java)) }
                 .onFailure { Log.w(TAG, "Node start: $it") }.isSuccess
         }
 
+        /** Whether the node does not run and the phone has no room for its start ([storageAllowsStart]). */
+        fun storageRefuses(context: Context): Boolean =
+            !storageAllowsStart(NodeSettings.nodeDir(context).usableSpace, ValidationReminders.aroundValidation(context)) && !processRuns(context)
+
         fun stop(context: Context) {
             NodeSettings.setSyncEnabled(context, false)
+            // Of a start refused with sync on: switched off, the node is stopped, not failing.
+            NodeSettings.startErrorFile(context).delete()
             context.startService(Intent(context, NodeService::class.java).setAction(ACTION_STOP))
         }
 

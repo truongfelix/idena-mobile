@@ -257,6 +257,12 @@ object ValidationReminders {
         manager.createNotificationChannel(channel)
     }
 
+    /** The reminders' channel, made; null when the person silenced it. */
+    fun channel(context: Context): String? {
+        makeChannel(context.getSystemService(NotificationManager::class.java))
+        return CHANNEL_ID.takeIf { allowed(context) }
+    }
+
     private fun openIdentity(context: Context): PendingIntent = PendingIntent.getActivity(
         context, 5, Intent(context, MainActivity::class.java).putExtra(EXTRA_SHOW_IDENTITY, true),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

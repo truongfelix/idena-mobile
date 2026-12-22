@@ -87,9 +87,24 @@ fun <T> readAgain(waitsMs: List<Long>, sleep: (Long) -> Unit = Thread::sleep, re
     return read()
 }
 
-/** What the screens say of a start that failed with [error]: a full storage in plain words, else the node's own. */
-fun startErrorText(error: String): String =
-    if (listOf("no space left", "ENOSPC", "disk full").any { error.contains(it, ignoreCase = true) }) t(R.string.node_storage_full) else error
+/** The error of a start refused for [storageAllowsStart], in the words of the system's own. */
+const val STORAGE_FULL = "no space left"
+
+/** Whether a start failed with [error] for lack of storage: it may work later without the person's changing anything here. */
+fun isStorageFull(error: String): Boolean = listOf(STORAGE_FULL, "ENOSPC", "disk full").any { error.contains(it, ignoreCase = true) }
+
+/**
+ * What the screens say of a start that failed with [error]: a full storage in plain words, with what to do once there is
+ * room (nothing with sync still on, [syncOn]), else the node's own.
+ */
+fun startErrorText(error: String, syncOn: Boolean): String = when {
+    !isStorageFull(error) -> error
+    syncOn -> t(R.string.node_storage_full)
+    else -> t(R.string.node_storage_full_sync_off)
+}
+
+/** How long until a node refused for lack of storage is tried again by itself: soon around a validation ([aroundValidation]), else once an hour. */
+fun storageRetryDelayMs(aroundValidation: Boolean): Long = if (aroundValidation) 15 * 60_000L else 60 * 60_000L
 
 /** The node's log, output.log in its folder (idena-go node.StartMobileNodeWithKey). */
 fun nodeLogFile(context: Context): File = File(NodeSettings.nodeDir(context), "output.log")
