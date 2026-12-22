@@ -160,6 +160,12 @@ object NodeSettings {
     fun blankSent(context: Context, epoch: Int, short: Boolean): Boolean =
         blankSentFile(context, epoch, short).let { it.name in blankNow || it.exists() }
 
+    /**
+     * Written when the node took the short answers only after the session's end ([takenLate]). Without room for it the
+     * screens say "sent", as they did.
+     */
+    fun shortSentLateFile(context: Context, epoch: Int): File = File(nodeDir(context), "answers_sent_late_${epoch}_short")
+
     private val blankNow = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private fun leftBlankFile(context: Context, epoch: Int, short: Boolean): File =

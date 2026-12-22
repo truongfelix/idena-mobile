@@ -91,6 +91,15 @@ class BlankSessionTest {
     }
 
     @Test
+    fun onlyAnswersTakenAfterTheEndAreLate() {
+        val end = java.time.Instant.parse("2027-01-10T13:32:00Z")
+        assertFalse(takenLate(null, end, end))
+        assertTrue(takenLate(null, end.plusSeconds(1), end))
+        assertFalse("there before, in time perhaps", takenLate("tx already exists", end.plusSeconds(1), end))
+        assertFalse(takenLate("timeout", end.plusSeconds(1), end))
+    }
+
+    @Test
     fun theEndSaysWhatWentBlank() {
         assertEquals(emptyList<Int>(), blankSentLines(short = false, long = false))
         assertEquals(listOf(R.string.validation_blank_sent_short), blankSentLines(short = true, long = false))

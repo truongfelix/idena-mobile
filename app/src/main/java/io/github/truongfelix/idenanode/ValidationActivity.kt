@@ -252,6 +252,8 @@ private fun Done(times: CeremonyTimes, epoch: Int, ads: List<ChainAd>, warning: 
         }
         if (sentBefore) Text(t(R.string.validation_sent_before), color = MaterialTheme.colorScheme.error)
         blankSentLines(shortBlankSent, longBlankSent).forEach { Text(t(it), color = MaterialTheme.colorScheme.error) }
+        val shortLate = remember(epoch) { NodeSettings.shortSentLateFile(context, epoch).exists() }
+        if (shortLate && !inBlocks) Text(t(R.string.validation_short_late), color = MaterialTheme.colorScheme.error)
         if (inBlocks) {
             Text(t(R.string.validation_in_blocks))
         } else if (report != SentReport.All) {
@@ -334,6 +336,7 @@ private fun RealSession(
     // The long session opens although this phone sent no short answers: said for the whole session.
     val noShortSent = remember { !short && !NodeSettings.answersSent(context, epoch, short = true) }
     val shortLeftBlank = remember { noShortSent && NodeSettings.leftBlank(context, epoch, short = true) }
+    val shortLate = remember { !short && NodeSettings.shortSentLateFile(context, epoch).exists() }
     val sessionStart = if (short) times.start else times.shortEnd
     val sessionEnd = if (short) times.shortEnd else times.longEnd
     val endsAt = remember(sessionEnd) { elapsedAt(sessionEnd) }
@@ -353,6 +356,8 @@ private fun RealSession(
                     runCatching { rpc(context).submitAnswers(short, answers) }.exceptionOrNull()?.message
                 }
                 if (error == null || isAlreadySent(error) || isSentBefore(error)) {
+                    val late = short && takenLate(error, Instant.now(), sessionEnd)
+                    if (late) withContext(Dispatchers.IO) { runCatching { NodeSettings.shortSentLateFile(context, epoch).createNewFile() } }
                     withContext(Dispatchers.IO) { NodeSettings.markAnswersSent(context, epoch, short, before = isSentBefore(error), blank = blankWasSent(answers, error, firstTry)) }
                     onSent()
                     return@launch
@@ -395,6 +400,7 @@ private fun RealSession(
                 sentBeforeNotice -> t(R.string.validation_sent_before)
                 shortLeftBlank -> t(R.string.validation_blank_short_notice)
                 noShortSent -> t(R.string.validation_no_short_notice)
+                shortLate -> t(R.string.validation_short_late)
                 else -> null
             },
             // Seen once the line is on screen with the flips: this screen's scope outlives the line.

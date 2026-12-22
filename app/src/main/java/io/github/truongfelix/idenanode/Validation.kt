@@ -125,6 +125,12 @@ fun blankWaitUntil(now: Long, endsAt: Long): Long = minOf(now + 2_000, endsAt - 
 fun blankWasSent(answers: List<SubmittedAnswer>, error: String?, firstTry: Boolean): Boolean =
     answers.none { it.answer != Choice.None.value || it.grade != 0 } && (error == null || isAlreadySent(error) && !firstTry)
 
+/**
+ * Whether the node took answers ([error] null) only after their session's end: a node behind the network still takes
+ * them, the network may not. Those it had already came before, in time perhaps.
+ */
+fun takenLate(error: String?, now: Instant, sessionEnd: Instant): Boolean = error == null && now.isAfter(sessionEnd)
+
 /** What the end says of the sessions sent blank ([blankWasSent]); nothing for a person who answered. */
 fun blankSentLines(short: Boolean, long: Boolean): List<Int> = when {
     short && long -> listOf(R.string.validation_blank_sent_both)
