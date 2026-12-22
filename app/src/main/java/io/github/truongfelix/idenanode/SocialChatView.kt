@@ -234,16 +234,17 @@ fun conversationNote(kind: String): String = when (kind) {
 /**
  * The kind of a new conversation's messages (contract v7, Q-70): private, the recipients hidden (the default, as the
  * website); private with the recipients shown; public, anyone can read it. Each on its own line (French is longer).
+ * Not [enabled] while a picture is made ready: it would go to the conversation left.
  */
 @Composable
-private fun MessageKindChoice(kind: String, others: Int, onChange: (String) -> Unit) {
+private fun MessageKindChoice(kind: String, others: Int, enabled: Boolean, onChange: (String) -> Unit) {
     // A public message names at most 19 others (SocialMessageFormat.kt): a larger group gets no Public.
     val publicFits = others <= MAX_PUBLIC_PARTICIPANTS - 1
     Column {
         listOfNotNull(KIND_PRIVATE to R.string.chat_kind_private, KIND_CLEAR to R.string.chat_kind_clear, (KIND_PUBLIC to R.string.chat_kind_public).takeIf { publicFits })
             .forEach { (value, label) ->
-                Row(Modifier.fillMaxWidth().clickable { onChange(value) }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = kind == value, onClick = { onChange(value) })
+                Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(value) }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = kind == value, onClick = { onChange(value) }, enabled = enabled)
                     Text(t(label), style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -346,7 +347,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                         }
                     }
                     if (messages.isEmpty()) Text(t(R.string.socialb_no_message_yet), style = MaterialTheme.typography.bodyMedium)
-                    if (messages.isEmpty() && !isGroupKey(key)) MessageKindChoice(kind, others.size) { model.switchChatKind(key, it) }
+                    if (messages.isEmpty() && !isGroupKey(key)) MessageKindChoice(kind, others.size, enabled = !picker.preparing) { model.switchChatKind(key, it) }
                 }
             }
             itemsIndexed(messages, key = { _, message -> message.hash }) { i, message ->

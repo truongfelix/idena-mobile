@@ -712,11 +712,13 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
 
     /**
      * The conversation shown, with no message yet, takes another kind ([conversationKeyOf]: private, clear or public)
-     * for the same people, in place of the page shown.
+     * for the same people, in place of the page shown. What is being written goes along; the new kind shows over it, and
+     * again before it is sent.
      */
     fun switchChatKind(key: String, kind: String) {
         val people = peopleOfConversation(key)
         val next = SocialPage.Chat(if (kind == KIND_PRIVATE) people else "$kind:$people")
+        drafts.move(key, next.key)
         val last = pages.lastIndex
         if (last >= 0 && pages[last] == SocialPage.Chat(key)) pages[last] = next else open(next)
     }

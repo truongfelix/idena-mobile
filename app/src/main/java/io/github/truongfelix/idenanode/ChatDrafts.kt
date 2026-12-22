@@ -35,4 +35,14 @@ class ChatDrafts {
         if (failed.reply == null) replies.remove(key) else replies[key] = failed.reply
         return true
     }
+
+    /**
+     * Takes what is written for [from] to [to], the same people with another privacy; the message it answers stays in its
+     * conversation. Nothing moves over a message being written in [to].
+     */
+    fun move(from: String, to: String) {
+        if (from == to || !texts[to].isNullOrBlank() || to in media) return
+        texts.remove(from)?.let { texts[to] = it }
+        media.remove(from)?.let { media[to] = it }
+    }
 }

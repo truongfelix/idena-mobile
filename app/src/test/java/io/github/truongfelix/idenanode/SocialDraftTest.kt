@@ -70,4 +70,18 @@ class SocialDraftTest {
         assertEquals("hello, and more", drafts.texts["k"])
         assertTrue(drafts.media.isEmpty())
     }
+
+    @Test
+    fun aDraftGoesAlongToAnotherPrivacy() {
+        val drafts = ChatDrafts().write("a-b", "hello")
+        drafts.move("a-b", "a-b")
+        assertEquals("the same kind", "hello", drafts.texts["a-b"])
+        drafts.move("a-b", "public:a-b")
+        assertEquals(mapOf("public:a-b" to "hello"), drafts.texts.toMap())
+        assertTrue(drafts.media["public:a-b"] === picture)
+        drafts.write("a-b", "another")
+        drafts.move("public:a-b", "a-b")
+        assertEquals("nothing is written over", "another", drafts.texts["a-b"])
+        assertEquals("hello", drafts.texts["public:a-b"])
+    }
 }
