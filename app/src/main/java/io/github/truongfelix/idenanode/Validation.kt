@@ -77,6 +77,17 @@ fun isAlreadySent(error: String?): Boolean = error?.contains("already exists") =
 fun isSentBefore(error: String?): Boolean =
     error != null && ("duplicated tx" in error || "multiple ceremony transaction" in error)
 
+/** What may keep the ceremony from working on this phone: the worst one is said ([ceremonyWarning]). */
+enum class CeremonyWarning { WrongClock, NoPeers, Syncing }
+
+/** What to warn of from the node's bcn_syncing and its number of peers; null when all is well. Without peers the node says it syncs, too. */
+fun ceremonyWarning(wrongTime: Boolean, syncing: Boolean, peers: Int): CeremonyWarning? = when {
+    wrongTime -> CeremonyWarning.WrongClock
+    peers == 0 -> CeremonyWarning.NoPeers
+    syncing -> CeremonyWarning.Syncing
+    else -> null
+}
+
 /** What the end of the validation says was sent: from this phone's own notes, or from the blocks. */
 enum class SentReport { All, ShortMissing, LongMissing, NoneSent }
 

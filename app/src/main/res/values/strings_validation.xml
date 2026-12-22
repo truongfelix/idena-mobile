@@ -93,6 +93,7 @@
     <string name="validation_title">Validation</string>
     <string name="validation_short_starts_at">The short session starts at %1$s (%2$s).</string>
     <string name="validation_keep_open">Keep this screen open: the session opens by itself. The flips load in the meantime.</string>
+    <string name="validation_no_peers">Your node has no peers: check the phone\'s internet connection.</string>
     <string name="validation_flips_ready">Flips ready: %1$d of %2$d</string>
     <string name="validation_sending">Sending the answers…</string>
     <string name="validation_send_retrying">The node did not take them yet (%1$s): trying again.</string>

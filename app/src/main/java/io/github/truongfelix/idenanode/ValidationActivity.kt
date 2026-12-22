@@ -147,6 +147,18 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
     }
     fun keeper(short: Boolean) = keepers.find { it.key == SessionKey(epoch, short, account.orEmpty().lowercase()) }
 
+    // Said beside the session, never in its way. A node too busy to answer says nothing. One reading alone is not said:
+    // a node with few peers may be without one for a moment.
+    val warning by produceState<CeremonyWarning?>(null) {
+        var last: CeremonyWarning? = null
+        while (true) {
+            val read = withContext(Dispatchers.IO) { runCatching { rpc.ceremonyWarning() }.getOrNull() }
+            value = read.takeIf { it == last || it == CeremonyWarning.WrongClock }
+            last = read
+            delay(10_000)
+        }
+    }
+
     val shortFlips = remember(epoch) { SessionFlips(rpc, short = true, keywords = null) }
     val longFlips = remember(epoch) { SessionFlips(rpc, short = false, keywords = keywords) }
 
@@ -173,22 +185,34 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
     Box(modifier.fillMaxSize().padding(16.dp)) {
         when (val current = step) {
             CeremonyStep.Checking -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            is CeremonyStep.Message -> Info(current.title, current.text, onClose)
-            is CeremonyStep.Waiting -> Waiting(current.times, shortFlips, ads.ads)
-            is CeremonyStep.ShortSession -> RealSession(current.times, epoch, short = true, shortFlips, keeper(true)) { checks++ }
-            is CeremonyStep.LongSession -> RealSession(current.times, epoch, short = false, longFlips, keeper(false)) { checks++ }
-            is CeremonyStep.Done -> Done(current.times, epoch, ads.ads, onClose)
+            is CeremonyStep.Message -> Info(current.title, current.text, warning, onClose)
+            is CeremonyStep.Waiting -> Waiting(current.times, shortFlips, ads.ads, warning)
+            is CeremonyStep.ShortSession -> RealSession(current.times, epoch, short = true, shortFlips, keeper(true), warning) { checks++ }
+            is CeremonyStep.LongSession -> RealSession(current.times, epoch, short = false, longFlips, keeper(false), warning) { checks++ }
+            is CeremonyStep.Done -> Done(current.times, epoch, ads.ads, warning, onClose)
         }
     }
 }
 
 @Composable
-private fun Info(title: String, text: String, onClose: () -> Unit) {
+private fun Info(title: String, text: String, warning: CeremonyWarning?, onClose: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
         Text(text)
+        WarningText(warning)
         OutlinedButton(onClick = onClose) { Text(t(R.string.common_close)) }
     }
+}
+
+/** The [warning] in full, where nothing is timed. */
+@Composable
+private fun WarningText(warning: CeremonyWarning?) {
+    val text = when (warning ?: return) {
+        CeremonyWarning.WrongClock -> R.string.node_clock_wrong
+        CeremonyWarning.NoPeers -> R.string.validation_no_peers
+        CeremonyWarning.Syncing -> R.string.reminder_node_syncing
+    }
+    Text(t(text), color = MaterialTheme.colorScheme.error)
 }
 
 /**
@@ -196,7 +220,7 @@ private fun Info(title: String, text: String, onClose: () -> Unit) {
  * once the long ones are sent. Both in blocks, the app may close; until then the node must run.
  */
 @Composable
-private fun Done(times: CeremonyTimes, epoch: Int, ads: List<ChainAd>, onClose: () -> Unit) {
+private fun Done(times: CeremonyTimes, epoch: Int, ads: List<ChainAd>, warning: CeremonyWarning?, onClose: () -> Unit) {
     val context = LocalContext.current
     var inBlocks by remember { mutableStateOf(false) }
     LaunchedEffect(epoch) {
@@ -234,6 +258,7 @@ private fun Done(times: CeremonyTimes, epoch: Int, ads: List<ChainAd>, onClose: 
             Text(t(R.string.validation_putting_in_blocks))
             CircularProgressIndicator()
         }
+        WarningText(warning)
         Text(t(R.string.validation_ends_at, dateTime(times.longEnd)))
         OutlinedButton(onClick = onClose) { Text(t(R.string.common_close)) }
         WaitingAds(ads, Modifier.padding(top = 12.dp))
@@ -242,7 +267,7 @@ private fun Done(times: CeremonyTimes, epoch: Int, ads: List<ChainAd>, onClose: 
 
 /** Before the short session: when it starts, the time left, the flips loaded so far, and the ads. */
 @Composable
-private fun Waiting(times: CeremonyTimes, flips: SessionFlips, ads: List<ChainAd>) {
+private fun Waiting(times: CeremonyTimes, flips: SessionFlips, ads: List<ChainAd>, warning: CeremonyWarning?) {
     val state = flips.watch(active = true)
     val now by produceState(Instant.now()) {
         while (true) {
@@ -261,6 +286,7 @@ private fun Waiting(times: CeremonyTimes, flips: SessionFlips, ads: List<ChainAd
             textAlign = TextAlign.Center,
         )
         Text(t(R.string.validation_keep_open))
+        WarningText(warning)
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (state.hashes.isNotEmpty()) {
             val regular = state.hashes.filter { !it.extra }
@@ -282,6 +308,7 @@ private fun RealSession(
     short: Boolean,
     flips: SessionFlips,
     keeper: SessionKeeper?,
+    warning: CeremonyWarning?,
     onSent: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -359,6 +386,12 @@ private fun RealSession(
             },
             // Seen once the line is on screen with the flips: this screen's scope outlives the line.
             onNoticeShown = { if (sentBeforeNotice) scope.launch(Dispatchers.IO) { runCatching { NodeSettings.sentBeforeNoticeSeenFile(context, epoch).createNewFile() } } },
+            warning = when (warning) {
+                null -> null
+                CeremonyWarning.WrongClock -> t(R.string.status_wrong_clock)
+                CeremonyWarning.NoPeers -> t(R.string.status_no_peers)
+                CeremonyWarning.Syncing -> t(R.string.status_syncing)
+            },
             keeper = keeper,
             sessionHashes = state.hashes.map { it.hash }.toSet(),
         ) { answers ->

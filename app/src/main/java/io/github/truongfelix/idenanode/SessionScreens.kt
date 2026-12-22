@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,6 +57,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -82,6 +86,8 @@ import kotlinx.coroutines.withContext
  * can be answered is answered, and asks to confirm: the bottom of the screen is Previous / Next, where the
  * thumb goes after a flip. As on the desktop, the keyword check does not go back to the stories.
  *
+ * [warning] (the node's trouble) goes beside the flip's number: nothing moves when it comes or goes.
+ *
  * With a [keeper] (the real validation), the session starts from the answers it kept for the session's flips
  * ([sessionHashes]), or takes them in once it is there, and gives it each change.
  */
@@ -95,6 +101,7 @@ fun Session(
     withKeywords: Boolean,
     notice: String? = null,
     onNoticeShown: () -> Unit = {},
+    warning: String? = null,
     keeper: SessionKeeper? = null,
     sessionHashes: Set<String> = emptySet(),
     onSubmit: (Answers) -> Unit,
@@ -216,7 +223,7 @@ fun Session(
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         if (!checkingKeywords) {
-            Text(t(R.string.validation_flip_of, index + 1, flips.size), style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) { FlipNumber(index + 1, flips.size, warning) }
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (side in listOf(Choice.Left, Choice.Right)) {
                     Story(
@@ -251,7 +258,7 @@ fun Session(
         } else {
             val relevance = answers.relevance(flip.hash)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t(R.string.validation_flip_of, index + 1, flips.size), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                FlipNumber(index + 1, flips.size, warning)
                 IconButton(onClick = { showRules = true }, Modifier.size(36.dp)) {
                     Icon(Icons.Outlined.Info, contentDescription = t(R.string.validation_rules_description))
                 }
@@ -334,6 +341,17 @@ fun Session(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { confirming = true }
+        }
+    }
+}
+
+/** "Flip 2 of 6", and the [warning] on the rest of its line. */
+@Composable
+private fun RowScope.FlipNumber(number: Int, count: Int, warning: String?) {
+    Text(t(R.string.validation_flip_of, number, count), style = MaterialTheme.typography.bodyMedium)
+    Box(Modifier.weight(1f).padding(start = 12.dp), contentAlignment = Alignment.CenterEnd) {
+        warning?.let {
+            FitText(it, MaterialTheme.typography.bodySmall, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error)
         }
     }
 }

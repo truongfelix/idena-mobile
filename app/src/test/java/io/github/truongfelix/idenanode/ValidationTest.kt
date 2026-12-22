@@ -8,6 +8,14 @@ import java.time.Instant
 
 class ValidationTest {
     @Test
+    fun theWorstTroubleOfTheNodeIsSaid() {
+        assertEquals(null, ceremonyWarning(wrongTime = false, syncing = false, peers = 3))
+        assertEquals(CeremonyWarning.Syncing, ceremonyWarning(wrongTime = false, syncing = true, peers = 3))
+        assertEquals("the node says it syncs without peers", CeremonyWarning.NoPeers, ceremonyWarning(wrongTime = false, syncing = true, peers = 0))
+        assertEquals(CeremonyWarning.WrongClock, ceremonyWarning(wrongTime = true, syncing = true, peers = 0))
+    }
+
+    @Test
     fun theEndSaysWhatThisPhoneSent() {
         assertEquals(SentReport.All, sentReport(shortSent = true, longSent = true, inBlocks = false))
         assertEquals(SentReport.ShortMissing, sentReport(shortSent = false, longSent = true, inBlocks = false))
