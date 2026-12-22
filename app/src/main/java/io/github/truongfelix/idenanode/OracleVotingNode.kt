@@ -21,6 +21,8 @@ data class VotePlan(
     /** The secret vote's fee as the node estimates it, and the most it may cost (twice that). */
     val fee: BigDecimal,
     val maxFee: BigDecimal,
+    /** The pool the identity delegates to, which gets the voting's reward in its place; null without one. */
+    val pool: String? = null,
 )
 
 /** Oracle votings through the app's own node. The calls block: use them off the main thread. */
@@ -61,7 +63,8 @@ class OracleVotingNode(private val rpc: NodeRpc) {
         val receipt = rpc.call("contract_estimateCall", secretVoteParams(from, contract, voteHash, payment, null)) as JSONObject
         if (!receipt.optBoolean("success")) throw IOException(receipt.optString("error").ifEmpty { t(R.string.voting_refused_the_vote) })
         val fee = BigDecimal(receipt.optString("txFee", "0")) + BigDecimal(receipt.optString("gasCost", "0"))
-        return VotePlan(from, contract, option, salt, voteHash, voteBlock, payment, fee, (fee * BigDecimal(2)).setScale(6, RoundingMode.UP))
+        val pool = (rpc.call("dna_identity", JSONArray().put(from)) as JSONObject).let { if (it.isNull("delegatee")) "" else it.optString("delegatee") }
+        return VotePlan(from, contract, option, salt, voteHash, voteBlock, payment, fee, (fee * BigDecimal(2)).setScale(6, RoundingMode.UP), pool.ifEmpty { null })
     }
 
     /**

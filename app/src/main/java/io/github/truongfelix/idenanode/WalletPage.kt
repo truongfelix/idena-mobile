@@ -205,7 +205,7 @@ private fun WalletCards(
         WalletDialog.Send -> SendDialog(status, people, names, onDismiss = { dialog = null }) { to, name, amount, comment ->
             dialog = null
             val shown = name?.let { "@$it ($to)" } ?: recipientText(to, names)
-            var summary = t(R.string.wallet_send_summary, idna(amount.toPlainString()), shown)
+            var summary = t(R.string.wallet_send_summary, exactIdna(amount), shown)
             val bytes = commentBytes(comment)
             if (bytes != null) summary += "\n\n" + t(R.string.wallet_send_comment_line, comment.trim())
             prepare(PendingTx(SEND_TX, to, amount, t(R.string.common_send), summary, commentPayload(bytes)))
@@ -215,7 +215,7 @@ private fun WalletCards(
             prepare(
                 PendingTx(
                     REPLENISH_STAKE_TX, status.address, amount, t(R.string.wallet_add_stake),
-                    t(R.string.wallet_stake_summary, idna(amount.toPlainString())),
+                    t(R.string.wallet_stake_summary, exactIdna(amount)),
                 ),
             )
         }

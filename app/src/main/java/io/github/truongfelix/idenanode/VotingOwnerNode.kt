@@ -54,10 +54,17 @@ class VotingOwnerNode(private val rpc: NodeRpc) {
     /** Sends [action] as planned ([cost]); returns its transaction. */
     fun send(action: VotingAction, from: String, voting: OracleVoting, amount: BigDecimal, cost: TxCost): String = when (action) {
         VotingAction.Terminate -> rpc.call("contract_terminate", terminateParams(from, voting, cost.maxFee)) as String
-        VotingAction.AddFunds -> rpc.sendTx(SEND_TX, from, voting.contract, amount)
+        VotingAction.AddFunds -> {
+            // A plain transfer: a voting closed since the page was read would keep it for nobody.
+            if (OracleVotingNode(rpc).voting(voting.contract, from).state in CLOSED_STATES) throw ContractRefusal(VOTING_CLOSED)
+            rpc.sendTx(SEND_TX, from, voting.contract, amount)
+        }
         else -> rpc.call("contract_call", callParams(from, voting.contract, actionMethod(action)!!, amount, cost.maxFee)) as String
     }
 }
+
+/** The refusal of funds for a voting that is over: this class's own, the contract is not asked. */
+const val VOTING_CLOSED = "voting is closed"
 
 /** The contract refused an estimated call: [message] is its reason, as [actionErrorText] reads it. */
 class ContractRefusal(message: String?) : IOException(message)

@@ -161,7 +161,7 @@ fun VotingActionPills(voting: OracleVoting, me: String, onDone: () -> Unit) {
 @Composable
 private fun AddFundsDialog(onDismiss: () -> Unit, onNext: (BigDecimal) -> Unit) {
     var text by remember { mutableStateOf("") }
-    val amount = text.trim().toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+    val amount = parseIdna(text)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.voting_action_add_funds)) },

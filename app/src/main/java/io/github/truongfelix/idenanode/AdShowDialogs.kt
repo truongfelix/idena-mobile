@@ -107,7 +107,7 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
             when {
                 busy != null -> {}
                 ready == null -> TextButton(onClick = {
-                    val amount = amountText.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+                    val amount = parseIdna(amountText)
                     val numbers = (ageText.isEmpty() || ageText.toIntOrNull() != null) && (stakeText.isEmpty() || stakeText.toIntOrNull() != null)
                     if (amount == null || !numbers) {
                         error = if (amount == null) t(R.string.ads_write_burn) else t(R.string.ads_whole_numbers)

@@ -94,8 +94,8 @@ fun actionConfirmText(action: VotingAction, voting: OracleVoting, me: String, am
     val text = when (action) {
         VotingAction.Launch -> when {
             amount.signum() == 0 -> t(R.string.voting_confirm_launch_held, title, held)
-            voting.balance.signum() == 0 -> t(R.string.voting_confirm_launch, title, idna(amount.toPlainString()))
-            else -> t(R.string.voting_confirm_launch_less, title, idna(amount.toPlainString()), held)
+            voting.balance.signum() == 0 -> t(R.string.voting_confirm_launch, title, exactIdna(amount))
+            else -> t(R.string.voting_confirm_launch_less, title, exactIdna(amount), held)
         }
         VotingAction.Prolong -> t(R.string.voting_confirm_prolong, title)
         VotingAction.Finish -> t(R.string.voting_confirm_finish, title, ownerShareTo(voting, me))
@@ -111,7 +111,7 @@ fun actionConfirmText(action: VotingAction, voting: OracleVoting, me: String, am
 
 /** What Add funds' confirmation says: a plain transfer to the voting, with the node's fee. */
 fun addFundsConfirmText(voting: OracleVoting, amount: BigDecimal, txFee: BigDecimal): String =
-    t(R.string.voting_confirm_add_funds, idna(amount.toPlainString()), votingTitle(voting), fee(txFee))
+    t(R.string.voting_confirm_add_funds, exactIdna(amount), votingTitle(voting), fee(txFee))
 
 /** The contract's refusals of these actions, in the screen's words; any other comes as the node gives it. [date] writes a time. */
 fun actionErrorText(error: String?, voting: OracleVoting, date: (Instant) -> String): String = when (error) {
@@ -124,6 +124,7 @@ fun actionErrorText(error: String?, voting: OracleVoting, date: (Instant) -> Str
     "voting can not be prolonged" -> t(R.string.voting_error_cannot_prolong)
     "voting can not be prolonged anymore" -> t(R.string.voting_error_cannot_prolong_anymore)
     "voting can not be terminated" -> voting.terminationTime?.let { t(R.string.voting_error_cannot_terminate_from, date(it)) } ?: t(R.string.voting_error_cannot_terminate)
+    VOTING_CLOSED -> t(R.string.voting_error_closed)
     null, "" -> t(R.string.voting_error_node_refused)
     else -> t(R.string.voting_error_node_refused_reason, error.toString())
 }

@@ -83,7 +83,7 @@ fun voteConfirmText(voting: OracleVoting, plan: VotePlan, date: (Instant) -> Str
     append(t(R.string.voting_confirm_vote, optionText(voting, plan.option)))
     append("\n\n")
     if (plan.payment.signum() > 0) {
-        append(t(R.string.voting_confirm_paid, idna(plan.payment.toPlainString()), fee(plan.fee), fee(plan.maxFee)))
+        append(t(R.string.voting_confirm_paid, exactIdna(plan.payment), fee(plan.fee), fee(plan.maxFee)))
     } else {
         append(t(R.string.voting_confirm_free, fee(plan.fee), fee(plan.maxFee)))
     }
@@ -93,6 +93,9 @@ fun voteConfirmText(voting: OracleVoting, plan: VotePlan, date: (Instant) -> Str
     append(" ")
     val counting = voting.countingEnd
     append(if (counting != null) t(R.string.voting_confirm_keep_sync_until, date(counting)) else t(R.string.voting_confirm_keep_sync))
+    append(" ")
+    append(t(R.string.voting_confirm_opening_fee))
+    plan.pool?.let { append("\n\n").append(t(R.string.voting_confirm_pool, shortAddress(it))) }
 }
 
 /**

@@ -529,6 +529,9 @@ internal suspend fun readEveryTenMinutes(
 /** "57%": a share (stake kept, APY) as a percentage, rounded down so it never shows more than it is. */
 internal fun percent(share: Double): String = "${(share * 100 + 1e-9).toLong()}%"
 
+/** An iDNA amount with all its decimals, for the confirmation of its payment: [idna] cuts them. */
+internal fun exactIdna(amount: BigDecimal): String = amount.stripTrailingZeros().toPlainString() + " iDNA"
+
 /** Formats an iDNA amount from the node (a decimal string) with at most 4 decimals. */
 internal fun idna(amount: String): String = try {
     BigDecimal(amount).setScale(4, RoundingMode.DOWN).stripTrailingZeros().toPlainString() + " iDNA"

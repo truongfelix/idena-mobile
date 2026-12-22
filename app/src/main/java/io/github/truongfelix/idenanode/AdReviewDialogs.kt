@@ -82,8 +82,8 @@ fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String?) ->
             when {
                 busy != null || draft == null -> {}
                 ready == null -> TextButton(onClick = {
-                    val fee = feeText.toBigDecimalOrNull()
-                    if (fee == null || fee.signum() < 0) {
+                    val fee = parseIdnaOrZero(feeText)
+                    if (fee == null) {
                         error = t(R.string.ads_fee_not_amount)
                         return@TextButton
                     }
@@ -200,8 +200,8 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String
                         t(
                             R.string.ads_start_review_confirm,
                             ad.title,
-                            idna(ready.amount.toPlainString()),
-                            idna(ready.deposit.toPlainString()),
+                            exactIdna(ready.amount),
+                            exactIdna(ready.deposit),
                             feeLine(ready.cost),
                         ),
                     )
@@ -214,7 +214,7 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String
             when {
                 busy != null -> {}
                 ready == null -> TextButton(onClick = {
-                    val fee = feeText.toBigDecimalOrNull()?.takeIf { it.signum() >= 0 } ?: run { error = t(R.string.ads_fee_not_amount); return@TextButton }
+                    val fee = parseIdnaOrZero(feeText) ?: run { error = t(R.string.ads_fee_not_amount); return@TextButton }
                     busy = t(R.string.ads_checking_with_node)
                     scope.launch {
                         val checked = withContext(Dispatchers.IO) { runCatching { checkLaunch(context, me, ad.contract, fee) } }
