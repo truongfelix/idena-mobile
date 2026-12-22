@@ -333,13 +333,17 @@ internal fun decodeScaled(bytes: ByteArray, maxSide: Int = 1080): ImageBitmap? {
 
 /**
  * A private message's text: as it is, or on IPFS ("ipfs://<cid>"), fetched through the node and opened with its key
- * ([password], [decryptIpfsText]) when the website stored it encrypted.
+ * ([password], [decryptIpfsText]) when the website stored it encrypted. [onText] gets the text once it shows. Not
+ * selectable: a long press opens the message's actions, Copy among them.
  */
 @Composable
-fun MessageText(text: String, password: String, style: TextStyle) {
+fun MessageText(text: String, password: String, style: TextStyle, onText: (String) -> Unit) {
     val cid = ipfsCid(text)
     if (cid == null) {
-        if (text.startsWith("ipfs://")) Note(t(R.string.social_text_invalid_address)) else SelectionContainer { Text(text, style = style) }
+        if (text.startsWith("ipfs://")) Note(t(R.string.social_text_invalid_address)) else {
+            SideEffect { onText(text) }
+            Text(text, style = style)
+        }
         return
     }
     val (state, retry) = rememberIpfs(cid)
@@ -347,7 +351,10 @@ fun MessageText(text: String, password: String, style: TextStyle) {
         Fetched.Loading -> Note(t(R.string.social_loading_text))
         is Fetched.Loaded -> {
             val opened = remember(state, password) { if (password.isEmpty()) String(state.bytes, Charsets.UTF_8) else decryptIpfsText(state.bytes, password) }
-            if (opened == null) Note(t(R.string.social_text_locked)) else SelectionContainer { Text(opened, style = style) }
+            if (opened == null) Note(t(R.string.social_text_locked)) else {
+                SideEffect { onText(opened) }
+                Text(opened, style = style)
+            }
         }
         Fetched.Unavailable -> Unavailable(retry)
         is Fetched.Failed -> Note(t(R.string.social_scan_no_answer, state.reason))

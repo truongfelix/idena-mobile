@@ -130,7 +130,7 @@ private const val DECRYPT_BATCH = 40
 /**
  * [store] with the calls of [calls] not tried yet decrypted by [decrypt] (a batch of social_decrypt answers: null, or
  * the indexes opened and the message) and read as [me] reads them ([acceptMessage], or a group's key message,
- * [acceptGroupKey]); a message kept without its media ([ChatMessage.lacksMedia]) is read again; then the one-part calls opened with the groups' keys ([readGroupMessages]).
+ * [acceptGroupKey]); a message kept in part by an earlier build ([ChatMessage.incomplete]) is read again; then the one-part calls opened with the groups' keys ([readGroupMessages]).
  */
 fun readNewMessages(
     store: ChatStore,
@@ -171,6 +171,7 @@ fun storedMessage(call: Message17Call, decoded: DecodedMessage): ChatMessage = C
     mediaType = decoded.body.mediaType,
     mediaPassword = decoded.body.mediaPassword,
     isReply = decoded.body.replyToMessageId.isNotEmpty(),
+    replyTo = decoded.body.replyToMessageId,
     format = decoded.kind,
     messageId = call.messageId,
 )
@@ -183,7 +184,7 @@ fun storedMessage(call: Message17Call, decoded: DecodedMessage): ChatMessage = C
  */
 fun readV17Messages(store: ChatStore, calls: List<Message17Call>, me: String, openKeys: (List<Message17Call>) -> List<JSONObject?>): ChatStore {
     val known = store.messages.mapTo(HashSet()) { it.hash }
-    val again = store.messages.filter { it.lacksMedia }.mapTo(HashSet()) { it.hash }
+    val again = store.messages.filter { it.incomplete }.mapTo(HashSet()) { it.hash }
     val todo = calls.filter { it.hash in again || it.hash !in store.tried && it.hash !in known }
     if (todo.isEmpty()) return store
     val found = ArrayList<ChatMessage>()
@@ -215,7 +216,7 @@ private fun readOlderMessages(
     me: String,
     decrypt: (List<MessageCall>) -> List<JSONObject?>,
 ): ChatStore {
-    val again = store.messages.filter { it.lacksMedia }.mapTo(HashSet()) { it.hash }
+    val again = store.messages.filter { it.incomplete }.mapTo(HashSet()) { it.hash }
     val todo = calls.filter { it.parts.size > 1 && (it.hash in again || it.hash !in store.tried) }
     if (todo.isEmpty()) return readGroupMessages(store, calls, emptyList())
     var tried = store.tried

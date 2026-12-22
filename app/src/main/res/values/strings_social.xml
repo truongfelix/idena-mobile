@@ -351,4 +351,11 @@
         <item quantity="one">%1$d post in the posts read so far. Anyone can write in any topic.</item>
         <item quantity="other">%1$d posts in the posts read so far. Anyone can write in any topic.</item>
     </plurals>
+    <string name="chat_you_liked">%1$s You liked a message</string>
+    <string name="chat_liked">%1$s %2$s liked a message</string>
+    <string name="chat_you">You</string>
+    <string name="chat_reply_cancel">Do not answer this message</string>
+    <string name="chat_message_actions">Like, reply or copy</string>
+    <string name="chat_liked_already">Liked</string>
+    <string name="chat_copy">Copy</string>
 </resources>

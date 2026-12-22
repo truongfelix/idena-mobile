@@ -123,7 +123,7 @@ class SocialMessageFormatTest {
     @Test
     fun aPrivateMessageIsEncryptedForTheAccountFirstThenEachRecipient() {
         var asked: Triple<Int, String, String>? = null
-        val content = messageContent(KIND_PRIVATE, me, listOf(b, c), listOf("kb", "kc"), "hi", { ownKey }) { kind, list, plain ->
+        val content = messageContent(KIND_PRIVATE, me, listOf(b, c), listOf("kb", "kc"), MessageBody("hi"), { ownKey }) { kind, list, plain ->
             asked = Triple(kind, list, String(plain, Charsets.UTF_8))
             byteArrayOf(9)
         }
@@ -134,7 +134,7 @@ class SocialMessageFormatTest {
         assertEquals(listOf(me to ownKey, b to "kb", c to "kc"), (0 until participants.length()).map { participants.getJSONObject(it).let { p -> p.getString("address") to p.getString("pubkey") } })
         assertEquals("""{"participants":["$me","$b","$c"],"text":"hi"}""", plain)
         // Clear: the addresses are in the header, not in the body.
-        messageContent(KIND_CLEAR, me, listOf(b), listOf("kb"), "hi", { ownKey }) { k, _, p ->
+        messageContent(KIND_CLEAR, me, listOf(b), listOf("kb"), MessageBody("hi"), { ownKey }) { k, _, p ->
             assertEquals(2, k)
             assertEquals("""{"text":"hi"}""", String(p, Charsets.UTF_8))
             byteArrayOf()
@@ -143,12 +143,12 @@ class SocialMessageFormatTest {
 
     @Test
     fun aPublicMessageNeedsNoKeyAndAPrivateOneEveryKeyAndTheAccountsOwn() {
-        val public = messageContent(KIND_PUBLIC, me, listOf(b), emptyList(), "hi", { null }) { _, _, _ -> error("not encrypted") }
+        val public = messageContent(KIND_PUBLIC, me, listOf(b), emptyList(), MessageBody("hi"), { null }) { _, _, _ -> error("not encrypted") }
         assertEquals(DecodedMessage(KIND_PUBLIC, listOf(me, b), MessageBody("hi")), decodePublicMessage(public, me))
         val encrypt = { _: Int, _: String, _: ByteArray -> byteArrayOf() }
-        assertThrows { messageContent(KIND_PRIVATE, me, listOf(b, c), listOf("kb"), "hi", { ownKey }, encrypt) }
-        assertThrows { messageContent(KIND_PRIVATE, me, listOf(b), listOf("kb"), "hi", { null }, encrypt) }
-        assertThrows("another account's key") { messageContent(KIND_PRIVATE, b, listOf(c), listOf("kc"), "hi", { ownKey }, encrypt) }
+        assertThrows { messageContent(KIND_PRIVATE, me, listOf(b, c), listOf("kb"), MessageBody("hi"), { ownKey }, encrypt) }
+        assertThrows { messageContent(KIND_PRIVATE, me, listOf(b), listOf("kb"), MessageBody("hi"), { null }, encrypt) }
+        assertThrows("another account's key") { messageContent(KIND_PRIVATE, b, listOf(c), listOf("kc"), MessageBody("hi"), { ownKey }, encrypt) }
     }
 
     private fun assertThrows(message: String = "", block: () -> Unit) {

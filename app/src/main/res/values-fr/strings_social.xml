@@ -367,4 +367,11 @@
         <item quantity="other">%1$d publications parmi les publications lues jusqu\'ici. Tout le monde peut écrire dans n\'importe quel sujet.</item>
         <item quantity="many">%1$d publications parmi les publications lues jusqu\'ici. Tout le monde peut écrire dans n\'importe quel sujet.</item>
     </plurals>
+    <string name="chat_you_liked">%1$s Vous avez aimé un message</string>
+    <string name="chat_liked">%1$s %2$s a aimé un message</string>
+    <string name="chat_you">Vous</string>
+    <string name="chat_reply_cancel">Ne pas répondre à ce message</string>
+    <string name="chat_message_actions">Aimer, répondre ou copier</string>
+    <string name="chat_liked_already">Déjà aimé</string>
+    <string name="chat_copy">Copier</string>
 </resources>

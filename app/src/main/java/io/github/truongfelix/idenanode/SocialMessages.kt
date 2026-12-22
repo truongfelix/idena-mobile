@@ -94,6 +94,8 @@ data class ChatMessage(
     val mediaPassword: String = "",
     /** Whether it answers another message (a reply or a ❤️). */
     val isReply: Boolean = false,
+    /** The id of the message it answers, as the contract numbers them; empty when it answers none. */
+    val replyTo: String = "",
     /** The group's conversation ([groupConversationKey]) for a group's line; empty for idena.social's messages. */
     val group: String = "",
     /**
@@ -122,11 +124,24 @@ data class ChatMessage(
     val lacksMedia: Boolean
         get() = hasMedia && media.isEmpty()
 
+    /** Whether an earlier build kept it without its media or, for a v7 answer, without what it answers. */
+    val incomplete: Boolean
+        get() = lacksMedia || format.isNotEmpty() && isReply && replyTo.isEmpty()
+
+    /** A like of a message, as the website makes and counts them: an answer of [LIKE] alone. */
+    val isLike: Boolean
+        get() = isReply && text == LIKE && !hasMedia && kind.isEmpty() && group.isEmpty()
+
+    /** Whether it can be liked and answered: only contract v7's messages have an id here. */
+    val canAnswer: Boolean
+        get() = messageId > 0
+
     fun toJson(): JSONObject = JSONObject()
         .put("hash", hash).put("height", height).put("time", time).put("index", index).put("from", from)
         .put("participants", JSONArray(participants)).put("text", text).put("textPassword", textPassword)
         .put("hasMedia", hasMedia).put("isReply", isReply).put("group", group).put("kind", kind)
         .also { json -> if (media.isNotEmpty()) json.put("media", media).put("mediaType", mediaType).put("mediaPassword", mediaPassword) }
+        .also { json -> if (replyTo.isNotEmpty()) json.put("replyTo", replyTo) }
         .also { json -> if (removed.isNotEmpty()) json.put("removed", JSONArray(removed)) }
         .also { json -> if (format.isNotEmpty()) json.put("format", format).put("messageId", messageId) }
 
@@ -154,6 +169,7 @@ data class ChatMessage(
                 mediaType = json.optString("mediaType"),
                 mediaPassword = json.optString("mediaPassword"),
                 isReply = json.optBoolean("isReply"),
+                replyTo = json.optString("replyTo"),
                 group = json.optString("group"),
                 kind = json.optString("kind"),
                 removed = (0 until removed.length()).map { removed.getString(it) },
@@ -195,6 +211,7 @@ fun acceptMessage(call: MessageCall, plain: String, indexes: List<Int>, me: Stri
         mediaType = array.optJSONArray(6)?.opt(0) as? String ?: "",
         mediaPassword = array.opt(7) as? String ?: "",
         isReply = (array.opt(4) as? String).orEmpty().isNotEmpty(),
+        replyTo = (array.opt(4) as? String).orEmpty(),
     )
 }
 
@@ -222,14 +239,14 @@ fun sendMessageArgument(parts: List<String>, messageHash: String): String = buil
 }
 
 /**
- * [known] with the messages [found]: those not there yet, and those there without their media ([ChatMessage.lacksMedia])
- * read again with it.
+ * [known] with the messages [found]: those not there yet, and those an earlier build kept in part
+ * ([ChatMessage.incomplete]) read again in full.
  */
 fun withRead(known: List<ChatMessage>, found: List<ChatMessage>): List<ChatMessage> {
     if (found.isEmpty()) return known
     val byHash = found.associateBy { it.hash }
     val hashes = known.mapTo(HashSet()) { it.hash }
-    return known.map { if (it.lacksMedia) byHash[it.hash] ?: it else it } + found.filter { it.hash !in hashes }
+    return known.map { if (it.incomplete) byHash[it.hash] ?: it else it } + found.filter { it.hash !in hashes }
 }
 
 /** A text the website stored on IPFS ([decryptIpfsFile]). Null when it does not open. */
@@ -249,7 +266,8 @@ fun decryptIpfsFile(bytes: ByteArray, keyBase64: String): ByteArray? = runCatchi
 
 /**
  * A conversation: the others in it, its messages (oldest first), and whether it waits in Requests; a group with a
- * shared key has its [group] (its name, admin and members), its key messages and leaves among the messages.
+ * shared key has its [group] (its name, admin and members), its key messages and leaves among the messages. The likes
+ * of its messages are apart ([likes], by the message's id); one whose message is not known stays among [messages].
  */
 data class Conversation(
     val key: String,
@@ -259,7 +277,16 @@ data class Conversation(
     val group: GroupState? = null,
     /** A group whose admin removed the account since the last key it holds: no Send there. */
     val removedMe: Boolean = false,
+    val likes: Map<Long, List<ChatMessage>> = emptyMap(),
 ) {
+    private val byId: Map<Long, ChatMessage> by lazy { messagesById(messages) }
+
+    /** The message [message] answers, when it is in this conversation; a private one is never quoted in a public one. */
+    fun answered(message: ChatMessage): ChatMessage? = answeredBy(message, byId)
+
+    /** Who liked [message] (lowercase addresses), each once, the first first. */
+    fun likedBy(message: ChatMessage): List<String> = if (message.canAnswer) likes[message.messageId].orEmpty().map { it.from }.distinct() else emptyList()
+
     val last: ChatMessage
         get() = messages.last()
 
@@ -277,6 +304,17 @@ data class Conversation(
     }
 }
 
+/** The messages an answer can name: contract v7's, by their id. */
+private fun messagesById(messages: List<ChatMessage>) = messages.filter { it.canAnswer }.associateBy { it.messageId }
+
+/**
+ * The message [message] answers among [byId]: an earlier one and not a like, as on the website. The older contracts
+ * numbered their messages apart: an answer made there names none of v7's.
+ */
+private fun answeredBy(message: ChatMessage, byId: Map<Long, ChatMessage>): ChatMessage? =
+    if (!message.canAnswer) null
+    else message.replyTo.toLongOrNull()?.let { byId[it] }?.takeIf { it.messageId < message.messageId && !it.isLike }
+
 /**
  * The conversations of [messages] for [me], the latest first. One waits in Requests until [me] wrote in it or
  * someone in it is followed or marked to message ([Person.message]): a stranger's first message does not show among
@@ -293,20 +331,26 @@ fun conversations(
             val sorted = list.sortedWith(compareBy({ it.height }, { it.index }))
             val others = peopleOfConversation(key).split('-').filter { it != me }.ifEmpty { listOf(me) }
             val known = others.any { people[it]?.let { p -> p.following || p.message } == true }
-            Conversation(key, others, sorted, isRequest = !known && sorted.none { it.from == me })
+            val byId = messagesById(sorted)
+            val likes = sorted.filter { it.isLike }.mapNotNull { like -> answeredBy(like, byId)?.let { it.messageId to like } }
+            val counted = likes.mapTo(HashSet()) { it.second.hash }
+            Conversation(
+                key, others, sorted.filter { it.hash !in counted }, isRequest = !known && sorted.none { it.from == me },
+                likes = likes.groupBy({ it.first }, { it.second }),
+            )
         } + groupConversations(messages.filter { it.group.isNotEmpty() }, groupKeys, me, people))
         .sortedWith(compareByDescending<Conversation> { it.last.height }.thenByDescending { it.last.index })
 
 /**
  * The unread messages of [conversation] for [me]: those from others (a group's key messages too) after [seen] (a
  * height and index), after [me]'s own last message (answering is reading), and from [readBefore] on (a block time;
- * null: no such limit).
+ * null: no such limit). A like is never unread: it counts on its message.
  */
 fun unreadMessages(conversation: Conversation, me: String, seen: Pair<Long, Int>?, readBefore: Long? = null): List<ChatMessage> {
     val mine = conversation.messages.lastOrNull { it.from == me }
     val after = listOfNotNull(seen, mine?.let { it.height to it.index }).maxWithOrNull(compareBy({ it.first }, { it.second }))
     return conversation.messages.filter {
-        it.from != me && (after == null || it.height > after.first || it.height == after.first && it.index > after.second) &&
+        it.from != me && !it.isLike && (after == null || it.height > after.first || it.height == after.first && it.index > after.second) &&
             (readBefore == null || it.time >= readBefore)
     }
 }

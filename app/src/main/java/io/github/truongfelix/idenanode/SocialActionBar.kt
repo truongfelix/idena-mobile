@@ -131,7 +131,7 @@ private val ACTION_HEIGHT = 40.dp
 
 /** The red of a like: lighter on the dark theme. */
 @Composable
-private fun likedColor(): Color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFFF6B81) else Color(0xFFD81B45)
+internal fun likedColor(): Color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFFF6B81) else Color(0xFFD81B45)
 
 /** A disabled action, as Material's disabled content. */
 private fun Color.dimmed(enabled: Boolean) = if (enabled) this else copy(alpha = 0.45f)
