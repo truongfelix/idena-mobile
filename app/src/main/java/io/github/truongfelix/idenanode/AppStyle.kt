@@ -229,13 +229,13 @@ fun MenuButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = t
 /** A text button that stands in a page: its text starts at the page's edge, as what is above it. */
 @Composable
 fun LinkButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(onClick, modifier, enabled = enabled, contentPadding = PaddingValues(vertical = 8.dp)) { Text(text) }
+    TextButton(onClick, modifier, enabled = enabled, shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(vertical = 8.dp)) { Text(text) }
 }
 
 /** A text button that folds and unfolds what is under it. */
 @Composable
 fun FoldButton(text: String, open: Boolean, onClick: () -> Unit) {
-    TextButton(onClick, contentPadding = PaddingValues(vertical = 8.dp)) {
+    TextButton(onClick, shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(vertical = 8.dp)) {
         Text(text)
         Icon(if (open) AppIcons.Fold else AppIcons.Unfold, contentDescription = null, Modifier.padding(start = 4.dp).size(20.dp))
     }
