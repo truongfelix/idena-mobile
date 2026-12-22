@@ -101,11 +101,13 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
 
     val read = state?.getOrNull()
     val rows = read?.let { myFlipRows(it.published, it.made, deleting, System.currentTimeMillis()) }.orEmpty()
-    // Read again while a flip waits for its block or its delete.
-    LaunchedEffect(rows) {
-        if (rows.any { it.state != MyFlipState.Published }) {
+    // Read again and again while a flip waits for its block or its delete; a missed answer keeps the list.
+    val waits = rows.any { it.state != MyFlipState.Published }
+    LaunchedEffect(waits) {
+        while (waits) {
             delay(10_000)
-            reads++
+            val next = withContext(Dispatchers.IO) { runCatching { readMyFlips(context) } }
+            if (next.isSuccess) state = next
         }
     }
 
