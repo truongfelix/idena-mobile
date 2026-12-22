@@ -10,6 +10,9 @@ import java.time.Instant
 const val BURN_TX = 0xc
 const val CHANGE_PROFILE_TX = 0xd
 
+/** The node's answer for a contract that is no oracle voting, or no longer. */
+private const val NO_VOTING = "oracle voting not found"
+
 /** One of my ads as the list shows it: [draft] is null for an ad found only in the profile (made elsewhere). */
 class MyAd(
     val draft: AdDraft?,
@@ -74,9 +77,11 @@ class MyAdsNode(private val rpc: NodeRpc, private val ipfs: (String) -> ByteArra
             val entry = entries.lastOrNull { it.cid == draft.cid && draft.cid.isNotEmpty() }
             val contract = draft.contract
             val review = if (contract.isEmpty() || entry != null) null else readReview(contract, draft.cid)
-            val state = if (contract.isEmpty() || entry != null || review?.over == true) null else runCatching { voting.voting(contract, me) }.getOrNull()
+            val state = if (contract.isEmpty() || entry != null || review?.over == true) null else runCatching { voting.voting(contract, me) }
+            // A synced node that does not find a voting it had: terminated without a winner, which leaves nothing.
+            val gone = review == null && state?.exceptionOrNull()?.message == NO_VOTING && runCatching { rpc.synced() }.getOrDefault(false)
             MyAd(draft, draft.cid, contract, draft.title, draft.desc, store.thumb(draft.id), entry,
-                adStage(contract, state, review, entry != null, burntFor(burns, me, draft.cid), now))
+                adStage(contract, state?.getOrNull(), review, entry != null, burntFor(burns, me, draft.cid), now, gone))
         }
         val known = drafts.mapTo(HashSet()) { it.cid }
         val elsewhere = entries.filter { it.cid !in known }.distinctBy { it.cid }.map { entry ->

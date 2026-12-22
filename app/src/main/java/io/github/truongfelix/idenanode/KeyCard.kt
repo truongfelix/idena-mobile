@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -124,6 +125,7 @@ fun KeyCard(
                     Text(t(R.string.wallet_key_current_kept), style = MaterialTheme.typography.bodySmall)
                     Text(IMPORT_KEEPS_NODE_NOTE, style = MaterialTheme.typography.bodySmall)
                 }
+                state.status?.address?.let { UnopenedVotesWarning(it) }
                 if (state.status?.let { it.online && it.delegatee == null } == true) {
                     Text(MINING_IMPORT_WARNING, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
@@ -167,5 +169,16 @@ fun KeyCard(
             }
             message?.let { Text(it) }
         }
+    }
+}
+
+/** Before another key is imported: the votes of [address] sent from this phone that only this key can open. */
+@Composable
+private fun UnopenedVotesWarning(address: String) {
+    val context = LocalContext.current
+    var votes by remember(address) { mutableIntStateOf(0) }
+    LaunchedEffect(address) { votes = withContext(Dispatchers.IO) { runCatching { SentVotes.waiting(context, votingNode(context), address).size }.getOrDefault(0) } }
+    if (votes > 0) {
+        Text(tp(R.plurals.wallet_key_votes_waiting, votes, votes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
 }

@@ -72,6 +72,13 @@ class MyAdsTest {
         assertEquals("In review · too few votes: prolong it on its page", stage(voting = voting(VotingState.CAN_BE_PROLONGED)).text)
         assertEquals(AdStage(AdStageKind.Approved, "Approved: ready to show"), stage(review = AdReview(over = true, approved = true)))
         assertEquals(AdStageKind.Rejected, stage(review = AdReview(over = true, approved = false)).kind)
+        // Over without a winner (the contract then stores no result), or terminated with nothing left: no more in review.
+        val undecided = AdStage(AdStageKind.Rejected, "The review ended without a decision")
+        assertEquals(undecided, stage(voting = voting(VotingState.ARCHIVE)))
+        assertEquals(undecided, stage(voting = voting(VotingState.TERMINATED)))
+        assertEquals(undecided, adStage("0xc0", null, null, false, BigDecimal.ZERO, now, gone = true))
+        // A result the review could not be read for is not "without a decision".
+        assertEquals(AdStageKind.InReview, stage(voting = voting(VotingState.ARCHIVE, "result" to 0)).kind)
         // A review still running is no verdict.
         assertEquals(AdStageKind.InReview, stage(review = AdReview(over = false, approved = false)).kind)
         assertEquals(AdStage(AdStageKind.Showing, "Showing · 120 iDNA burnt in 24 h"), stage(inProfile = true, burnt = "120"))

@@ -43,14 +43,18 @@ import java.io.IOException
 import java.math.BigDecimal
 import java.time.Instant
 
-/** A voting as its screen shows it: the node's view relative to the identity, the vote sent from this phone, the opened vote. */
-private data class VotingView(val voting: OracleVoting, val sent: SentVote?, val opened: Int?)
+/**
+ * A voting as its screen shows it: the node's view relative to the identity, the vote sent from this phone, the opened
+ * vote, whether the voting holds a [secret] vote of the identity, and the rewards [fund] this phone kept.
+ */
+private data class VotingView(val voting: OracleVoting, val sent: SentVote?, val opened: Int?, val secret: Boolean, val fund: BigDecimal)
 
 private fun readVotingView(context: Context, contract: String, me: String): VotingView {
     val node = votingNode(context)
     val voting = node.voting(contract, me)
     val opened = if (voting.state == VotingState.PENDING || voting.state == VotingState.OPEN) null else node.openedVote(contract, me)
-    return VotingView(voting, SentVotes.of(context, me, contract), opened)
+    val secret = voting.state in OPENING_STATES && opened == null && node.secretVote(contract, me) != null
+    return VotingView(voting, SentVotes.of(context, me, contract), opened, secret, VotingFunds.of(context, contract))
 }
 
 /** "8 Oct 2026, 18:30 (in 2 days)" ([dateFormat], as My flips). */
@@ -100,14 +104,15 @@ fun OracleVotingScreen(contract: String, me: String, onClose: () -> Unit, modifi
                 Button(onClick = { reads++ }) { Text(t(R.string.common_try_again)) }
             }
             else -> {
-                VotingDetails(view.voting, me)
-                VotingActionPills(view.voting, me) { reads++ }
+                VotingDetails(view.voting, me, view.fund)
+                VotingActionPills(view.voting, me, view.fund) { reads++ }
                 HorizontalDivider()
                 val voting = view.voting
                 val choosing = voting.canVote && pending == null
                 val canVote = choosing && busy == null
                 Options(voting, selected = option.takeIf { choosing }, choosing = choosing, enabled = canVote) { option = it }
-                yourVoteText(voting, view.sent, view.opened, ::dateText)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                yourVoteText(voting, view.sent, view.opened, view.secret, ::dateText)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                if (voting.state == VotingState.COUNTING && view.secret) OpenVote(voting, me) { reads++ }
                 when {
                     voting.state == VotingState.PENDING -> Note(t(R.string.voting_not_started_yet))
                     voting.state == VotingState.OPEN && !voting.isOracle -> Note(t(R.string.voting_not_in_committee))
@@ -168,11 +173,12 @@ private fun planVote(context: Context, me: String, contract: String, option: Int
     val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
     if (!rpc.synced()) throw IOException(t(R.string.voting_syncing_vote_later))
     val epoch = (rpc.call("dna_epoch") as JSONObject).getInt("epoch")
-    return votingNode(context).plan(me, contract, option, epoch)
+    // In lowercase, whoever wrote the address: the salt is of its text, and is made again to open the vote by hand.
+    return votingNode(context).plan(me, contract.lowercase(), option, epoch)
 }
 
 @Composable
-private fun VotingDetails(voting: OracleVoting, me: String) {
+private fun VotingDetails(voting: OracleVoting, me: String, fund: BigDecimal) {
     Text(votingTitle(voting), style = MaterialTheme.typography.titleMedium)
     if (voting.fact.desc.isNotBlank()) SelectionContainer { Text(voting.fact.desc, style = MaterialTheme.typography.bodyMedium) }
     Field(t(R.string.voting_field_state), votingStateText(voting.state))
@@ -191,8 +197,7 @@ private fun VotingDetails(voting: OracleVoting, me: String) {
     Field(t(R.string.voting_field_committee), t(R.string.voting_committee_value, voting.committeeSize, voting.quorumVotes))
     Field(t(R.string.voting_field_votes), t(R.string.voting_votes_value, voting.votesSent, voting.votes))
     if (voting.state == VotingState.PENDING) {
-        val needed = (voting.ownerDeposit ?: BigDecimal.ZERO) + (voting.rewardsFund ?: BigDecimal.ZERO)
-        Field(t(R.string.voting_field_funds), t(R.string.voting_funds_to_launch, idna(voting.balance.toPlainString()), idna(needed.toPlainString())))
+        Field(t(R.string.voting_field_funds), t(R.string.voting_funds_to_launch, idna(voting.balance.toPlainString()), idna(launchNeeds(voting, fund).toPlainString())))
     } else if (voting.state !in CLOSED_STATES) {
         Field(t(R.string.voting_field_funds), idna(voting.balance.toPlainString()))
     }

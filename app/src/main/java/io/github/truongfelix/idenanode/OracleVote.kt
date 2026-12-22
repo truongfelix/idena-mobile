@@ -71,6 +71,51 @@ fun parseSentVotes(text: String): List<SentVote> {
     return (0 until list.length()).mapNotNull { i -> list.optJSONObject(i)?.let(SentVote::fromJson) }
 }
 
+/** The states in which the node, or the person, may still have to open the identity's secret vote. */
+val OPENING_STATES = listOf(VotingState.COUNTING, VotingState.CAN_BE_PROLONGED)
+
+/** A number the contract stores in little-endian bytes, given in hex (its epoch: two bytes). */
+fun littleEndian(hex: String): Long = hexToBytes(hex).foldRight(0L) { byte, value -> (value shl 8) or (byte.toLong() and 0xff) }
+
+/** How many epochs back a vote is looked for: a prolonged voting takes a new epoch and keeps the secret votes. */
+private const val VOTE_EPOCHS = 6
+
+/** A secret vote found again: its option, and the salt that opens it. */
+data class FoundVote(val option: Int, val salt: String)
+
+/**
+ * The vote behind the hash [stored] in the voting: the salt is made again ([salt], the identity's signature for an epoch,
+ * the voting's [epoch] first, then those before) and each of [options] hashed with it ([hash], the contract's own). Null
+ * when none matches: a vote made with another salt.
+ */
+fun findVote(stored: String, epoch: Int, options: List<Int>, salt: (Int) -> String, hash: (Int, String) -> String): FoundVote? {
+    for (e in epoch downTo maxOf(0, epoch - VOTE_EPOCHS)) {
+        val made = salt(e)
+        options.firstOrNull { hash(it, made).equals(stored, ignoreCase = true) }?.let { return FoundVote(it, made) }
+    }
+    return null
+}
+
+/** The parameters of the vote itself sent now: contract_estimateCall without [maxFee], else contract_call. */
+fun openVoteParams(from: String, contract: String, vote: FoundVote, maxFee: BigDecimal?): JSONArray {
+    val params = voteParams(from, contract, vote.option, vote.salt, 0, maxFee ?: BigDecimal.ZERO)
+    params.getJSONObject(0).apply {
+        remove("broadcastBlock")
+        if (maxFee == null) remove("maxFee")
+    }
+    return params
+}
+
+/** Why the contract does not open the vote, in the screen's words; any other reason comes as the node gives it. */
+fun openVoteErrorText(error: String?): String = when (error) {
+    "too late to accept open vote" -> t(R.string.voting_open_vote_too_late)
+    "too early to accept open vote" -> t(R.string.voting_open_vote_too_early)
+    "quorum is not reachable" -> t(R.string.voting_open_vote_no_quorum)
+    "wrong vote hash" -> t(R.string.voting_open_vote_opened_already)
+    null, "" -> t(R.string.voting_error_node_refused)
+    else -> t(R.string.voting_error_node_refused_reason, error.toString())
+}
+
 /** [votes] with [vote] in place of an earlier one of the same identity and voting. */
 fun withSentVote(votes: List<SentVote>, vote: SentVote): List<SentVote> =
     votes.filterNot { it.from == vote.from && it.contract == vote.contract } + vote
@@ -100,9 +145,10 @@ fun voteConfirmText(voting: OracleVoting, plan: VotePlan, date: (Instant) -> Str
 
 /**
  * What the voting's screen says of the identity's vote: [sent] from this phone (null without one, or when it came
- * from another app), [opened] the option of its opened vote (null while secret). Null when there is nothing to say.
+ * from another app), [opened] the option of its opened vote (null while secret), [secret] whether the voting still holds
+ * its secret vote. Null when there is nothing to say.
  */
-fun yourVoteText(voting: OracleVoting, sent: SentVote?, opened: Int?, date: (Instant) -> String): String? = when {
+fun yourVoteText(voting: OracleVoting, sent: SentVote?, opened: Int?, secret: Boolean, date: (Instant) -> String): String? = when {
     opened != null -> t(R.string.voting_you_voted_open, optionText(voting, opened))
     sent != null && voting.state == VotingState.OPEN -> t(R.string.voting_secret_vote_waiting, optionText(voting, sent.option))
     sent != null && voting.state == VotingState.VOTED -> buildString {
@@ -114,12 +160,13 @@ fun yourVoteText(voting: OracleVoting, sent: SentVote?, opened: Int?, date: (Ins
         val counting = voting.countingEnd
         append(if (counting != null) t(R.string.voting_keep_sync_until, date(counting)) else t(R.string.voting_keep_sync))
     }
-    sent != null && voting.state in listOf(VotingState.COUNTING, VotingState.CAN_BE_PROLONGED) -> buildString {
+    sent != null && secret && voting.state in OPENING_STATES -> buildString {
         append(t(R.string.voting_you_voted, optionText(voting, sent.option)))
         append(" ")
         val counting = voting.countingEnd
         append(if (counting != null) t(R.string.voting_node_opens_now_until, date(counting)) else t(R.string.voting_node_opens_now))
     }
-    voting.state == VotingState.VOTED -> t(R.string.voting_voted_from_another_app)
+    voting.state == VotingState.VOTED -> t(R.string.voting_vote_not_of_this_phone)
+    secret && voting.state in OPENING_STATES -> t(R.string.voting_vote_not_opened)
     else -> null
 }

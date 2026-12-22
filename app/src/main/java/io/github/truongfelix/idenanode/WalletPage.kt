@@ -299,6 +299,7 @@ private fun LastTransactions(status: NodeStatus, done: Int) {
             .onSuccess {
                 txs = it.take(LAST_TRANSACTIONS)
                 error = null
+                if (it.any { tx -> tx.needsReceipt }) txs = withContext(Dispatchers.IO) { readReceipts(context, it) }.take(LAST_TRANSACTIONS)
             }
             .onFailure { error = it.message.toString() }
     }
@@ -340,7 +341,8 @@ private fun TransactionLine(tx: HistoryTx, address: String, names: Map<String, S
             },
         ) {
             Text(txTypeName(tx.type, tx.payload), style = MaterialTheme.typography.bodyLarge)
-            Text(listOfNotNull(other, date).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
+            val refused = if (tx.refused) t(R.string.wallet_history_refused_short) else null
+            Text(listOfNotNull(refused, other, date).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
         }
     }
 }

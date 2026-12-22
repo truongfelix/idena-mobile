@@ -151,4 +151,32 @@ class VotingActionsTest {
         assertEquals("The node refused it: insufficient funds.", actionErrorText("insufficient funds", ended, date))
         assertEquals("The node refused it.", actionErrorText(null, ended, date))
     }
+
+    @Test
+    fun aFundTheContractForgotIsSentAtTheLaunchAndSaid() {
+        val forgotten = voting(VotingState.PENDING, "balance" to "0").copy(rewardsFund = null)
+        assertEquals(0, BigDecimal("250").compareTo(launchAmount(forgotten)))
+        assertEquals(0, BigDecimal("290.00001").compareTo(launchAmount(forgotten, BigDecimal("40.00001"))))
+        // One the contract keeps is not added twice.
+        assertEquals(0, BigDecimal(160).compareTo(launchAmount(voting(VotingState.PENDING), BigDecimal(10))))
+        val text = actionConfirmText(VotingAction.Launch, forgotten, "0xme", BigDecimal("290.00001"), cost, BigDecimal("40.00001"))
+        assertEquals(true, text.startsWith("Launch “Best fruit?”? It sends 290.00001 iDNA to the voting"))
+        assertEquals(true, text.contains("\n\nThe rewards fund is the 40.00001 iDNA you chose when you published it.$fee"))
+        assertEquals(false, actionConfirmText(VotingAction.Launch, voting(VotingState.PENDING, "balance" to "300"), "0xme", BigDecimal.ZERO, cost, BigDecimal.TEN).contains("you chose"))
+    }
+
+    @Test
+    fun theKeptFundsAreReadBack() {
+        assertEquals(mapOf("0xc0" to BigDecimal("40.5")), parseFunds("""{"0xc0": "40.5", "0xc1": "0", "0xc2": "x"}"""))
+        assertEquals(emptyMap<String, BigDecimal>(), parseFunds("not json"))
+        val form = NewVotingForm(rewardsFund = BigDecimal.TEN)
+        assertEquals(true, fundIsForgotten(form))
+        assertEquals(false, fundIsForgotten(form.copy(ownerFee = 1)))
+        assertEquals(false, fundIsForgotten(NewVotingForm()))
+    }
+
+    @Test
+    fun aClosedVotingTakesNoFunds() {
+        assertEquals("The voting is closed: it takes no more funds.", actionErrorText(VOTING_CLOSED, voting(VotingState.ARCHIVE)) { "DATE" })
+    }
 }

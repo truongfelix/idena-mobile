@@ -29,6 +29,13 @@ class WalletTest {
         assertNull(parseIdna(""))
         assertNull(parseIdna("1e3"))
         assertNull(parseIdna("abc"))
+        assertEquals("no payment", BigDecimal("0"), parseIdnaOrZero("0"))
+        assertEquals(BigDecimal("2.5"), parseIdnaOrZero(" 2,5 "))
+        assertNull(parseIdnaOrZero(""))
+        assertNull(parseIdnaOrZero("-1"))
+        assertEquals("nothing is cut", "12.345678901234567891 iDNA", exactIdna(BigDecimal("12.3456789012345678910")))
+        assertEquals("0 iDNA", exactIdna(BigDecimal("0E-18")))
+        assertEquals("300 iDNA", exactIdna(BigDecimal("300")))
     }
 
     @Test

@@ -81,16 +81,16 @@ data class AdStage(val kind: AdStageKind, val text: String)
 /**
  * The stage of an ad: a draft without a review voting ([contract] empty); in the profile, showing while it has burns
  * of the last day ([burnt]); else by its review: approved, rejected (over without approval, or without a winner), not started, or in
- * review ([voting], its state and dates).
+ * review ([voting], its state and dates). [gone]: the voting was terminated and nothing of it is left to read.
  */
-fun adStage(contract: String, voting: OracleVoting?, review: AdReview?, inProfile: Boolean, burnt: BigDecimal, now: Instant): AdStage = when {
+fun adStage(contract: String, voting: OracleVoting?, review: AdReview?, inProfile: Boolean, burnt: BigDecimal, now: Instant, gone: Boolean = false): AdStage = when {
     inProfile && burnt.signum() > 0 -> AdStage(AdStageKind.Showing, t(R.string.ads_stage_showing, idna(burnt.toPlainString())))
     inProfile -> AdStage(AdStageKind.NotShowing, t(R.string.ads_stage_not_showing))
     contract.isEmpty() -> AdStage(AdStageKind.Draft, t(R.string.ads_stage_draft))
     review?.approved == true -> AdStage(AdStageKind.Approved, t(R.string.ads_stage_approved))
     review?.over == true -> AdStage(AdStageKind.Rejected, t(R.string.ads_stage_rejected))
     // Over without a winner: the contract stores no result, and [review] cannot be read.
-    voting != null && voting.state in CLOSED_STATES && voting.result == null -> AdStage(AdStageKind.Rejected, t(R.string.ads_stage_no_decision))
+    gone || voting != null && voting.state in CLOSED_STATES && voting.result == null -> AdStage(AdStageKind.Rejected, t(R.string.ads_stage_no_decision))
     voting == null -> AdStage(AdStageKind.InReview, t(R.string.ads_stage_in_review))
     voting.state == VotingState.PENDING -> AdStage(AdStageKind.ReviewNotStarted, t(R.string.ads_stage_not_started))
     else -> AdStage(AdStageKind.InReview, t(R.string.ads_stage_in_review_progress, reviewProgress(voting, now)))
