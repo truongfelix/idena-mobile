@@ -38,7 +38,7 @@ class BlankSessionTest {
         )
         for (rule in listOf(BlankRule.Hold, BlankRule.Send, null)) for (flips in lists) for (answers in given) {
             val untouched = answers == none
-            val expected = rule == BlankRule.Hold && here in flips && untouched
+            val expected = rule == BlankRule.Hold && flips.isNotEmpty() && untouched
             assertEquals("$rule ${flips.map { it.hash }} $answers", expected, holdsBack(rule, flips, answers))
         }
     }
@@ -46,7 +46,15 @@ class BlankSessionTest {
     @Test
     fun aStoryAskedAsNoneIsNoAnswer() {
         assertTrue(isBlank(listOf(here), none.choose("here", Choice.None)))
-        assertFalse(isBlank(listOf(away), none))
+    }
+
+    @Test
+    fun flipsThatDidNotLoadAreNoAnswer() {
+        assertTrue(isBlank(listOf(away), none))
+        assertTrue(holdsBack(BlankRule.Hold, listOf(away, away), none))
+        assertFalse("sent as ever where holding cannot help", holdsBack(BlankRule.Send, listOf(away), none))
+        assertFalse("answered before, its flip loading again", holdsBack(BlankRule.Hold, listOf(away), none.choose("away", Choice.Left)))
+        assertFalse(isBlank(emptyList(), none))
     }
 
     @Test

@@ -100,9 +100,12 @@ fun blankRule(short: Boolean, state: String?): BlankRule = when (state) {
     else -> BlankRule.Send
 }
 
-/** Whether nobody answered the session: flips are here, and none has a story or a mark. Without a flip nobody could. */
+/**
+ * Whether nobody answered the session: no flip has a story or a mark. So is one whose flips did not load on this phone:
+ * they mostly did for the others, and blank answers then count as wrong ones, not as flips that never were.
+ */
 fun isBlank(flips: List<Flip>, answers: Answers): Boolean =
-    flips.any { it.loaded } && answers.choiceByHash.none { it.value != Choice.None } && answers.relevanceByHash.none { it.value != Relevance.None }
+    flips.isNotEmpty() && answers.choiceByHash.none { it.value != Choice.None } && answers.relevanceByHash.none { it.value != Relevance.None }
 
 /** Whether the automatic submit is held back: only for a session nobody answered, under [BlankRule.Hold]. */
 fun holdsBack(rule: BlankRule?, flips: List<Flip>, answers: Answers): Boolean = rule == BlankRule.Hold && isBlank(flips, answers)

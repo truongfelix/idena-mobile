@@ -43,6 +43,9 @@
     <string name="validation_blank_soon">You have not answered any flip. If you choose no story, nothing will be sent.</string>
     <string name="validation_blank_soon_sent">You have not answered any flip. If you choose no story, blank answers will be sent.</string>
     <string name="validation_blank_held">Not sent: you did not answer any flip. You can still answer and submit.</string>
+    <string name="validation_none_loaded_soon">No flip has loaded yet. If you cannot choose a story, nothing will be sent.</string>
+    <string name="validation_none_loaded_soon_sent">No flip has loaded yet. If you cannot choose a story, blank answers will be sent.</string>
+    <string name="validation_none_loaded_held">Not sent: no flip loaded on this phone. If they load, you can still answer and submit.</string>
     <string name="validation_flips_loading">The flips are loading.</string>
     <string name="validation_wait_solve">Check keywords comes once every flip is solved: %1$d of %2$d.</string>
     <string name="validation_wait_answer">Submit comes once every flip has an answer: %1$d of %2$d.</string>

@@ -43,6 +43,9 @@
     <string name="validation_blank_soon">Vous n\'avez répondu à aucun flip. Sans choix de votre part, rien ne sera envoyé.</string>
     <string name="validation_blank_soon_sent">Vous n\'avez répondu à aucun flip. Sans choix de votre part, des réponses vides seront envoyées.</string>
     <string name="validation_blank_held">Non envoyé : vous n\'avez répondu à aucun flip. Vous pouvez encore répondre et envoyer.</string>
+    <string name="validation_none_loaded_soon">Aucun flip n\'est encore chargé. Si vous ne pouvez pas choisir d\'histoire, rien ne sera envoyé.</string>
+    <string name="validation_none_loaded_soon_sent">Aucun flip n\'est encore chargé. Si vous ne pouvez pas choisir d\'histoire, des réponses vides seront envoyées.</string>
+    <string name="validation_none_loaded_held">Non envoyé : aucun flip ne s\'est chargé sur ce téléphone. S\'ils se chargent, vous pouvez encore répondre et envoyer.</string>
     <string name="validation_flips_loading">Les flips se chargent.</string>
     <string name="validation_wait_solve">« Vérifier les mots-clés » apparaît une fois chaque flip résolu : %1$d sur %2$d.</string>
     <string name="validation_wait_answer">« Envoyer les réponses » apparaît une fois que chaque flip a une réponse : %1$d sur %2$d.</string>

@@ -273,11 +273,14 @@ fun Session(
             val solvable = answers.solvable(flips).size
             val blank = blankRule != null && isBlank(flips, answers)
             val lastMinute = submitAt - now <= BLANK_WARNING_MS
+            val noneLoaded = solvable == 0
             val waiting = when {
+                blank && heldBack && noneLoaded -> t(R.string.validation_none_loaded_held)
                 blank && heldBack -> t(R.string.validation_blank_held)
-                blank && lastMinute && blankRule == BlankRule.Hold -> t(R.string.validation_blank_soon)
-                blank && lastMinute -> t(R.string.validation_blank_soon_sent)
-                solvable == 0 -> t(R.string.validation_flips_loading)
+                blank && lastMinute && blankRule == BlankRule.Hold ->
+                    t(if (noneLoaded) R.string.validation_none_loaded_soon else R.string.validation_blank_soon)
+                blank && lastMinute -> t(if (noneLoaded) R.string.validation_none_loaded_soon_sent else R.string.validation_blank_soon_sent)
+                noneLoaded -> t(R.string.validation_flips_loading)
                 withKeywords -> t(R.string.validation_wait_solve, answers.solvedCount(flips), solvable)
                 else -> t(R.string.validation_wait_answer, answers.solvedCount(flips), solvable)
             }
