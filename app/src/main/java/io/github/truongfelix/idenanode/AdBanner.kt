@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -105,7 +106,7 @@ private fun bannerItems(ads: List<ChainAd>): List<BannerItem> = ads.map { Banner
 @Composable
 private fun BannerRow(item: BannerItem, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().clickable(onClick = onOpen).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (item) {
