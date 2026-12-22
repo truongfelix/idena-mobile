@@ -94,4 +94,36 @@ class NodeStartTest {
         // A long compaction outlasts the grace.
         assertEquals("Compacting the database · 25 min", notificationText(null, StartPhase.Compacting, 25 * 60_000L))
     }
+
+    @Test
+    fun aFullStorageIsSaidInPlainWords() {
+        val full = "The phone's storage is full. Free some space, then turn Sync on again."
+        assertEquals(full, startErrorText("open /data/x/CURRENT: no space left on device"))
+        assertEquals(full, startErrorText("java.io.IOException: write failed: ENOSPC (No space left on device)"))
+        assertEquals("cannot start RPC endpoint", startErrorText("cannot start RPC endpoint"))
+    }
+
+    @Test
+    fun aFailedStartTurnsSyncOffWhetherOrNotItsReasonIsWritten() {
+        val sync = folder.newFile("sync_enabled")
+        val error = File(folder.root, "start_error.txt")
+        NodeSettings.startFailed(error, sync, "why")
+        assertEquals("why", error.readText())
+        assertFalse(sync.exists())
+
+        // It cannot be written: the switch's file takes its place, empty.
+        error.delete()
+        sync.createNewFile()
+        java.nio.file.Files.createSymbolicLink(error.toPath(), File(folder.root, "gone/file").toPath())
+        NodeSettings.startFailed(error, sync, "why")
+        assertEquals("", error.readText())
+        assertFalse(sync.exists())
+    }
+
+    @Test
+    fun aNodeThatEndsSoonAfterItsStartWaitsToStartAgain() {
+        assertEquals(5_000L, startAgainDelayMs(null))
+        assertEquals(5_000L, startAgainDelayMs(3 * 60 * 60_000L))
+        assertEquals(15 * 60_000L, startAgainDelayMs(20_000L))
+    }
 }

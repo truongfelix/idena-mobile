@@ -72,6 +72,9 @@ class NodeService : Service() {
     private var watch: NodeWatch? = null
     @Volatile private var freezeHandled = false
     @Volatile private var restarting = false
+    // On the main thread: once a started node stops, until its process ends; and what the notification says.
+    private var stopping = false
+    private var shownText = StartPhase.Starting.label
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -89,13 +92,21 @@ class NodeService : Service() {
             stopNode()
             return START_NOT_STICKY
         }
-        // A null intent is Android restarting the service after ending its process. Without a key the
-        // node would create a random one that the app cannot back up: it does not start.
-        if (!NodeSettings.isSyncEnabled(this) || !NodeSettings.hasKey(this)) {
+        // Before anything else: Android ends an app whose service, started for the foreground, stops without it.
+        if (!startInForeground(notification(shownText)) && !started) {
+            // Restarted by Android in the background, where it may refuse: the alarm's start is allowed.
+            NodeRestartReceiver.startSoon(this, startAgainDelayMs(NodeSettings.runningForMs(this)))
             stopSelf()
             return START_NOT_STICKY
         }
-        startInForeground(notification(StartPhase.Starting.label))
+        // Switched on again while its process ends: Android starts the service again in a new one.
+        if (stopping) return if (NodeSettings.isSyncEnabled(this)) START_STICKY else START_NOT_STICKY
+        // A null intent is Android restarting the service after ending its process. Without a key the
+        // node would create a random one that the app cannot back up: it does not start.
+        if (!NodeSettings.isSyncEnabled(this) || !NodeSettings.hasKey(this)) {
+            stopNode()
+            return START_NOT_STICKY
+        }
         if (!started) {
             started = true
             acquireLocks()
@@ -133,14 +144,16 @@ class NodeService : Service() {
             if (starting.get()) giveApiKey(apiKey)
         }
         val error = try {
-            startNode(dir, NodeSettings.nodeConfig(apiKey, options))
+            // A node short of storage ends its process as it writes, without a word, and Android starts it again.
+            if (dir.usableSpace < MIN_FREE_BYTES) t(R.string.node_storage_full) else startNode(dir, NodeSettings.nodeConfig(apiKey, options))
+        } catch (e: Exception) {
+            "$e"
         } finally {
             starting.set(false)
         }
         if (error.isNotEmpty()) {
             Log.e(TAG, "Node start failed: $error")
-            NodeSettings.startErrorFile(this).writeText(error)
-            NodeSettings.setSyncEnabled(this, false)
+            NodeSettings.startFailed(this, startErrorText(error))
             handler.post { stopNode() }
             return
         }
@@ -236,7 +249,11 @@ class NodeService : Service() {
             }
             val text = if (restarting) t(R.string.node_restarting_frozen) else notificationText(status, startPhase, NodeSettings.runningForMs(this@NodeService))
             handler.post {
-                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
+                // A read that ends after the stop would bring the notification back, for good.
+                if (!stopping) {
+                    shownText = text
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
+                }
             }
         }
     }
@@ -271,17 +288,23 @@ class NodeService : Service() {
         if (started) {
             // The node cannot be stopped inside its process: end the process. The next start runs in
             // a new one.
-            handler.postDelayed({ Process.killProcess(Process.myPid()) }, 300)
+            stopping = true
+            handler.postDelayed({
+                getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+                Process.killProcess(Process.myPid())
+            }, 300)
         }
     }
 
-    private fun startInForeground(notification: Notification) {
+    /** False when Android refuses: from the background, but for the cases it lists (Android 12+). */
+    private fun startInForeground(notification: Notification): Boolean {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        return runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type) }
+            .onFailure { Log.w(TAG, "Not in the foreground: $it") }.isSuccess
     }
 
     @Suppress("DEPRECATION")
@@ -371,8 +394,22 @@ class NodeService : Service() {
             if (!NodeSettings.hasKey(context)) return
             // Else the last start, days ago perhaps, makes the screens say that the node does not answer.
             if (!NodeSettings.isSyncEnabled(context) || !processRuns(context)) NodeSettings.markStarting(context)
-            NodeSettings.setSyncEnabled(context, true)
+            runCatching { NodeSettings.setSyncEnabled(context, true) }.onFailure {
+                NodeSettings.startFailed(context, startErrorText("$it"))
+                return
+            }
             ContextCompat.startForegroundService(context, Intent(context, NodeService::class.java))
+        }
+
+        /**
+         * Starts the node where it should run and may not: after a restart of the phone, an update of the app, a stop by
+         * Android. Only with sync on, which it never changes; a node that runs goes on. Whether Android let it start.
+         */
+        fun startAgain(context: Context): Boolean {
+            if (!NodeSettings.isSyncEnabled(context) || !NodeSettings.hasKey(context)) return false
+            if (!processRuns(context)) NodeSettings.markStarting(context)
+            return runCatching { ContextCompat.startForegroundService(context, Intent(context, NodeService::class.java)) }
+                .onFailure { Log.w(TAG, "Node start: $it") }.isSuccess
         }
 
         fun stop(context: Context) {
@@ -399,19 +436,24 @@ class NodeService : Service() {
                         Process.killProcess(it)
                         Thread.sleep(1_000)
                     }
-                    // From the background, Android lets the app start the node only while its battery
-                    // optimization is off (the Node page says so otherwise).
-                    runCatching { start(app) }.onFailure { Log.w(TAG, "Node restart: $it") }
+                    // Refused in the background with the battery optimization on: the watchdog's alarm starts it then
+                    // ([NodeRestartReceiver]). Sync switched off meanwhile stays off.
+                    startAgain(app)
                 } finally {
                     done()
                 }
             }
         }
 
-        private const val RESTART_TIMEOUT_MS = 15_000L
+        /** How long a restart may take before it starts the node: the wait for the process to end, and its killing. */
+        const val RESTART_TIMEOUT_MS = 15_000L
 
         /** Whether the node's process runs: without it nothing of the app's listens on the RPC port. */
         fun processRuns(context: Context): Boolean = nodeProcessPid(context) != null
+
+        /** Whether the node started a short while ago, and may not answer yet. */
+        fun isStarting(context: Context): Boolean =
+            NodeSettings.isSyncEnabled(context) && processRuns(context) && NodeSettings.runningForMs(context).let { it != null && it < PEER_GRACE_MS }
 
         private fun nodeProcessPid(context: Context): Int? =
             context.getSystemService(ActivityManager::class.java).runningAppProcesses

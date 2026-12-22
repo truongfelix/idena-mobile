@@ -66,6 +66,13 @@ fun compacting(logTail: String): Boolean {
 fun startLabel(phase: StartPhase, runningForMs: Long?): String =
     if (phase == StartPhase.Compacting && runningForMs != null) t(R.string.node_phase_minutes, phase.label, runningForMs / 60_000) else phase.label
 
+/** The free storage a start needs: below it the node's databases soon fail to write. */
+const val MIN_FREE_BYTES = 50L * 1024 * 1024
+
+/** What the screens say of a start that failed with [error]: a full storage in plain words, else the node's own. */
+fun startErrorText(error: String): String =
+    if (listOf("no space left", "ENOSPC", "disk full").any { error.contains(it, ignoreCase = true) }) t(R.string.node_storage_full) else error
+
 /** The node's log, output.log in its folder (idena-go node.StartMobileNodeWithKey). */
 fun nodeLogFile(context: Context): File = File(NodeSettings.nodeDir(context), "output.log")
 

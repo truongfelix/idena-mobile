@@ -93,6 +93,7 @@
         <item quantity="other">%1$s · %2$d connexions</item>
         <item quantity="many">%1$s · %2$d connexions</item>
     </plurals>
+    <string name="node_storage_full">Le stockage du téléphone est plein. Libérez de l\'espace, puis réactivez Sync.</string>
     <string name="node_key_not_read">La clé du nœud n\'a pas été lue : %1$s</string>
     <string name="node_restarting_frozen">Redémarrage du nœud : il ne répondait plus</string>
     <string name="node_channel_name">Nœud</string>

@@ -59,6 +59,12 @@ class NodeWatch(private val startedAt: Long) {
 /** Whether the app may restart the node at [now], after its restarts at [earlier] (wall clock, ms). */
 fun restartAllowed(now: Long, earlier: List<Long>): Boolean = earlier.count { now - it in 0 until RESTART_WINDOW_MS } < MAX_RESTARTS
 
+/**
+ * How long the app waits to start again a node Android ended, started [runningForMs] before: at once, but a while for
+ * one that ended soon after its start, which may end so each time.
+ */
+fun startAgainDelayMs(runningForMs: Long?): Long = if (runningForMs != null && runningForMs < 10 * 60_000L) 15 * 60_000L else 5_000L
+
 /** The line of the Node reports section on the app's last restart of the node, from its [restarts] (wall clock, ms). */
 fun lastRestartText(restarts: List<Long>, zone: ZoneId = ZoneId.systemDefault()): String {
     val last = restarts.maxOrNull() ?: return t(R.string.node_no_restart_yet)

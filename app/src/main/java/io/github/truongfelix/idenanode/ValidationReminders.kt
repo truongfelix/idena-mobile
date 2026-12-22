@@ -183,7 +183,8 @@ object ValidationReminders {
             if (plan != saved) write(planFile(context), plan.toJson().toString())
             val step = dueReminder(Instant.now(), plan, told(context)) ?: return
             val node = when {
-                status == null -> ReminderNode.Off
+                // Just started with the phone, say: it answers in a while.
+                status == null -> if (NodeService.isStarting(context)) ReminderNode.Syncing else ReminderNode.Off
                 status.syncing -> ReminderNode.Syncing
                 else -> ReminderNode.Ready
             }
@@ -239,13 +240,18 @@ object ValidationReminders {
     private const val LATE_SECONDS = 30L
 }
 
-/** The alarm of the reminders, and what makes Android forget it: a restart of the phone, an update of the app. */
+/**
+ * The alarm of the reminders, and what makes Android forget it: a restart of the phone, an update of the app. These two
+ * end the node too: it starts again.
+ */
 class ValidationReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in setOf(ValidationReminders.ACTION_REMIND, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) return
         val pending = goAsync()
         Thread({
             try {
+                // The phone restarted, or an update ended the node: Android lets these two start it in the background.
+                if (intent.action != ValidationReminders.ACTION_REMIND) NodeService.startAgain(context.applicationContext)
                 ValidationReminders.run(context.applicationContext)
             } catch (e: Exception) {
                 Log.w("ValidationReminders", "reminder: $e")
