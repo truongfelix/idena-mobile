@@ -533,7 +533,7 @@ private fun Bubble(
     var menu by remember { mutableStateOf(false) }
     // The text as it shows: one on IPFS is known once fetched.
     var shownText by remember(message.hash) { mutableStateOf<String?>(null) }
-    val corner = if (first) 4.dp else 18.dp
+    val corner = if (first) 4.dp else 16.dp
     val shape = if (mine) RoundedCornerShape(16.dp, corner, 16.dp, 16.dp) else RoundedCornerShape(corner, 16.dp, 16.dp, 16.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (first) 6.dp else 0.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         val widest = minOf(maxWidth * 0.82f, 420.dp)

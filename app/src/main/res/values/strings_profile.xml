@@ -154,9 +154,12 @@
     <string name="socialb_title_you">%1$s (you)</string>
     <string name="socialb_identity_line">%1$s · age %2$d · stake %3$s iDNA</string>
     <string name="socialb_identity_no_answer">Identity: the node did not answer (%1$s).</string>
-    <string name="socialb_likes_line">%1$s %2$s received · %3$s given</string>
+    <string name="socialb_likes_line">Likes: %1$s received · %2$s given</string>
     <string name="socialb_tips_line">Tips: %1$s iDNA received · %2$s iDNA given</string>
-    <string name="socialb_n_following">%1$s following</string>
+    <plurals name="socialb_n_following">
+        <item quantity="one">%1$s following</item>
+        <item quantity="other">%1$s following</item>
+    </plurals>
     <string name="socialb_history_note">From the blocks scanned so far: older posts appear as the history scan goes on.</string>
     <string name="socialb_reply_to">Reply to %1$s</string>
     <string name="socialb_comment_on">Comment on %1$s</string>

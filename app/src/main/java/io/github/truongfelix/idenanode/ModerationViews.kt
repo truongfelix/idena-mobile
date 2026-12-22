@@ -373,14 +373,14 @@ private fun ModeratorDialog(dialog: ModerationDialog.Act, onDismiss: () -> Unit)
             TextButton(onClick = {
                 onDismiss()
                 access.onAction(title, reason.trim().ifEmpty { null }, call, dialog.onSent)
-            }, enabled = refusal == null && stakeKnown && !waiting && access.canAct) { Text(t(R.string.mod_continue)) }
+            }, enabled = refusal == null && stakeKnown && !waiting && access.canAct, colors = confirmColors(call.endsSomething)) { Text(t(R.string.mod_continue)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(t(R.string.common_cancel)) } },
     )
 }
 
 /**
- * Community moderation's items of a ⋯ menu for [address] (and a post's [hash]), while it is on and the account not
+ * Community moderation's items of a ⋮ menu for [address] (and a post's [hash]), while it is on and the account not
  * banned: for a moderator, Hide this post and Ban (or Unban); for everyone, Report post and Report {name}, while the
  * author is not banned already. [open] opens a dialog (the menu closes).
  */

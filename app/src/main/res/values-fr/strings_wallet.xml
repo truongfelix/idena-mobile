@@ -267,7 +267,8 @@
     <string name="wallet_invite_not_kept">L\'application n\'a pas pu garder ce code : copiez-le maintenant, il n\'est affiché qu\'une fois.</string>
     <string name="wallet_invite_copy_code">Copier le code</string>
     <string name="wallet_invite_someone">Inviter quelqu\'un</string>
-    <string name="wallet_invite_name">Nom (seulement sur ce téléphone)</string>
+    <string name="wallet_invite_name">Nom</string>
+    <string name="wallet_invite_name_note">Seulement sur ce téléphone</string>
     <string name="wallet_invite_to_code">Un code à donner en privé</string>
     <string name="wallet_invite_to_address">Une adresse</string>
     <string name="wallet_invite_address">Adresse (0x…)</string>

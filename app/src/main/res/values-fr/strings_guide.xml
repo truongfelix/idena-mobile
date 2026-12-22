@@ -8,6 +8,7 @@
     <string name="guide_row_connect">Connexion aux autres nœuds</string>
     <string name="guide_row_download">Téléchargement du réseau</string>
     <string name="guide_row_blocks">Rattrapage des derniers blocs</string>
+    <string name="guide_row_done">Terminé</string>
     <string name="guide_download_why">Votre téléphone télécharge le dernier état du réseau, pas chaque bloc depuis le début.</string>
     <string name="guide_download_why_more">Il télécharge d\'abord les en-têtes des blocs, puis cet état (un instantané) depuis un autre nœud.</string>
     <string name="guide_account">Pour utiliser Idena, créez ou importez un compte. Ne perdez jamais votre clé privée : personne d\'autre que vous ne la détient, et personne ne peut la retrouver pour vous.</string>

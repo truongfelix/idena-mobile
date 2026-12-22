@@ -438,6 +438,27 @@ class SocialTest {
     }
 
     @Test
+    fun aDetailThatEndsItsSentenceGetsNoSecondPeriod() {
+        fun text(detail: String) = confirmText(PendingPost("Delete", SocialPosting.deletePost(9), "0x1", PostFee(BigDecimal.ONE, BigDecimal.ONE), detail))
+        assertTrue(text("The post leaves.").startsWith("The post leaves. It"))
+        assertTrue(text("The post leaves").startsWith("The post leaves. It"))
+    }
+
+    @Test
+    fun onlyWhatDeletesHidesOrBansIsWrittenAsEndingSomething() {
+        val ending = listOf(
+            SocialPosting.deletePost(9), ModerationCalls.ban("0x1", 0, ""), ModerationCalls.hidePost("0x2", ""),
+            ModerationCalls.hidePosts(listOf("0x2"), ""), ModerationCalls.revokeVouches("0x1"),
+        )
+        ending.forEach { assertTrue(it.method, it.endsSomething) }
+        val others = listOf(
+            SocialPosting.post("{}"), SocialPosting.like(5), SocialPosting.like(5, like = false),
+            ModerationCalls.unban("0x1", ""), ModerationCalls.restorePost("0x2", ""), ModerationCalls.vouch("0x1"),
+        )
+        others.forEach { assertFalse(it.method, it.endsSomething) }
+    }
+
+    @Test
     fun aScanWithoutTipsIsDoneAgain() {
         val cache = SocialCache(SOCIAL_FIRST_BLOCK, SOCIAL_FIRST_BLOCK + 1, emptyList(), emptyMap(), SOCIAL_FIRST_BLOCK + 1, listOf(tip("t", a, "1", "1", "1", SOCIAL_FIRST_BLOCK + 1)))
         assertEquals(cache, SocialCache.fromJson(JSONObject(cache.toJson().toString())))

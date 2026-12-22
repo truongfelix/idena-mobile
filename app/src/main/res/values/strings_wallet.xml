@@ -266,7 +266,8 @@
     <string name="wallet_invite_not_kept">The app could not keep this code: copy it now, it is shown only once.</string>
     <string name="wallet_invite_copy_code">Copy the code</string>
     <string name="wallet_invite_someone">Invite someone</string>
-    <string name="wallet_invite_name">Name (only on this phone)</string>
+    <string name="wallet_invite_name">Name</string>
+    <string name="wallet_invite_name_note">Only on this phone</string>
     <string name="wallet_invite_to_code">A code to give privately</string>
     <string name="wallet_invite_to_address">An address</string>
     <string name="wallet_invite_address">Address (0x…)</string>

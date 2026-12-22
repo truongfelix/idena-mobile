@@ -257,7 +257,7 @@ fun RouterPortRow(model: RouterPortModel, syncEnabled: Boolean, validation: Inst
     val state = model.state
     if (state == RouterPortState.Hidden) return
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(ROUTER_PORT_TITLE, style = MaterialTheme.typography.bodyMedium)
             InfoButton(t(R.string.node_about_setting, ROUTER_PORT_TITLE)) { showInfo = true }
@@ -270,21 +270,21 @@ fun RouterPortRow(model: RouterPortModel, syncEnabled: Boolean, validation: Inst
                 val minutes = (System.currentTimeMillis() - state.startedMs) / 60_000
                 Text(routerSearchingText(state.heard, minutes), style = small, color = muted)
             }
-            is RouterPortState.NotFound -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(routerNotFoundText(state.heard), style = small, color = muted, modifier = Modifier.weight(1f))
-                LinkButton(t(R.string.router_search_again)) { model.searchAgain() }
+            is RouterPortState.NotFound -> {
+                Text(routerNotFoundText(state.heard), style = small, color = muted)
+                LinkButton(t(R.string.router_search_again), Modifier.align(Alignment.End)) { model.searchAgain() }
             }
-            is RouterPortState.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t(R.string.router_failed, state.message), style = small, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-                LinkButton(t(R.string.common_try_again)) { scope.launch { model.refresh(syncEnabled, search = true) } }
+            is RouterPortState.Failed -> {
+                Text(t(R.string.router_failed, state.message), style = small, color = MaterialTheme.colorScheme.error)
+                LinkButton(t(R.string.common_try_again), Modifier.align(Alignment.End)) { scope.launch { model.refresh(syncEnabled, search = true) } }
             }
             is RouterPortState.Found -> {
                 val view = routerPortView(state, Instant.now())
                 Text(view.text, style = small, color = muted)
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.End)) {
                     view.usePort?.let { port -> LinkButton(t(R.string.router_use_port, port)) { onUsePort(port) } }
                     if (view.canOpen) LinkButton(t(R.string.router_open_ellipsis), enabled = !model.busy) { choose = true }
-                    if (view.canClose) TextButton(enabled = !model.busy, onClick = { confirmClose = true }) { Text(t(R.string.common_close)) }
+                    if (view.canClose) LinkButton(t(R.string.common_close), enabled = !model.busy) { confirmClose = true }
                 }
                 if (choose) {
                     OpenDialog(state.gateway.name, validation, onDismiss = { choose = false }) { end ->
@@ -300,7 +300,7 @@ fun RouterPortRow(model: RouterPortModel, syncEnabled: Boolean, validation: Inst
                             Text(t(R.string.router_close_text))
                         },
                         confirmButton = {
-                            TextButton(onClick = { confirmClose = false; scope.launch { model.close(state) } }) { Text(t(R.string.router_close_port)) }
+                            TextButton(onClick = { confirmClose = false; scope.launch { model.close(state) } }, colors = dangerText()) { Text(t(R.string.router_close_port)) }
                         },
                         dismissButton = { TextButton(onClick = { confirmClose = false }) { Text(t(R.string.common_cancel)) } },
                     )

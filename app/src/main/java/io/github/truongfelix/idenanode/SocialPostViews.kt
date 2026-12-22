@@ -25,6 +25,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,9 +89,10 @@ fun PostHeader(
     val identity = states[call.author]?.among(call.author, LocalVouched.current)
     val styles = addressLinkStyles()
     val palette = statusPalette()
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    // With large fonts the name keeps its line: what stands beside it goes under it.
+    val below = largeFonts()
     if (compact) {
-        // The feed's one line, as Reddit's: avatar, name, state, time, and ⋯ on the right; the name is cut first.
+        // The feed's one line, as Reddit's: avatar, name, state, time, and ⋮ on the right; the name is cut first.
         Row(verticalAlignment = Alignment.CenterVertically) {
           Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             PersonAvatar(call.author, 32.dp, Modifier.clickable { onProfile(call.author) })
@@ -103,20 +105,18 @@ fun PostHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            identity?.let {
-                Text(
-                    "  ·  " + it.status,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette(it.colorKey),
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                )
+            if (!below) {
+                identity?.let { StatusText("  ·  " + it.status, palette(it.colorKey)) }
+                BannedLabel(call.author)
+                TimeText("  ·  " + ago(call.time))
             }
-            BannedLabel(call.author)
-            Text("  ·  " + ago(call.time), style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, softWrap = false)
           }
           PostMenuButton(call)
+        }
+        if (below) Row(Modifier.padding(start = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            identity?.let { StatusText(it.status + "  ·  ", palette(it.colorKey)) }
+            TimeText(ago(call.time))
+            BannedLabel(call.author)
         }
         return
     }
@@ -146,7 +146,7 @@ fun PostHeader(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(ago(call.time), style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, softWrap = false)
+                if (!below) TimeText(ago(call.time))
                 PostMenuButton(call)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -161,11 +161,22 @@ fun PostHeader(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (below) TimeText((if (identity != null) "  ·  " else "") + ago(call.time))
                 BannedLabel(call.author)
             }
         }
     }
 }
+
+/** The state of a post's author, in the state's color. */
+@Composable
+private fun StatusText(text: String, color: Color) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+
+/** How long ago a post was written. */
+@Composable
+private fun TimeText(text: String) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
 
 /**
  * A post of the feed: its start and its actions ([ActionBar]); a tap on the text or on the answers opens the thread, a tap

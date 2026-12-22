@@ -179,7 +179,7 @@ private fun copyAsDraft(context: Context, ad: MyAd): String {
     return copy.id
 }
 
-/** An ad in the list: thumbnail, title, line, stage; its next step and the ⋯ menu. [sending]: the step of its review being sent, which leaves only its preview. */
+/** An ad in the list: thumbnail, title, line, stage; its next step and the ⋮ menu. [sending]: the step of its review being sent, which leaves only its preview. */
 @Composable
 private fun AdCard(ad: MyAd, sending: String?, onAction: (AdAction) -> Unit) {
     var menu by remember { mutableStateOf(false) }

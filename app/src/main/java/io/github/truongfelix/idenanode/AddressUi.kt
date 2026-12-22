@@ -3,9 +3,11 @@ package io.github.truongfelix.idenanode
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
@@ -118,11 +120,16 @@ val CopyIcon: ImageVector = ImageVector.Builder("Copy", 24.dp, 24.dp, 24f, 24f).
     fill = SolidColor(Color.Black),
 ).build()
 
-/** A small round icon button ([size] high, for dense rows): [icon] tinted [tint]. */
+/** The least a finger needs. */
+private val TOUCH_SIZE = 48.dp
+
+/** A small round icon button ([size] high, for dense rows; 48 dp to the finger, over what is around it): [icon] tinted [tint]. */
 @Composable
-fun SmallIconButton(icon: ImageVector, description: String, tint: Color, size: Dp = 32.dp, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = description, Modifier.size(size * 0.6f), tint = tint)
+fun SmallIconButton(icon: ImageVector, description: String, tint: Color, size: Dp = 32.dp, iconSize: Dp = size * 0.6f, onClick: () -> Unit) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.requiredSize(TOUCH_SIZE).clip(CircleShape).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = description, Modifier.size(iconSize), tint = tint)
+        }
     }
 }
 

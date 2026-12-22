@@ -421,6 +421,7 @@ private fun SendDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.wallet_balance_line, idna(status.balance)), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
                     value = to,
                     onValueChange = { to = it.trim() },
                     label = { Text(t(R.string.wallet_send_to)) },
@@ -446,6 +447,7 @@ private fun SendDialog(
                     Text(t(R.string.wallet_own_address), style = MaterialTheme.typography.bodySmall)
                 }
                 OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
                     value = amountText,
                     onValueChange = { amountText = it },
                     label = { Text(t(R.string.wallet_amount)) },
@@ -455,6 +457,7 @@ private fun SendDialog(
                 )
                 if (tooMuch) Text(t(R.string.wallet_too_much), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
                     value = comment,
                     onValueChange = { comment = it },
                     label = { Text(t(R.string.wallet_comment)) },
@@ -535,6 +538,7 @@ private fun StakeDialog(status: NodeStatus, onDismiss: () -> Unit, onNext: (BigD
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.wallet_balance_line, idna(status.balance)), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
                     value = amountText,
                     onValueChange = { amountText = it },
                     label = { Text(t(R.string.wallet_stake_amount)) },

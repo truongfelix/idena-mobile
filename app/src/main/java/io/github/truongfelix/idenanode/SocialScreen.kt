@@ -574,7 +574,7 @@ fun SocialScreen(
                             model.sending.send(pending)
                         }
                     }
-                }) { Text(t(R.string.common_send)) }
+                }, colors = confirmColors(pending.call.endsSomething)) { Text(t(R.string.common_send)) }
             },
             dismissButton = { TextButton(onClick = { model.sending.confirm = null }) { Text(t(R.string.common_cancel)) } },
         )

@@ -22,7 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /*
- * Muting an account (⋮ on its profile, ⋯ on its posts) and the Social setting "Pictures in posts": what leaves the
+ * Muting an account (⋮ on its profile, ⋮ on its posts) and the Social setting "Pictures in posts": what leaves the
  * feeds only ([Hiding.leavesFeeds]). Decided with the user (2026-10-17, B-56): a mute keeps the muted account's likes,
  * replies and tips on your posts notifying you and their messages arriving, and their profile still lists their posts.
  */

@@ -8,6 +8,7 @@
     <string name="guide_row_connect">Connecting to other nodes</string>
     <string name="guide_row_download">Downloading the network</string>
     <string name="guide_row_blocks">Catching up with the latest blocks</string>
+    <string name="guide_row_done">Done</string>
     <string name="guide_download_why">Your phone downloads the network\'s latest state, not every block since the start.</string>
     <string name="guide_download_why_more">It first downloads the block headers, then that state (a snapshot) from another node.</string>
     <string name="guide_account">To use Idena, create or import an account. Never lose your private key: no one holds it but you, and no one can recover it for you.</string>

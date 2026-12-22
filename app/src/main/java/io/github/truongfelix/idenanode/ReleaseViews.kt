@@ -54,7 +54,7 @@ fun ReleaseRow() {
         // With large fonts the words take the icon's place.
         val icon = !largeFonts()
         if (icon) Icon(AppIcons.Phone, contentDescription = null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f).padding(start = if (icon) 14.dp else 0.dp, end = 8.dp)) {
+        Column(Modifier.weight(1f).padding(start = if (icon) 16.dp else 0.dp, end = 8.dp)) {
             Text(t(R.string.release_title), style = MaterialTheme.typography.bodyLarge)
             Text(t(R.string.release_line), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

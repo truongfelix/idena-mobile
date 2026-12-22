@@ -274,13 +274,13 @@ private fun ProfileHeader(
         val counts = MaterialTheme.typography.bodyMedium
         Row(verticalAlignment = Alignment.CenterVertically) {
             LineIcon(Icons.Filled.Favorite, likedColor())
-            Text(t(R.string.socialb_likes_line, "", blockNumber.format(profile.likesReceived), blockNumber.format(profile.likes.size)).trim(), style = counts)
+            Text(t(R.string.socialb_likes_line, blockNumber.format(profile.likesReceived), blockNumber.format(profile.likes.size)), style = counts)
         }
         Text(t(R.string.socialb_tips_line, tipText(profile.tipsReceived), tipText(profile.tipsGiven)), style = counts)
         mine?.let {
             FlowRow {
                 LineIcon(Icons.Filled.Star)
-                Text(t(R.string.socialb_n_following, blockNumber.format(it.people)), Modifier.clickable { it.onFollowing(false) }, style = counts, fontWeight = FontWeight.Medium)
+                Text(tp(R.plurals.socialb_n_following, it.people, blockNumber.format(it.people)), Modifier.clickable { it.onFollowing(false) }, style = counts, fontWeight = FontWeight.Medium)
                 Text(" · ", style = counts)
                 Text(tp(R.plurals.socialb_n_topics, it.topics, it.topics), Modifier.clickable { it.onFollowing(true) }, style = counts, fontWeight = FontWeight.Medium)
             }

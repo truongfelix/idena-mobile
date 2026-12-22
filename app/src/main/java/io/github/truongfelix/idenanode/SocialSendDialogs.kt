@@ -34,7 +34,7 @@ private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.
  * stored by an earlier try), then the call.
  */
 fun confirmText(pending: PendingPost): String = buildString {
-    pending.detail?.let { append(it).append(". ") }
+    pending.detail?.let { append(it.removeSuffix(".")).append(". ") }
     // Who can read a message of contract v7, by its kind; anything else is public.
     append(
         when (pending.privacy) {

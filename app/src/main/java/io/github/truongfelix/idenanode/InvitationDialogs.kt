@@ -88,15 +88,18 @@ fun NewInviteDialog(status: NodeStatus, people: Map<String, Person>, onDismiss: 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
                     value = name,
                     onValueChange = { name = it.take(Person.MAX_NAME) },
                     label = { Text(t(R.string.wallet_invite_name)) },
+                    supportingText = { Text(t(R.string.wallet_invite_name_note)) },
                     singleLine = true,
                 )
                 Choice(t(R.string.wallet_invite_to_code), selected = !toAddress) { toAddress = false }
                 Choice(t(R.string.wallet_invite_to_address), selected = toAddress) { toAddress = true }
                 if (toAddress) {
                     OutlinedTextField(
+                        modifier = Modifier.fillMaxWidth(),
                         value = to,
                         onValueChange = { to = it.trim() },
                         label = { Text(t(R.string.wallet_invite_address)) },
@@ -153,6 +156,7 @@ fun SpoilDialog(onDismiss: () -> Unit, onSpoil: (String) -> Unit) {
                 )
                 if (text.isNotBlank()) SecretScreen()
                 OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
                     value = text,
                     onValueChange = { text = it },
                     label = { Text(t(R.string.wallet_invite_code)) },

@@ -118,6 +118,10 @@ data class SocialCall(
     val args: List<Pair<String, String>>? = null,
 )
 
+/** Whether the call deletes, hides or bans: its Send is written in the error color. */
+val SocialCall.endsSomething: Boolean
+    get() = method in setOf("deletePost", "banTransaction", "banTransactions", "ban", "revokeVouches")
+
 /** [call]'s arguments for contract_call: its own formats, its JSON argument as a string, or none. */
 fun callArgList(call: SocialCall): JSONArray {
     call.args?.let { list ->

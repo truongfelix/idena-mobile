@@ -3,9 +3,11 @@ package io.github.truongfelix.idenanode
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -18,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -107,7 +110,7 @@ fun VotingActionPills(voting: OracleVoting, me: String, fund: BigDecimal, onDone
 
     val actions = votingActions(voting, checks)
     if (actions.isNotEmpty()) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             actions.forEach { action ->
                 OutlinedButton(
                     onClick = {
@@ -118,6 +121,7 @@ fun VotingActionPills(voting: OracleVoting, me: String, fund: BigDecimal, onDone
                         }
                     },
                     enabled = busy == null,
+                    colors = if (action == VotingAction.Terminate) dangerOutlined() else ButtonDefaults.outlinedButtonColors(),
                 ) { Text(actionLabel(action, voting, checks)) }
             }
         }
@@ -146,7 +150,7 @@ fun VotingActionPills(voting: OracleVoting, me: String, fund: BigDecimal, onDone
                             send(ready)
                         }
                     }
-                }) { Text(actionLabel(ready.action, voting, checks)) }
+                }, colors = confirmColors(ready.action == VotingAction.Terminate)) { Text(actionLabel(ready.action, voting, checks)) }
             },
             dismissButton = { TextButton(onClick = { planned = null }) { Text(t(R.string.common_cancel)) } },
         )
@@ -165,6 +169,7 @@ private fun AddFundsDialog(onDismiss: () -> Unit, onNext: (BigDecimal) -> Unit) 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.voting_add_funds_note), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
                     value = text,
                     onValueChange = { text = it },
                     label = { Text(t(R.string.voting_amount_idna)) },

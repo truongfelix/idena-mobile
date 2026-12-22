@@ -13,11 +13,15 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
@@ -154,7 +160,8 @@ fun ScreenFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     PageFade(Unit, modifier.fillMaxSize().semantics { paneTitle = title }, atFirst = true) {
-        Column(Modifier.fillMaxSize()) {
+        // The screen already keeps clear of the system bars; the keyboard covers none of its fields.
+        Column(Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.systemBars).imePadding()) {
             PageHeader(title, onClose, closes = closes, actionsBelow = largeFonts(), actions = actions)
             Column(
                 Modifier.weight(1f).fillMaxWidth().then(if (scroll != null) Modifier.verticalScroll(scroll) else Modifier)
@@ -235,7 +242,9 @@ fun LinkButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = t
 /** A text button that folds and unfolds what is under it. */
 @Composable
 fun FoldButton(text: String, open: Boolean, onClick: () -> Unit) {
-    TextButton(onClick, shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(vertical = 8.dp)) {
+    // A screen reader says whether it is unfolded.
+    val folds = Modifier.semantics { if (open) collapse { onClick(); true } else expand { onClick(); true } }
+    TextButton(onClick, folds, shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(vertical = 8.dp)) {
         Text(text)
         Icon(if (open) AppIcons.Fold else AppIcons.Unfold, contentDescription = null, Modifier.padding(start = 4.dp).size(20.dp))
     }
@@ -244,6 +253,10 @@ fun FoldButton(text: String, open: Boolean, onClick: () -> Unit) {
 /** A text button that deletes, blocks or ends something. */
 @Composable
 fun dangerText(): ButtonColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+
+/** [dangerText] for the one button of several questions, some of which end something ([danger]). */
+@Composable
+fun confirmColors(danger: Boolean): ButtonColors = if (danger) dangerText() else ButtonDefaults.textButtonColors()
 
 /** An outlined button that deletes, blocks or ends something. */
 @Composable

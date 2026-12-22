@@ -175,7 +175,7 @@ fun mainAction(stage: AdStageKind): Pair<String, AdAction> = when (stage) {
 }
 
 /**
- * The card's ⋯ menu: the preview, editing a draft, its voting, deleting a draft or a rejected ad (only the phone's
+ * The card's ⋮ menu: the preview, editing a draft, its voting, deleting a draft or a rejected ad (only the phone's
  * copy: nothing is sent), and taking a campaign (an ad in the profile) out of the profile. An ad with a review running
  * or approved keeps its copy, which holds its voting.
  */

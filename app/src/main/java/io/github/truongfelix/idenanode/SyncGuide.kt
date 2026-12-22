@@ -180,7 +180,7 @@ fun SyncGuideCard(guide: SyncGuide, state: ScreenState, stepMinutes: Long, onSyn
             val current = i == guide.step.row
             Row {
                 Box(Modifier.padding(end = 12.dp).size(24.dp), contentAlignment = Alignment.Center) {
-                    if (i < guide.step.row) Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(20.dp), tint = Health.Good.color())
+                    if (i < guide.step.row) Icon(Icons.Filled.Check, contentDescription = t(R.string.guide_row_done), Modifier.size(20.dp), tint = Health.Good.color())
                     else StatusDot(if (current) Health.Warn else Health.Off, size = 10)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

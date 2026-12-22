@@ -217,6 +217,7 @@ fun MiningDialog(mining: MiningActionState, scope: CoroutineScope, onChanged: su
                         }
                     },
                     enabled = selected != MiningChange.Delegate || poolValid,
+                    colors = confirmColors(selected == MiningChange.Stop),
                 ) { Text(t(R.string.common_send)) }
             },
             dismissButton = { TextButton(onClick = { mining.change = null }) { Text(t(R.string.common_cancel)) } },

@@ -163,9 +163,13 @@
     <string name="socialb_title_you">%1$s (vous)</string>
     <string name="socialb_identity_line">%1$s · âge %2$d · stake %3$s iDNA</string>
     <string name="socialb_identity_no_answer">Identité : le nœud n\'a pas répondu (%1$s).</string>
-    <string name="socialb_likes_line">%1$s %2$s reçus · %3$s donnés</string>
-    <string name="socialb_tips_line">Pourboires : %1$s iDNA reçus · %2$s iDNA donnés</string>
-    <string name="socialb_n_following">%1$s abonnements</string>
+    <string name="socialb_likes_line">J\'aime reçus : %1$s · donnés : %2$s</string>
+    <string name="socialb_tips_line">Pourboires reçus : %1$s iDNA · donnés : %2$s iDNA</string>
+    <plurals name="socialb_n_following">
+        <item quantity="one">%1$s abonnement</item>
+        <item quantity="other">%1$s abonnements</item>
+        <item quantity="many">%1$s abonnements</item>
+    </plurals>
     <string name="socialb_history_note">D\'après les blocs analysés jusqu\'ici : les publications plus anciennes apparaissent à mesure que l\'analyse de l\'historique avance.</string>
     <string name="socialb_reply_to">Réponse à %1$s</string>
     <string name="socialb_comment_on">Commentaire sur %1$s</string>

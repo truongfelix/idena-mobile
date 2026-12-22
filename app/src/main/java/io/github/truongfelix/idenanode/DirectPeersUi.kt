@@ -99,7 +99,7 @@ fun DirectPeersSection(state: ScreenState, onChanged: () -> Unit) {
                     NodeSettings.setDirectPeers(context, peers.filter { it.id != peer.id })
                     removing = null
                     onChanged()
-                }) { Text(t(R.string.common_remove)) }
+                }, colors = dangerText()) { Text(t(R.string.common_remove)) }
             },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(t(R.string.common_cancel)) } },
         )
