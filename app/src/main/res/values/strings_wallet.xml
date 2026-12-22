@@ -63,7 +63,7 @@
     <string name="wallet_key_imported_restart">Key imported. The node restarts with it: a few minutes to open its databases and find peers.</string>
     <string name="wallet_key_imported_restart_risk">Key imported. The node restarts with it: a few minutes to open its databases and find peers. %1$s</string>
     <string name="wallet_key_keeps_node_note">This phone\'s node code and Direct peers stay: they belong to the phone, not the account.</string>
-    <string name="wallet_key_mining_warning">This identity mines on this phone. Switch \"Mine on this phone\" off first and wait until it is done: an identity left mining with no node is taken offline by the network, with an 8-hour mining penalty.</string>
+    <string name="wallet_key_mining_warning">This identity mines on this phone. First switch “Mine on this phone” off and wait until it is done: otherwise the network takes it offline, with an 8-hour mining penalty.</string>
     <!-- The phone's lock, asked before iDNA leaves the wallet and before the key is backed up (PhoneLock.kt). -->
     <string name="wallet_lock_title">Confirm it is you</string>
     <string name="wallet_lock_send">To send iDNA</string>
@@ -117,7 +117,7 @@
     <string name="wallet_send_final">A transfer cannot be undone: check the address.</string>
     <string name="wallet_comment">Comment (optional)</string>
     <string name="wallet_comment_example">For example, an invoice number</string>
-    <string name="wallet_comment_note">Anyone can read it on the chain. A longer comment costs a slightly higher fee.</string>
+    <string name="wallet_comment_note">Anyone can read it on the blockchain. A longer comment costs a slightly higher fee.</string>
     <string name="wallet_comment_too_long">The comment is too long: %1$d bytes at most.</string>
     <string name="wallet_send_comment_line">Comment: %1$s</string>
     <string name="wallet_name_looking">Looking up @%1$s…</string>
@@ -126,10 +126,11 @@
     <string name="wallet_name_not_standing">The holder of @%1$s is neither validated nor vouched for: the name is hidden and may change hands. Send to an address.</string>
     <string name="wallet_stake_amount">Amount to stake (iDNA)</string>
     <string name="wallet_stake_change">Stake: %1$s → %2$s</string>
-    <string name="wallet_stake_threshold">A validated identity needs at least %1$s of stake to count as an approved validator (block committees) and to send its evidence map; below it the node calls it discriminated.</string>
+    <string name="wallet_stake_threshold">With less than %1$s of stake, a validated identity does not count as an approved validator.</string>
+    <string name="wallet_stake_threshold_more">It then takes no part in the committees that check the blocks and does not send its evidence map at the validation. The node calls such an identity discriminated.</string>
     <string name="wallet_stake_below">Your stake would still be below it.</string>
     <string name="wallet_stake_no_withdraw">Stake cannot be withdrawn: it only returns to the balance (without locked stake) if the identity is terminated.</string>
-    <string name="wallet_stake_all_burnt">As a %1$s, if the identity misses or fails the next validation it is killed and all its stake is burnt, including what you add now.</string>
+    <string name="wallet_stake_all_burnt">As a %1$s, if the identity misses or fails the next validation it is killed and all its stake is burned, including what you add now.</string>
     <string name="wallet_stake_kept_missed">If the identity misses the next validation, it keeps %1$s (%2$s).</string>
     <string name="wallet_stake_kept_failed">If it fails it, it keeps %1$s (%2$s).</string>
     <string name="wallet_identity_task_shuffling">Shuffling flips…</string>
@@ -161,7 +162,7 @@
     <string name="wallet_history_tx_send">Transfer</string>
     <string name="wallet_history_tx_activation">Invitation activated</string>
     <string name="wallet_history_tx_invite">Invitation issued</string>
-    <string name="wallet_history_tx_kill_invitee">Invitation terminated</string>
+    <string name="wallet_history_tx_kill_invitee">Invitation cancelled</string>
     <string name="wallet_history_tx_kill">Identity terminated</string>
     <string name="wallet_history_tx_kill_delegator">Delegator removed</string>
     <string name="wallet_history_tx_submit_flip">Flip submitted</string>
@@ -186,17 +187,18 @@
     <string name="wallet_history_reason_not_validated">not validated</string>
     <string name="wallet_history_reason_missed">validation missed</string>
     <string name="wallet_history_reason_grades_ignored">grades ignored</string>
-    <string name="wallet_history_tab_ceremonies">Ceremonies</string>
+    <string name="wallet_history_tab_ceremonies">Validations</string>
     <string name="wallet_history_tab_transactions">Transactions</string>
     <string name="wallet_history_tab_mining">Mining</string>
     <string name="wallet_history_title">History</string>
-    <string name="wallet_history_finding">Your node is still finding its past ceremonies in its stored blocks; the list fills in by itself.</string>
-    <string name="wallet_history_no_validation">No validation of this account in the ceremonies your node knows.</string>
-    <string name="wallet_history_ceremonies_note">Your node keeps the result of every ceremony since its first block, and the score, flips and rewards of the ceremonies it applied itself (from this version on). Tap a ceremony with a report to see it.</string>
+    <string name="wallet_history_finding">Your node is still looking for its past validations; the list fills in by itself.</string>
+    <string name="wallet_history_no_validation">Your node knows of no validation of this account.</string>
+    <string name="wallet_history_ceremonies_note">Tap a validation with a report to see it.</string>
+    <string name="wallet_history_ceremonies_note_more">Your node keeps the result of every validation since its first block. It has the score, flips and rewards only of the validations it applied itself (from this version on).</string>
     <string name="wallet_history_validated">Validated</string>
     <string name="wallet_history_not_validated">Not validated</string>
     <string name="wallet_history_no_identity">No identity</string>
-    <string name="wallet_history_failed">Ceremony failed</string>
+    <string name="wallet_history_failed">Validation failed for everyone</string>
     <string name="wallet_history_unknown">Result unknown</string>
     <string name="wallet_history_epoch">Epoch %1$d</string>
     <string name="wallet_history_score">Score %1$s of %2$d</string>
@@ -207,7 +209,7 @@
     <string name="wallet_history_rewards">Rewards %1$s</string>
     <string name="wallet_history_rewards_missed">Rewards %1$s, %2$s missed</string>
     <string name="wallet_history_tap_report">Tap for the report</string>
-    <string name="wallet_history_not_candidate">Not a candidate of this ceremony.</string>
+    <string name="wallet_history_not_candidate">Not a candidate for this validation.</string>
     <string name="wallet_history_short">Short</string>
     <string name="wallet_history_long">Long</string>
     <string name="wallet_history_session_points">%1$s of %2$d (%3$d answers)</string>
@@ -253,7 +255,7 @@
     <string name="wallet_invite_address_note">The address must have no identity yet; they accept the invitation in their Idena app.</string>
     <string name="wallet_invite_no_fee_uses">No fee. It uses one of your invitations.</string>
     <string name="wallet_invite_spoil_title">Spoil a public code</string>
-    <string name="wallet_invite_spoil_text">An invitation code shared publicly is taken by bots. Spoiling it activates it to a random address: it is wasted, and people learn to share codes privately. No fee.</string>
+    <string name="wallet_invite_spoil_text">Bots take invitation codes shared publicly. Spoiling one activates it to a random address: it is wasted, and people learn to share codes privately. No fee.</string>
     <string name="wallet_invite_code">Invitation code</string>
     <string name="wallet_invite_spoil">Spoil</string>
     <string name="wallet_invite_accepted">Invitation accepted: the identity is a candidate for the next validation.</string>
@@ -262,7 +264,7 @@
     <string name="wallet_invite_you_are_invited">You are invited to Idena. Accept the invitation to take part in the next validation as a candidate.</string>
     <string name="wallet_invite_accept_later">The invitation can be accepted once the validation is over.</string>
     <string name="wallet_invite_accept">Accept the invitation</string>
-    <string name="wallet_invite_accept_text">The node sends the activation transaction of your address. Your identity becomes a candidate: take part in the next validation to become a Newbie.</string>
+    <string name="wallet_invite_accept_text">Your identity becomes a candidate: take part in the next validation to become a Newbie. The node sends the activation transaction of your address.</string>
     <string name="wallet_invite_activating">Activating…</string>
     <string name="wallet_invite_code_refused">The node refused the code: %1$s</string>
     <string name="wallet_invite_activated_waiting">Activated: waiting for a block…</string>

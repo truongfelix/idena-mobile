@@ -170,7 +170,7 @@ fun SyncGuideCard(guide: SyncGuide, state: ScreenState, stepMinutes: Long, onSyn
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(t(R.string.guide_title), style = MaterialTheme.typography.titleMedium)
-        Text(t(R.string.guide_intro), style = MaterialTheme.typography.bodyMedium, color = muted)
+        LearnMore(t(R.string.guide_intro), t(R.string.guide_intro_more), style = MaterialTheme.typography.bodyMedium, color = muted)
         val rows = listOf(R.string.guide_row_account, R.string.guide_row_connect, R.string.guide_row_download, R.string.guide_row_blocks)
         rows.forEachIndexed { i, row ->
             val current = i == guide.step.row
@@ -187,7 +187,7 @@ fun SyncGuideCard(guide: SyncGuide, state: ScreenState, stepMinutes: Long, onSyn
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(t(row), style = MaterialTheme.typography.bodyLarge, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal, color = if (i > guide.step.row) muted else MaterialTheme.colorScheme.onSurface)
                     if (current) guide.line?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                    if (current && i == 2) Text(t(R.string.guide_download_why), style = MaterialTheme.typography.bodySmall, color = muted)
+                    if (current && i == 2) LearnMore(t(R.string.guide_download_why), t(R.string.guide_download_why_more), color = muted)
                 }
             }
         }
@@ -205,8 +205,11 @@ fun SyncGuideCard(guide: SyncGuide, state: ScreenState, stepMinutes: Long, onSyn
             GuideStep.Reading -> Text(t(R.string.guide_reading), style = MaterialTheme.typography.bodyMedium)
             else -> Unit
         }
-        guide.hints.filter { it != GuideHint.Background }.forEach { Text(it.text(stepMinutes), style = MaterialTheme.typography.bodyMedium) }
-        if (GuideHint.PriorityPeers in guide.hints) OutlinedButton(onClick = { onPage(AppPage.Advanced) }) { Text(t(R.string.node_advanced_open)) }
+        guide.hints.filter { it != GuideHint.Background && it != GuideHint.PriorityPeers }.forEach { Text(it.text(stepMinutes), style = MaterialTheme.typography.bodyMedium) }
+        if (GuideHint.PriorityPeers in guide.hints) {
+            LearnMore(GuideHint.PriorityPeers.text(stepMinutes), t(R.string.guide_priority_peers_more), title = t(R.string.node_direct_peers_title), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = { onPage(AppPage.Advanced) }) { Text(t(R.string.node_advanced_open)) }
+        }
         if (GuideHint.Background in guide.hints) {
             Text(GuideHint.Background.text(stepMinutes), style = MaterialTheme.typography.bodyMedium)
             BackgroundSettings(state)

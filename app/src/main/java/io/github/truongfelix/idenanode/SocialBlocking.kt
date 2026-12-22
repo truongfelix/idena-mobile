@@ -276,9 +276,8 @@ fun HiddenWordsView(model: SocialModel, modifier: Modifier = Modifier) {
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item { Text(t(R.string.socialb_hidden_words), style = MaterialTheme.typography.titleLarge) }
         item {
-            Text(
-                t(R.string.socialb_hidden_words_note),
-                style = MaterialTheme.typography.bodySmall,
+            LearnMore(
+                t(R.string.socialb_hidden_words_note), t(R.string.socialb_hidden_words_note_more), title = t(R.string.socialb_hidden_words),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

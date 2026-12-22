@@ -655,7 +655,7 @@ private fun FramesStep(draft: FlipDraft, words: List<Keyword>, update: (FlipDraf
             onDismissRequest = { askSearch = false },
             title = { Text(t(R.string.flip_search_ask_title)) },
             text = {
-                Text(t(R.string.flip_search_ask_text))
+                LearnMore(t(R.string.flip_search_ask_text), t(R.string.flip_search_ask_text_more), style = MaterialTheme.typography.bodyMedium)
             },
             confirmButton = {
                 TextButton(onClick = { askSearch = false; searchOn = true; FlipDraftStore.setSearchOn(context, true) }) { Text(t(R.string.flip_turn_on)) }
@@ -825,10 +825,7 @@ private fun ShuffleStep(
     var noiseOf by remember { mutableStateOf<Int?>(null) }
     val valid = isValidShuffle(shuffled, draft.antiAi)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            t(R.string.flip_shuffle_help),
-            style = MaterialTheme.typography.bodySmall,
-        )
+        LearnMore(t(R.string.flip_shuffle_help), t(R.string.flip_shuffle_help_more))
         (0 until FLIP_FRAMES).forEach { i ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FrameImage(

@@ -88,7 +88,7 @@ fun ReleaseDialogs(hasKey: Boolean) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text(t(R.string.release_ask_title)) },
-            text = { Text(t(R.string.release_ask_text)) },
+            text = { LearnMore(t(R.string.release_ask_text), t(R.string.release_ask_text_more), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = { TextButton(onClick = { answer(true) }) { Text(t(R.string.release_ask_yes)) } },
             dismissButton = { TextButton(onClick = { answer(false) }) { Text(t(R.string.release_ask_no)) } },
         )

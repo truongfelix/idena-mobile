@@ -550,10 +550,7 @@ private fun StakeDialog(status: NodeStatus, onDismiss: () -> Unit, onNext: (BigD
                 Text(t(R.string.wallet_stake_change, idna(status.stake), idna(preview.newStake.toPlainString())), style = MaterialTheme.typography.bodyMedium)
                 StakeProtection(status, preview)
                 threshold?.let {
-                    Text(
-                        t(R.string.wallet_stake_threshold, idna(it.toPlainString())),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    LearnMore(t(R.string.wallet_stake_threshold, idna(it.toPlainString())), t(R.string.wallet_stake_threshold_more))
                     if (preview.belowThreshold) {
                         Text(t(R.string.wallet_stake_below), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }

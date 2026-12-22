@@ -335,7 +335,7 @@ private fun TerminateButton(me: String, invitee: String, name: String, onDone: (
                     }
                 }) { Text(t(R.string.profile_terminate)) }
             },
-            dismissButton = { TextButton(onClick = { fee = null }) { Text(t(R.string.common_cancel)) } },
+            dismissButton = { TextButton(onClick = { fee = null }) { Text(t(R.string.common_back)) } },
         )
     }
 }

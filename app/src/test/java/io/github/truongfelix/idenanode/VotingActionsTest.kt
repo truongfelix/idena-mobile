@@ -102,30 +102,30 @@ class VotingActionsTest {
             actionConfirmText(VotingAction.Launch, voting(VotingState.PENDING, "balance" to "300"), "0xme", BigDecimal.ZERO, cost),
         )
         assertEquals(
-            "Prolong “Best fruit?”? The contract draws a new committee for it.$fee",
+            "Prolong “Best fruit?”? A new committee is drawn for it.$fee",
             actionConfirmText(VotingAction.Prolong, voting(VotingState.CAN_BE_PROLONGED), "0xme", BigDecimal.ZERO, cost),
         )
         assertEquals(
-            "Finish “Best fruit?” and pay out? The contract counts the votes and pays the oracles who voted for the " +
-                "result (all who voted, when no option wins), sends the owner's share (the deposit back and the owner " +
-                "fee) to 0xauth…thor, and burns what is left.$fee",
+            "Finish “Best fruit?” and pay out? The votes are counted and the oracles who voted for the " +
+                "result are paid (all who voted, when no option wins). The owner's share (the deposit back and the owner " +
+                "fee) goes to 0xauth…thor; what is left is burned.$fee",
             actionConfirmText(VotingAction.Finish, voting(VotingState.COUNTING), "0xme", BigDecimal.ZERO, cost),
         )
         val mine = voting(VotingState.COUNTING, "refundRecipient" to "0xME")
-        assertEquals(true, actionConfirmText(VotingAction.Finish, mine, "0xme", BigDecimal.ZERO, cost).contains("fee) to you, and burns"))
+        assertEquals(true, actionConfirmText(VotingAction.Finish, mine, "0xme", BigDecimal.ZERO, cost).contains("fee) goes to you; what is left is burned."))
         assertEquals(
-            "Terminate “Best fruit?”? It never started: the contract sends the 100 iDNA it holds to you, and half of its " +
-                "stake back to its author (the other half is burned).$fee",
+            "Terminate “Best fruit?”? It never started: the 100 iDNA it holds goes to you. Half of its " +
+                "stake goes back to its author, the other half is burned.$fee",
             actionConfirmText(VotingAction.Terminate, pending, "0xme", BigDecimal.ZERO, cost),
         )
         assertEquals(
-            "Terminate “Best fruit?”? The contract removes it and sends half of its stake back to its author (the other half is burned).$fee",
+            "Terminate “Best fruit?”? It is removed. Half of its stake goes back to its author, the other half is burned.$fee",
             actionConfirmText(VotingAction.Terminate, voting(VotingState.ARCHIVE, "balance" to "0"), "0xme", BigDecimal.ZERO, cost),
         )
         assertEquals(
-            "Terminate “Best fruit?”? The contract closes it: the owner's share (the deposit back and the owner fee) " +
-                "goes to 0xauth…thor, the rest of its 100 iDNA to the oracles who voted (to you, when nobody voted), and " +
-                "half of its stake back to its author (the other half is burned).$fee",
+            "Terminate “Best fruit?”? The owner's share (the deposit back and the owner fee) " +
+                "goes to 0xauth…thor, the rest of its 100 iDNA to the oracles who voted (to you, when nobody voted). " +
+                "Half of its stake goes back to its author, the other half is burned.$fee",
             actionConfirmText(VotingAction.Terminate, voting(VotingState.COUNTING), "0xme", BigDecimal.ZERO, cost),
         )
         assertEquals(

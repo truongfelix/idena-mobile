@@ -37,7 +37,7 @@
     <string name="group_reading">Reading the latest blocks first…</string>
     <string name="group_behind">Not sent: the latest blocks could not be read in time, so the group may have a newer key. Try again.</string>
     <string name="group_admin">created the group</string>
-    <string name="group_privacy_note">Only the group\'s members can read its messages. Who writes and when is public, on the chain for good. The group\'s name and members are not; how many they are shows each time its creator hands out a key.</string>
+    <string name="group_privacy_note">Only the group\'s members can read its messages. Who writes and when is public forever on the blockchain. The group\'s name and members are not, but their number shows each time its creator hands out a key.</string>
     <string name="chat_hide">Hide the conversation</string>
     <string name="chat_hidden">This conversation is hidden on this phone. Social settings shows it again.</string>
     <string name="chat_hidden_title">Hidden conversations</string>
@@ -46,7 +46,7 @@
     <string name="chat_show_again">Show again</string>
     <string name="msgcode_mine">My message code</string>
     <string name="msgcode_title">Your message code</string>
-    <string name="msgcode_note">Share it with the people who should be able to write to you: with it they can, even before your first transaction. It holds only your public key, nothing secret.</string>
+    <string name="msgcode_note">Give it to the people who should be able to write to you, even before your first transaction. It holds only your public key, nothing secret.</string>
     <string name="msgcode_unavailable">Your key cannot be read now.</string>
     <string name="msgcode_share">Share my message code</string>
     <string name="msgcode_add">Add their message code</string>
@@ -69,13 +69,13 @@
     </plurals>
     <string name="chat_channel_name">Messages</string>
     <string name="chat_channel_description">New private messages while the app is closed, one notification per conversation</string>
-    <string name="group_new_note_v7">Each message goes to every person chosen in one transaction, encrypted for each of them. The conversation shows on the Idena Social website too.</string>
+    <string name="group_new_note_v7">Each message goes to everyone chosen, encrypted for each of them. The conversation shows on the Idena Social website too.</string>
     <string name="group_open_chat">Open the group conversation</string>
-    <string name="group_before_v7">This group was made before the Idena Social update: it can no longer get new messages. Start a new group with the same people to go on.</string>
+    <string name="group_before_v7">This old group can no longer get new messages. Start a new group with the same people to go on.</string>
     <string name="chat_kind_private">Private</string>
     <string name="chat_kind_clear">Private, recipients shown</string>
     <string name="chat_kind_public">Public</string>
-    <string name="chat_note_clear">Only the people in the conversation can read the text. Who writes, who gets it, when and how long the message is are public, on the chain for good.</string>
-    <string name="chat_note_public">Anyone can read these messages: the text, who writes, who gets it and when are public, on the chain for good.</string>
+    <string name="chat_note_clear">Only the people in the conversation can read the text. Public forever on the blockchain: who writes, who gets it, when, and how long the message is.</string>
+    <string name="chat_note_public">Anyone can read these messages. The text, who writes, who gets it and when are public forever on the blockchain.</string>
     <string name="chat_public_limit">A public message goes to at most %1$d people: this conversation has more.</string>
 </resources>

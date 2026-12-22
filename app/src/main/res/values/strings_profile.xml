@@ -2,10 +2,11 @@
 <!-- The Social tab's messages, contacts, lists, following and profile pages, and the profiles contract's cards, editor, Trust and vouching (Social*.kt, Profile*.kt, People.kt). -->
 <resources>
     <plurals name="socialb_no_key">
-        <item quantity="one">%1$s cannot receive private messages yet. A message is encrypted with the account\'s public key, and an address alone does not give it: the key is known once the account is an Idena identity, has used Idena Social or shared its message code.</item>
-        <item quantity="other">%1$s cannot receive private messages yet. A message is encrypted with each account\'s public key, and an address alone does not give it: the key is known once the account is an Idena identity, has used Idena Social or shared its message code.</item>
+        <item quantity="one">%1$s cannot receive private messages yet. Ask them for their message code.</item>
+        <item quantity="other">%1$s cannot receive private messages yet. Ask them for their message codes.</item>
     </plurals>
-    <string name="socialb_privacy_note">Only the people in the conversation can read the text. Who writes, when, how long the message is and how many people it goes to are public, on the chain for good; who gets it is not.</string>
+    <string name="socialb_no_key_more">A message is encrypted with the public key of the account that receives it, and an address alone does not give this key. It is known once the account is an Idena identity, has used Idena Social or shared its message code.</string>
+    <string name="socialb_privacy_note">Only the people in the conversation can read the text. Public forever on the blockchain: who writes, when, how long the message is and how many people get it, but not who they are.</string>
     <string name="socialb_preview_ipfs">Text on IPFS</string>
     <string name="socialb_preview_picture">🖼 Picture</string>
     <string name="socialb_preview_video">🎞 Video</string>
@@ -36,7 +37,7 @@
     <string name="socialb_remove_name">Remove the name</string>
     <string name="socialb_save">Save</string>
     <string name="socialb_notifications">Notifications</string>
-    <string name="socialb_notifications_note">A notice comes for each new like, comment or tip on your posts of the kinds selected. All of them are listed here. Messages: while the app is closed, a notification for each conversation with new messages, never for a hidden one.</string>
+    <string name="socialb_notifications_note">You are notified of each new like, comment or tip on your posts, for the kinds selected. All of them are listed here.\n\nMessages: while the app is closed, one notification for each conversation with new messages, never for a hidden one.</string>
     <string name="socialb_no_activity">No likes, answers or tips on your posts yet.</string>
     <string name="socialb_activity_liked">"%1$s liked your post  ·  %2$s"</string>
     <string name="socialb_activity_replied">"%1$s replied to your post  ·  %2$s"</string>
@@ -51,7 +52,7 @@
     <string name="socialb_unmute">Unmute</string>
     <string name="socialb_block">Block</string>
     <string name="socialb_block_ask">Block %1$s?</string>
-    <string name="socialb_block_note">Their posts, replies, comments, likes, tips and messages are hidden on this phone. The posts stay public on the chain: they can still see and answer yours. Unblock in Social settings, or on their profile.</string>
+    <string name="socialb_block_note">Everything they post or send you is hidden on this phone, with their likes and tips. Their posts stay public, and they can still see and answer yours. Unblock in Social settings, or on their profile.</string>
     <string name="socialb_block_trust_note">You give %1$s your Trust. Remove it too? It is a transaction: its fee shows before it is sent.</string>
     <string name="profile_untrust_what">Take your Trust back</string>
     <string name="profile_untrust_detail">Your Trust in this person no longer counts</string>
@@ -68,18 +69,20 @@
     <string name="socialb_nobody_blocked">Nobody is blocked. To block an account: ⋮ on its profile.</string>
     <string name="socialb_unblock">Unblock</string>
     <string name="socialb_hidden_words">Hidden words</string>
-    <string name="socialb_hidden_words_note">A post with one of these words or phrases leaves the lists; a reply or comment with one shows folded in its thread. Whole words, capitals and accents ignored. Your own posts are never hidden.</string>
+    <string name="socialb_hidden_words_note">Posts with one of these words or phrases leave the lists; replies show folded.</string>
+    <string name="socialb_hidden_words_note_more">Only whole words count; capitals and accents are ignored. A reply or comment stays in its thread, folded. Your own posts are never hidden.</string>
     <string name="socialb_word_or_phrase">A word or phrase</string>
     <string name="socialb_add">Add</string>
     <string name="socialb_list_full">The list is full (%1$d).</string>
     <string name="socialb_remove_item">Remove %1$s</string>
     <string name="socialb_muted_accounts">Muted accounts</string>
-    <string name="socialb_muted_accounts_note">Their posts leave Home, Following and the topics, and their replies show folded in threads, on this phone only. Their likes, replies and tips on your posts still notify you, their messages still arrive, and their profile still lists their posts.</string>
+    <string name="socialb_muted_accounts_note">Their posts leave Home, Following and the topics, on this phone only.</string>
+    <string name="socialb_muted_accounts_note_more">Their replies show folded in threads. Their likes, replies and tips on your posts still notify you, their messages still arrive, and their profile still lists their posts.</string>
     <string name="socialb_nobody_muted">Nobody is muted. To mute an account: ⋮ on its profile, or ⋯ on its posts.</string>
     <string name="socialb_pictures_in_posts">Pictures in posts</string>
     <string name="socialb_pictures_show_note">Pictures show in the posts. Your own posts never change.</string>
-    <string name="socialb_pictures_tap_note">A post\'s picture is one line until you tap it in its thread: nothing is downloaded before. Your own posts never change.</string>
-    <string name="socialb_pictures_hide_note">Posts with a picture leave Home, Following and the topics; a reply with one shows folded in its thread. Your own posts never change.</string>
+    <string name="socialb_pictures_tap_note">A picture is one line until you tap it in its thread: nothing is downloaded before. Your own posts never change.</string>
+    <string name="socialb_pictures_hide_note">Posts with a picture leave Home, Following and the topics; replies with one show folded. Your own posts never change.</string>
     <string name="socialb_pictures_show">Show</string>
     <string name="socialb_pictures_tap">Tap to show</string>
     <string name="socialb_pictures_hide">Hide posts with pictures</string>
@@ -144,7 +147,8 @@
     <string name="socialb_lists_title">Your names, follows, blocks and hidden things</string>
     <string name="socialb_export">Export</string>
     <string name="socialb_import">Import</string>
-    <string name="socialb_lists_note">One file with the names you gave, the people and the topics you follow, the accounts you muted, the accounts and topics you blocked, the hidden words and posts: to keep them or move them to another phone. Whoever gets the file sees them. An import adds to these lists; nothing is removed.</string>
+    <string name="socialb_lists_note">Save these lists in a file, or move them to another phone. Whoever gets the file sees them.</string>
+    <string name="socialb_lists_note_more">The file holds the names you gave, the people and topics you follow, the accounts you muted, the accounts and topics you blocked, and the hidden words and posts.\n\nAn import adds to these lists; nothing is removed.</string>
     <string name="socialb_nothing_here">Nothing here yet.</string>
     <string name="socialb_message_button">Message</string>
     <string name="socialb_title_you">%1$s (you)</string>
@@ -169,7 +173,7 @@
         <item quantity="one">%1$d epoch</item>
         <item quantity="other">%1$d epochs</item>
     </plurals>
-    <string name="profile_values_synced_block">Values are those of the synced block; they are current once the sync is done.</string>
+    <string name="profile_values_synced_block">These values are up to date once the sync is done.</string>
     <string name="profile_my_flips">My flips</string>
     <string name="profile_practice_validation">Practice validation</string>
     <string name="profile_history">Past validations</string>
@@ -238,11 +242,11 @@
     <string name="profile_heading_invited_by">Invited by</string>
     <string name="profile_node_refuses">The node refuses: %1$s</string>
     <string name="profile_node_refused">The node refused: %1$s</string>
-    <string name="profile_terminate">Terminate</string>
-    <string name="profile_terminate_waiting">Terminate · waiting for a block</string>
-    <string name="profile_terminate_ask">Terminate the invitation of %1$s?</string>
+    <string name="profile_terminate">Cancel the invitation</string>
+    <string name="profile_terminate_waiting">Cancelling · waiting for a block</string>
+    <string name="profile_terminate_ask">Cancel the invitation of %1$s?</string>
     <string name="profile_terminate_note">They can no longer validate with this invitation, and your invitation is not given back. Fee: about %1$s iDNA.</string>
-    <string name="profile_not_terminated">Not terminated: %1$s</string>
+    <string name="profile_not_terminated">Not cancelled: %1$s</string>
     <string name="profile_offers_waiting">Offers waiting</string>
     <string name="profile_offered_in_epoch">Offered in epoch %1$s</string>
     <string name="profile_withdraw">Withdraw</string>
@@ -254,12 +258,12 @@
     <string name="profile_name_hidden">\@%1$s · hidden: not validated, nor vouched for</string>
     <string name="profile_vouched_for_by">Vouched for by %1$s</string>
     <string name="profile_vouched_for_by_not_validated">Vouched for by %1$s (their voucher is not validated now)</string>
-    <string name="profile_picture_unreadable">Android cannot read this image</string>
+    <string name="profile_picture_unreadable">Android cannot read this picture</string>
     <string name="profile_picture_too_large">the picture stays above %1$d KB</string>
     <string name="profile_preparing_picture">Preparing the picture…</string>
     <string name="profile_not_read">Not read: %1$s</string>
     <string name="profile_public_profile">Your public profile</string>
-    <string name="profile_public_note">Your name, bio and picture are public, for everyone using Idena, and each version stays in the blockchain history. Each save is a transaction with its fee.</string>
+    <string name="profile_public_note">Your name, bio and picture are public, and each version stays forever on the blockchain. Each save has its fee.</string>
     <string name="profile_name">Name</string>
     <string name="profile_name_rules">a-z, 0-9 and _, 3 to 20 characters. One name change per epoch; a name you leave stays blocked for 2 epochs.</string>
     <string name="profile_save_name">Save the name</string>
@@ -269,7 +273,7 @@
     <string name="profile_picture_heading">Picture</string>
     <string name="profile_new_picture">The new picture</string>
     <string name="profile_choose">Choose</string>
-    <string name="profile_picture_rules">A square of %1$d pixels, at most %2$d KB, stored on IPFS (a storeToIpfs transaction with its own fee).</string>
+    <string name="profile_picture_rules">A square of %1$d pixels, at most %2$d KB. Storing it has its own fee.</string>
     <string name="profile_save_profile">Save the bio and picture</string>
     <string name="profile_name_part">Your name</string>
     <string name="profile_name_part_note">Saved on its own: one transaction.</string>
@@ -298,7 +302,7 @@
     <string name="profile_vouch_for_them">Vouch for them</string>
     <string name="profile_vouch_detail">They become a member once they accept; you vouch for at most %1$d members at a time</string>
     <string name="profile_offer_waits">Your offer waits for them to accept it.</string>
-    <string name="profile_challenge_note">Its holder is neither validated nor vouched for. Challenging the name in %1$d epochs in a row gives it to you; the holder keeps it by validating again meanwhile.</string>
+    <string name="profile_challenge_note">Its holder is neither validated nor vouched for. Challenge the name %1$d epochs in a row to get it; the holder keeps it by validating again meanwhile.</string>
     <string name="profile_challenge_third">The third call: it gives you @%1$s</string>
     <string name="profile_challenge_call">Call %1$d of %2$d on @%3$s</string>
     <string name="profile_challenge">Challenge @%1$s</string>
@@ -315,6 +319,6 @@
     <string name="profile_decline_offer">Decline the offer</string>
     <string name="profile_decline_detail">The offer of %1$s ends</string>
     <string name="profile_get_vouched_title">Get vouched for</string>
-    <string name="profile_get_vouched_text">A validated member can vouch for you: you may then hold a name, write a profile and give Trust. Share your address with someone you know on Idena; their offer then shows on this page.</string>
+    <string name="profile_get_vouched_text">A validated member can vouch for you: you may then hold a name, write a profile and give Trust. Share your address with someone you know on Idena; their offer shows here.</string>
     <string name="profile_share_address">Share my address</string>
 </resources>
