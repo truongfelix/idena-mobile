@@ -79,6 +79,8 @@ class NodeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // The key of the process before; this start's comes once its RPC is open.
+        NodeSettings.clearApiKey(this)
         createChannel()
     }
 
@@ -121,7 +123,20 @@ class NodeService : Service() {
         // The screen compares them with the user's choices: a change applies from the next start.
         val options = NodeSettings.options(this)
         NodeSettings.setRunningOptions(this, options)
-        val error = startNode(dir, NodeSettings.nodeConfig(this, options))
+        val apiKey = NodeSettings.newApiKey()
+        val log = nodeLogFile(this)
+        val logStart = log.length()
+        val starting = AtomicBoolean(true)
+        thread(name = "node-rpc-key") {
+            // The first RPC opens long before the start ends: the app follows the start through it.
+            while (starting.get() && !rpcOpened(readFrom(log, logStart).orEmpty())) Thread.sleep(500)
+            if (starting.get()) giveApiKey(apiKey)
+        }
+        val error = try {
+            startNode(dir, NodeSettings.nodeConfig(apiKey, options))
+        } finally {
+            starting.set(false)
+        }
         if (error.isNotEmpty()) {
             Log.e(TAG, "Node start failed: $error")
             NodeSettings.startErrorFile(this).writeText(error)
@@ -129,9 +144,15 @@ class NodeService : Service() {
             handler.post { stopNode() }
             return
         }
+        giveApiKey(apiKey)
         handler.postDelayed(routerUpkeep, ROUTER_UPKEEP_FIRST_MS)
         handler.postDelayed(socialCheck, SOCIAL_CHECK_FIRST_MS)
         handler.postDelayed(releaseCheck, RELEASE_CHECK_FIRST_MS)
+    }
+
+    /** Lets the app's calls use [key]: only once the node holds the RPC port, so that nothing else ever gets it. */
+    private fun giveApiKey(key: String) {
+        runCatching { NodeSettings.setApiKey(this, key) }.onFailure { Log.w(TAG, "RPC key: $it") }
     }
 
     /** Starts the node with its key ([NodeKeys]); the error, empty once the node runs. */
@@ -335,7 +356,7 @@ class NodeService : Service() {
 
         /** Asks the running node's process for a node report ([NodeReports]); nothing without a node process. */
         fun makeReport(context: Context) {
-            if (!nodeProcessRuns(context)) return
+            if (!processRuns(context)) return
             context.startService(Intent(context, NodeService::class.java).setAction(ACTION_REPORT))
         }
 
@@ -348,9 +369,8 @@ class NodeService : Service() {
         /** Starts the node; does nothing without a key (the screen keeps the switch off then). */
         fun start(context: Context) {
             if (!NodeSettings.hasKey(context)) return
-            NodeSettings.apiKey(context)
             // Else the last start, days ago perhaps, makes the screens say that the node does not answer.
-            if (!NodeSettings.isSyncEnabled(context) || !nodeProcessRuns(context)) NodeSettings.markStarting(context)
+            if (!NodeSettings.isSyncEnabled(context) || !processRuns(context)) NodeSettings.markStarting(context)
             NodeSettings.setSyncEnabled(context, true)
             ContextCompat.startForegroundService(context, Intent(context, NodeService::class.java))
         }
@@ -371,9 +391,9 @@ class NodeService : Service() {
             thread(name = "node-restart") {
                 try {
                     // A stop sent with no node process would start one just to stop nothing.
-                    if (nodeProcessRuns(app)) app.startService(Intent(app, NodeService::class.java).setAction(ACTION_STOP))
+                    if (processRuns(app)) app.startService(Intent(app, NodeService::class.java).setAction(ACTION_STOP))
                     val deadline = SystemClock.elapsedRealtime() + RESTART_TIMEOUT_MS
-                    while (nodeProcessRuns(app) && SystemClock.elapsedRealtime() < deadline) Thread.sleep(200)
+                    while (processRuns(app) && SystemClock.elapsedRealtime() < deadline) Thread.sleep(200)
                     nodeProcessPid(app)?.let {
                         Log.w(TAG, "The node process did not stop: ending it")
                         Process.killProcess(it)
@@ -390,7 +410,8 @@ class NodeService : Service() {
 
         private const val RESTART_TIMEOUT_MS = 15_000L
 
-        private fun nodeProcessRuns(context: Context): Boolean = nodeProcessPid(context) != null
+        /** Whether the node's process runs: without it nothing of the app's listens on the RPC port. */
+        fun processRuns(context: Context): Boolean = nodeProcessPid(context) != null
 
         private fun nodeProcessPid(context: Context): Int? =
             context.getSystemService(ActivityManager::class.java).runningAppProcesses

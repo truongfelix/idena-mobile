@@ -31,6 +31,15 @@ private const val START_LINE = "initial HTTP endpoint opened"
 private const val COMPACTION_START_LINE = "Start compacting DB"
 private const val COMPACTION_END_LINE = "DB compacted"
 
+/**
+ * The log line of an RPC open on its port, the first one and the whole one ("initial HTTP endpoint opened", "HTTP
+ * endpoint opened"): the node logs it only once it holds the port.
+ */
+private const val RPC_OPEN_LINE = "HTTP endpoint opened"
+
+/** Whether the start whose log is [logSinceStart] has opened its RPC. */
+fun rpcOpened(logSinceStart: String): Boolean = RPC_OPEN_LINE in logSinceStart
+
 /** How much of the end of the node's log the app reads: a start writes a few lines. */
 private const val LOG_TAIL_BYTES = 32 * 1024
 
@@ -87,6 +96,16 @@ fun trimLog(file: File, limit: Long = LOG_LIMIT_BYTES, keep: Long = LOG_KEPT_BYT
         if (!tmp.renameTo(file)) tmp.delete()
     }
 }
+
+/** What [file] holds from byte [start], [bytes] at most, as text; null when it cannot be read. */
+fun readFrom(file: File, start: Long, bytes: Int = LOG_TAIL_BYTES): String? = runCatching {
+    RandomAccessFile(file, "r").use { f ->
+        val buffer = ByteArray((f.length() - start).coerceIn(0L, bytes.toLong()).toInt())
+        f.seek(start)
+        f.readFully(buffer)
+        String(buffer, Charsets.UTF_8)
+    }
+}.getOrNull()
 
 /** The last [bytes] of [file] as text; null when it cannot be read. */
 fun readTail(file: File, bytes: Int = LOG_TAIL_BYTES): String? = runCatching {

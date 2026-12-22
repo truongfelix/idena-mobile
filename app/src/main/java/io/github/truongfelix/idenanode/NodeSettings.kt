@@ -4,6 +4,8 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.net.ConnectException
 import java.security.SecureRandom
 
 /**
@@ -57,20 +59,40 @@ object NodeSettings {
         NodeDatabase.Ipfs -> "ipfs_"
     }
 
-    /** A random key for the node RPC, created once. Other apps can reach loopback ports too. */
-    @Synchronized
-    fun apiKey(context: Context): String {
-        val file = apiKeyFile(context)
-        if (file.exists()) return file.readText().trim()
-        val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val key = bytes.joinToString("") { "%02x".format(it) }
-        writeAtomically(file, key)
-        return key
+    /**
+     * The key of the running node's RPC, for [NodeRpc]: only while sync is on, the node's process runs and its RPC is
+     * open ([setApiKey]); else a call fails as to a port nothing listens on, and sends nothing.
+     */
+    fun apiKey(context: Context): RpcKey {
+        val app = context.applicationContext
+        return RpcKey {
+            val key = if (isSyncEnabled(app)) read(apiKeyFile(app))?.let(::parseApiKey) else null
+            if (key == null || !NodeService.processRuns(app)) throw ConnectException(t(R.string.status_no_answer))
+            key
+        }
+    }
+
+    /** A new random key for one start of the node. */
+    internal fun newApiKey(): String =
+        ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    /** The key a key file's [text] holds; null for a blank or damaged file. */
+    internal fun parseApiKey(text: String): String? = text.trim().takeIf { it.matches(Regex("[0-9a-f]{32}")) }
+
+    /** Gives the app the key of this start, once the node's RPC is open with it. Written by the node's process only. */
+    fun setApiKey(context: Context, key: String) = writeAtomically(apiKeyFile(context), key)
+
+    /** Forgets the key of the start before: it opens nothing any more. */
+    fun clearApiKey(context: Context) {
+        apiKeyFile(context).delete()
     }
 
     private fun writeAtomically(file: File, text: String) {
         val tmp = File(file.path + ".tmp")
-        tmp.writeText(text)
+        FileOutputStream(tmp).use {
+            it.write(text.toByteArray())
+            it.fd.sync()
+        }
         tmp.renameTo(file)
     }
 
@@ -161,16 +183,13 @@ object NodeSettings {
     }
 
     /**
-     * The node configuration, applied over the mobile defaults: RPC on loopback with the app's key and
+     * The node configuration, applied over the mobile defaults: RPC on loopback with [apiKey], this start's, and
      * no browser access (no CORS), and no IPFS "server" profile, whose address filters block peers on
      * the home network. The IPFS port stays fixed: otherwise the node moves to the next port after two
      * minutes without IPFS peers (a Wi-Fi outage), and a port opened for it on the router no longer
      * matches. The write buffers of the chain and IPFS databases, the peer level, the IPFS connection
      * limit and the direct peers are the user's choice ([NodeOptions]).
      */
-    fun nodeConfig(context: Context, options: NodeOptions = options(context)): String = nodeConfig(apiKey(context), options)
-
-    /** [nodeConfig] from its parts. */
     internal fun nodeConfig(apiKey: String, options: NodeOptions): String {
         val level = options.peerLevel
         val limit = options.ipfsConnections.atLeastFor(level)

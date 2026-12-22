@@ -10,8 +10,15 @@ import java.net.URL
 /** The mainnet god address (config.DefaultGodAddress); it takes part in the staking reward. */
 private const val GOD_ADDRESS = "0x4d60dc6a2cba8c3ef1ba5e1eba5c12c54cee6b61"
 
+/** The key of the node's RPC, read again at each call: each start of the node has its own. Throws without a running node. */
+fun interface RpcKey {
+    fun read(): String
+}
+
 /** A JSON-RPC client for the app's own node. Calls block: use them off the main thread. */
-class NodeRpc(private val port: Int, private val apiKey: String) {
+class NodeRpc(private val port: Int, private val key: RpcKey) {
+    // Read before the request connects: without a running node nothing is sent.
+    private val apiKey: String get() = key.read()
 
     fun call(method: String, params: JSONArray = JSONArray(), readTimeoutMs: Int = 10_000): Any? {
         val conn = URL("http://127.0.0.1:$port").openConnection() as HttpURLConnection
