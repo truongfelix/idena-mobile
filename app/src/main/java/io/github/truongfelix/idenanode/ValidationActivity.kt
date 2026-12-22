@@ -91,8 +91,8 @@ private fun nextStep(context: Context, ceremony: CeremonyState, now: Instant): C
     val start = parseValidationTime(ceremony.validationTime)
         ?: return CeremonyStep.Message(t(R.string.validation_none_now), t(R.string.validation_no_time))
     val times = CeremonyTimes(start, ceremony.shortSessionSeconds, ceremony.longSessionSeconds)
-    val shortSent = NodeSettings.answersSentFile(context, ceremony.epoch, short = true).exists()
-    val longSent = NodeSettings.answersSentFile(context, ceremony.epoch, short = false).exists()
+    val shortSent = NodeSettings.answersSent(context, ceremony.epoch, short = true)
+    val longSent = NodeSettings.answersSent(context, ceremony.epoch, short = false)
     return when (ceremony.period) {
         "FlipLottery" -> when {
             now < start -> CeremonyStep.Waiting(times)
@@ -298,10 +298,7 @@ private fun RealSession(
                     runCatching { rpc(context).submitAnswers(short, answers) }.exceptionOrNull()?.message
                 }
                 if (error == null || isAlreadySent(error) || isSentBefore(error)) {
-                    withContext(Dispatchers.IO) {
-                        NodeSettings.answersSentFile(context, epoch, short).createNewFile()
-                        if (isSentBefore(error)) NodeSettings.answersSentBeforeFile(context, epoch, short).createNewFile()
-                    }
+                    withContext(Dispatchers.IO) { NodeSettings.markAnswersSent(context, epoch, short, before = isSentBefore(error)) }
                     onSent()
                     return@launch
                 }
@@ -340,7 +337,7 @@ private fun RealSession(
             withKeywords = !short,
             notice = if (sentBeforeNotice) t(R.string.validation_sent_before) else null,
             // Seen once the line is on screen with the flips: this screen's scope outlives the line.
-            onNoticeShown = { scope.launch(Dispatchers.IO) { NodeSettings.sentBeforeNoticeSeenFile(context, epoch).createNewFile() } },
+            onNoticeShown = { scope.launch(Dispatchers.IO) { runCatching { NodeSettings.sentBeforeNoticeSeenFile(context, epoch).createNewFile() } } },
             keeper = keeper,
             sessionHashes = state.hashes.map { it.hash }.toSet(),
         ) { answers ->

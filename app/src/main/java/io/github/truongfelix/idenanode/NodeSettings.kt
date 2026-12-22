@@ -82,6 +82,21 @@ object NodeSettings {
     fun answersSentBeforeFile(context: Context, epoch: Int, short: Boolean): File =
         File(nodeDir(context), "answers_sent_before_${epoch}_${if (short) "short" else "long"}")
 
+    // The sessions the node took the answers of since the app opened: known even when the phone has no room for their files.
+    private val sentNow = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Whether the answers of a session of [epoch] reached the node from this phone ([markAnswersSent]). */
+    fun answersSent(context: Context, epoch: Int, short: Boolean): Boolean =
+        answersSentFile(context, epoch, short).let { it.name in sentNow || it.exists() }
+
+    /** Notes that the node has the answers; [before]: it refused them as sent before. A full storage does not stop the session. */
+    fun markAnswersSent(context: Context, epoch: Int, short: Boolean, before: Boolean) {
+        val file = answersSentFile(context, epoch, short)
+        sentNow += file.name
+        runCatching { file.createNewFile() }
+        if (before) runCatching { answersSentBeforeFile(context, epoch, short).createNewFile() }
+    }
+
     /** Written once the long session's notice of [answersSentBeforeFile] (short) was dismissed: said once. */
     fun sentBeforeNoticeSeenFile(context: Context, epoch: Int): File =
         File(nodeDir(context), "answers_sent_before_${epoch}_seen")
