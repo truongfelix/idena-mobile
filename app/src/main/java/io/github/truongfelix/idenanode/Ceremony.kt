@@ -130,6 +130,12 @@ fun timeUntil(now: Instant, then: Instant): String {
     }
 }
 
+/** The time from [now] to [then] as a clock: "4:05", "1:02:03"; "0:00" once reached. A second begun counts whole. */
+fun countdownClock(now: Instant, then: Instant): String {
+    val seconds = (Duration.between(now, then).toMillis().coerceAtLeast(0) + 999) / 1000
+    return if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60) else "%d:%02d".format(seconds / 60, seconds % 60)
+}
+
 /** The ceremony period the node reports, as the screen says it; null outside the ceremony. */
 fun periodText(period: String): String? = when (period) {
     "FlipLottery" -> t(R.string.validation_period_lottery)

@@ -415,6 +415,7 @@ private fun StepRow(step: FlipStep) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WordsStep(words: List<Keyword>, otherPairs: Int, onOther: () -> Unit, onNext: () -> Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -430,7 +431,7 @@ private fun WordsStep(words: List<Keyword>, otherPairs: Int, onOther: () -> Unit
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (otherPairs > 0) OutlinedButton(onClick = onOther) { Text(t(R.string.flip_other_words)) }
             Button(onClick = onNext) { Text(t(R.string.common_next)) }
         }

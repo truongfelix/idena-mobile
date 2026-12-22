@@ -147,7 +147,7 @@ private fun MainScreen(showActivity: Int, showNode: Int, showChat: Pair<Int, Str
     // The title row's Sync switch (B-132), as the panel's.
     val setSync = rememberSetSync(node)
     // The Idena ads, in the Social feed.
-    val ads = remember { AdsModel(context.applicationContext) }
+    val ads = remember { AdsModel.of(context) }
     val keep = remember { PanelKeep() }
     var nodeInfo by remember { mutableStateOf(false) }
     var socialInfo by remember { mutableStateOf(false) }

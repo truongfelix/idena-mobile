@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +51,7 @@ import java.io.IOException
 /** The page's two tabs. */
 private enum class FollowingTab { People, Topics }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FollowingView(
     model: SocialModel,
@@ -68,7 +71,7 @@ fun FollowingView(
         item(key = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(t(R.string.socialb_following_title), style = MaterialTheme.typography.headlineSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = tab == FollowingTab.People,
                         onClick = { tab = FollowingTab.People },
@@ -149,6 +152,7 @@ private fun Empty(text: String) {
  * Export and import of the names, the people and the topics followed (one file, [socialListsToJson]), in Social's
  * settings: to keep them, or to move them to another phone. An import adds; nothing here is removed.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ListsBackup(model: SocialModel) {
     val context = LocalContext.current
@@ -218,7 +222,7 @@ fun ListsBackup(model: SocialModel) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(t(R.string.socialb_lists_title), style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(t(R.string.socialb_export), enabled = true) { exporter.launch("idena-social-lists.json") }
             Pill(t(R.string.socialb_import), enabled = true) { importer.launch(arrayOf("application/json", "application/octet-stream", "text/*")) }
         }

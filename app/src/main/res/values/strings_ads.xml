@@ -5,6 +5,11 @@
     <string name="ads_label_ads">Ads</string>
     <string name="ads_paid_by">An Idena ad: %1$s…%2$s burnt %3$s over the last day to show it, and the oracles approved it.</string>
     <string name="ads_open_link">Open the link</string>
+    <string name="ads_previous">Previous ad</string>
+    <string name="ads_next">Next ad</string>
+    <string name="ads_sponsored_by">Sponsored by</string>
+    <string name="ads_burnt_last_day">Burnt, last 24 h</string>
+    <string name="ads_watching">Watching ads makes your coin valuable!</string>
     <string name="ads_dev_note_title">A note from the dev</string>
     <string name="ads_dev_note_line">Community work, same chain as the original. Tap to read.</string>
     <string name="ads_credit_idena_network">the original Idena code, no longer maintained</string>

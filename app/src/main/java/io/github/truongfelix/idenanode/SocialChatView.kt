@@ -19,7 +19,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -45,12 +49,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.drop
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /**
  * A profile's ✉: opens the conversation with an address, tells whether a message can be encrypted for it (true, false
@@ -74,6 +85,7 @@ fun othersTitle(others: List<String>, names: Map<String, String>): String =
  * The Messages tab: the conversations, the latest first, with what was not read; Requests (strangers) behind their
  * own line. The search finds conversations and people by name or address: a person found opens a new conversation.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MessagesList(model: SocialModel, modifier: Modifier) {
     val me = model.myAddress.orEmpty()
@@ -101,7 +113,7 @@ fun MessagesList(model: SocialModel, modifier: Modifier) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (requests) TextButton(onClick = { requests = false }) { Text(t(R.string.socialb_back_to_conversations)) }
                     else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick = { model.open(SocialPage.GroupEdit()) }) { Text(t(R.string.group_new)) }
                             TextButton(onClick = { ownCode = true }) { Text(t(R.string.msgcode_mine)) }
                         }
@@ -245,9 +257,20 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
     val looking = needsKeys && others.any { it !in model.messageKeys }
     // A group hidden on this phone (shown again from Social settings).
     val outOfGroup = isGroupKey(key) && group == null
+    // Whether the newest message was in view when the last scroll ended: only then does the list follow what comes.
+    var atEnd by remember(key) { mutableStateOf(true) }
     LaunchedEffect(conversation?.last?.hash) {
-        if (messages.isNotEmpty()) listState.scrollToItem(messages.size)
+        // Older messages being read stay in place when a new one comes, except one's own.
+        if (messages.isNotEmpty() && (atEnd || messages.last().from == me)) listState.scrollToItem(messages.size)
         conversation?.let { model.chats.markSeen(it) }
+    }
+    LaunchedEffect(key) { snapshotFlow { listState.isScrollInProgress }.drop(1).collect { if (!it) atEnd = !listState.canScrollForward } }
+    // The keyboard shortens the list: the newest message stays in view over it.
+    LaunchedEffect(key) {
+        snapshotFlow { listState.layoutInfo.viewportSize.height }.drop(1).collect {
+            val last = listState.layoutInfo.totalItemsCount - 1
+            if (atEnd && last > 0) listState.scrollToItem(last)
+        }
     }
     var privacy by remember { mutableStateOf(false) }
     // Hiding asks first ([HideChatDialog]).
@@ -279,7 +302,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
         LazyColumn(
             Modifier.weight(1f).padding(horizontal = 16.dp),
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             item(key = "head") {
@@ -294,9 +317,11 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                     if (messages.isEmpty() && !isGroupKey(key)) MessageKindChoice(kind, others.size) { model.switchChatKind(key, it) }
                 }
             }
-            items(messages, key = { it.hash }) { message ->
+            itemsIndexed(messages, key = { _, message -> message.hash }) { i, message ->
+                val previous = messages.getOrNull(i - 1)
+                if (startsDay(previous, message, ZoneId.systemDefault())) DayLine(message.time)
                 if (message.kind.isNotEmpty()) GroupEventLine(groupEventText(message, conversation?.previousKeys?.get(message.hash), me, names))
-                else Bubble(message, mine = message.from == me, showSender = group != null || others.size > 1, names = names)
+                else Bubble(message, mine = message.from == me, first = startsRun(previous, message), showSender = group != null || others.size > 1, names = names)
             }
         }
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -362,22 +387,61 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
 /** The most characters of a message written here (the fee grows with the text). */
 private const val MAX_MESSAGE = 2000
 
+/** Messages of one person less than this apart read as one run. */
+private const val RUN_SECONDS = 5 * 60L
+
+/** Whether [message] starts a new run after [previous]: another sender, a group's line between, or a pause. */
+fun startsRun(previous: ChatMessage?, message: ChatMessage): Boolean =
+    previous == null || previous.kind.isNotEmpty() || previous.from != message.from || message.time - previous.time > RUN_SECONDS
+
+/** Whether [message] is the first of its day in [zone]. */
+fun startsDay(previous: ChatMessage?, message: ChatMessage, zone: ZoneId): Boolean =
+    previous == null || dayOf(previous.time, zone) != dayOf(message.time, zone)
+
+private fun dayOf(seconds: Long, zone: ZoneId) = Instant.ofEpochSecond(seconds).atZone(zone).toLocalDate()
+
+/** The day of the messages under it. */
 @Composable
-private fun Bubble(message: ChatMessage, mine: Boolean, showSender: Boolean, names: Map<String, String>) {
+private fun DayLine(seconds: Long) {
+    Text(
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(seconds)),
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+}
+
+/**
+ * A message: the account's own on the right, the others' on the left, at most 82% of the width so that the side shows on a
+ * narrow screen too. The [first] of a run has the sender's name (in a group) and a pointed corner.
+ */
+@Composable
+private fun Bubble(message: ChatMessage, mine: Boolean, first: Boolean, showSender: Boolean, names: Map<String, String>) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+    val corner = if (first) 4.dp else 18.dp
+    val shape = if (mine) RoundedCornerShape(18.dp, corner, 18.dp, 18.dp) else RoundedCornerShape(corner, 18.dp, 18.dp, 18.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (first) 6.dp else 0.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
             Modifier
-                .widthIn(max = 300.dp)
-                .background(if (mine) colors.primaryContainer else colors.surfaceContainerHigh, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .widthIn(max = minOf(maxWidth * 0.82f, 420.dp))
+                .background(if (mine) colors.primaryContainer else colors.surfaceContainerHigh, shape)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (showSender && !mine) Text(displayName(message.from, names), style = MaterialTheme.typography.labelMedium, color = colors.primary)
+            if (showSender && !mine && first) {
+                Text(displayName(message.from, names), style = MaterialTheme.typography.labelMedium, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (message.isReply) Text(t(R.string.socialb_reply_note), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             if (message.text.isNotEmpty()) MessageText(message.text, message.textPassword, MaterialTheme.typography.bodyLarge)
             if (message.hasMedia) Text(t(R.string.socialb_picture_not_shown), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            Text(ago(message.time), Modifier.align(Alignment.End), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            // The hour: the day is above ([DayLine]).
+            Text(
+                DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(message.time)),
+                Modifier.align(Alignment.End),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+            )
         }
     }
 }

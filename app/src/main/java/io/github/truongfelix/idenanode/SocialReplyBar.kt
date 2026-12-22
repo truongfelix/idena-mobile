@@ -4,8 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,7 +54,7 @@ fun replyDraft(post: SocialPost) = Draft(t(R.string.social_what_reply), t(R.stri
 
 /**
  * The reply bar under a thread, as the comments of the usual social apps: the thread stays on screen and scrolls
- * above it. The field answers [post] until 💬 Reply on a reply or comment points it there ("Replying to …", ✕ goes
+ * above it. The field answers [post] until Reply on a reply or comment points it there ("Replying to …", ✕ goes
  * back to the post); a tap in the field starts the reply. 🖼, inside the field so that the text keeps the row (B-137),
  * opens the picture picker, and the picture joins the reply
  * here; the line naming it (or a long text) opens a panel over the thread ([ReplyOptionsSheet]: the picture's size,
@@ -87,8 +86,8 @@ fun ReplyBar(model: SocialModel, post: SocialPost, canPost: Boolean) {
                         Text(
                             t(R.string.social_replying_to, displayName(draft!!.answering?.author.orEmpty(), model.names)),
                             Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = muted,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -134,7 +133,7 @@ fun ReplyBar(model: SocialModel, post: SocialPost, canPost: Boolean) {
                                         attach = true
                                     },
                                     enabled = !picker.preparing && !voice.recording,
-                                ) { Text("📎", Modifier.semantics { contentDescription = t(R.string.social_reply_attach) }) }
+                                ) { Icon(painterResource(R.drawable.ic_attach), contentDescription = t(R.string.social_reply_attach)) }
                                 DropdownMenu(expanded = attach, onDismissRequest = { attach = false }) {
                                     DropdownMenuItem(text = { Text(t(R.string.social_editor_image)) }, onClick = { attach = false; picker.pick() })
                                     DropdownMenuItem(text = { Text(t(R.string.social_editor_audio)) }, onClick = { attach = false; picker.pickAudio() })

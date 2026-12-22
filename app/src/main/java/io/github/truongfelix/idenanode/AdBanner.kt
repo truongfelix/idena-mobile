@@ -171,7 +171,7 @@ internal fun AdImage(bytes: ByteArray?, maxSide: Int, modifier: Modifier, conten
 
 /** An ad: its image, text and link, who paid for it; the link opens in the browser only on a tap. */
 @Composable
-private fun AdDialog(ad: ChainAd, onDismiss: () -> Unit) {
+internal fun AdDialog(ad: ChainAd, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val link = adLink(ad.content.url)
     AlertDialog(

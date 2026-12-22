@@ -235,12 +235,12 @@
     <string name="social_retry">Réessayer</string>
     <string name="social_hidden_by_you">Caché par vous. Touchez pour afficher.</string>
     <string name="social_hidden_word">Caché : un mot de votre liste. Touchez pour afficher.</string>
-    <string name="social_tip_pill">🪙 Pourboire</string>
+    <string name="social_tip_pill">Pourboire</string>
     <string name="social_who_description">Qui a aimé et donné un pourboire</string>
     <string name="social_who_title">J\'aime et pourboires</string>
     <string name="social_thread_missing">Cette publication n\'est pas dans les blocs analysés.</string>
     <string name="social_thread_older">D\'un ancien contrat Idena Social (%1$s) : lecture seule.</string>
-    <string name="social_reply_pill">💬 Répondre</string>
+    <string name="social_reply_pill">Répondre</string>
     <string name="social_folded_hidden">Caché</string>
     <string name="social_folded_muted">Masqué</string>
     <string name="social_folded_picture">🖼 Une image : cachée</string>
