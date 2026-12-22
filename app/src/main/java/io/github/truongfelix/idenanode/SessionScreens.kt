@@ -259,7 +259,13 @@ fun Session(
         // nothing under the validator's finger moves (B-301).
         notice?.let {
             LaunchedEffect(Unit) { onNoticeShown() }
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            // With large fonts on a small screen it would leave no room for the stories: the rest of it scrolls.
+            Text(
+                it,
+                Modifier.heightIn(max = NOTICE_MAX_HEIGHT).verticalScroll(rememberScrollState()),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         if (!checkingKeywords) {
             Row(verticalAlignment = Alignment.CenterVertically) { FlipNumber(index + 1, flips.size, warning) }
@@ -407,6 +413,9 @@ fun Session(
 /** How long before the automatic submit a session nobody answered is said to be so. */
 private const val BLANK_WARNING_MS = 60_000L
 
+/** The notice's height at most: the longest one whole on a narrow screen, with the usual fonts. */
+private val NOTICE_MAX_HEIGHT = 100.dp
+
 /** "Flip 2 of 6", and the [warning] on the rest of its line. */
 @Composable
 private fun RowScope.FlipNumber(number: Int, count: Int, warning: String?) {
@@ -420,9 +429,12 @@ private fun RowScope.FlipNumber(number: Int, count: Int, warning: String?) {
 
 @Composable
 private fun PreviousNext(onPrevious: () -> Unit, onNext: () -> Unit) {
+    // On one line each: more lines, with large fonts, would take the stories' room.
+    val labels = listOf(t(R.string.validation_previous), t(R.string.validation_next))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onPrevious, Modifier.weight(1f)) { Text(t(R.string.validation_previous)) }
-        OutlinedButton(onClick = onNext, Modifier.weight(1f)) { Text(t(R.string.validation_next)) }
+        for ((label, onClick) in labels.zip(listOf(onPrevious, onNext))) {
+            OutlinedButton(onClick = onClick, Modifier.weight(1f)) { FitText(label, MaterialTheme.typography.labelLarge, beside = labels) }
+        }
     }
 }
 

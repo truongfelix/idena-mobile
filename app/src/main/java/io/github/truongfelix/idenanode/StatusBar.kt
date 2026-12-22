@@ -97,10 +97,10 @@ fun NodeInfoDialog(model: NodeModel, onDismiss: () -> Unit) {
                         PageLine(t(R.string.node_field_time_left), duration(step.remaining / speed))
                     }
                     if (node.wrongTime) Text(t(R.string.node_clock_wrong), color = MaterialTheme.colorScheme.error)
-                } else if (state.syncEnabled) {
+                } else if (state.syncEnabled && state.startError == null) {
                     Text(t(R.string.node_no_answer_yet))
                 }
-                state.runningForMs?.takeIf { state.syncEnabled }?.let { PageLine(t(R.string.node_field_started), t(R.string.node_ago, duration(it / 1000.0).removePrefix(t(R.string.node_about_prefix)))) }
+                state.runningForMs?.takeIf { state.syncEnabled && state.startError == null }?.let { PageLine(t(R.string.node_field_started), t(R.string.node_ago, duration(it / 1000.0).removePrefix(t(R.string.node_about_prefix)))) }
                 state.startError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 DotLegend(
                     Health.Good to t(R.string.node_legend_good),

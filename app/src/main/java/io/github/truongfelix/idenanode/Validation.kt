@@ -126,8 +126,8 @@ fun blankWasSent(answers: List<SubmittedAnswer>, error: String?, firstTry: Boole
     answers.none { it.answer != Choice.None.value || it.grade != 0 } && (error == null || isAlreadySent(error) && !firstTry)
 
 /**
- * Whether the node took answers ([error] null) only after their session's end: a node behind the network still takes
- * them, the network may not. Those it had already came before, in time perhaps.
+ * Whether the node said it took answers ([error] null) only after their session's end: a node behind the network still
+ * takes them, the network may not; one slow to answer may have taken them in time. Those it had already came before, in time perhaps.
  */
 fun takenLate(error: String?, now: Instant, sessionEnd: Instant): Boolean = error == null && now.isAfter(sessionEnd)
 

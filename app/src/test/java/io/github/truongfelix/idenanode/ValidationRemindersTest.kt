@@ -70,6 +70,7 @@ class ValidationRemindersTest {
         assertTrue(!nextUnknownDue(due.minusSeconds(1), plan, null, syncOn = false))
         assertTrue(nextUnknownDue(due, plan, null, syncOn = false))
         assertTrue("the node will read it", !nextUnknownDue(due, plan, null, syncOn = true))
+        assertTrue("a full storage keeps it from reading it", nextUnknownDue(due, plan, null, syncOn = true, storageFull = true))
         assertTrue("said", !nextUnknownDue(due + Duration.ofDays(9), plan, start, syncOn = false))
         assertTrue("said after another validation", nextUnknownDue(due, plan, start - Duration.ofDays(21), syncOn = false))
         assertTrue(!nextUnknownDue(due, plan.copy(identityState = "Killed"), null, syncOn = false))
@@ -78,6 +79,15 @@ class ValidationRemindersTest {
         assertEquals("never at once: an alarm must not ring for ever", due + Duration.ofDays(1), nextUnknownAt(due, plan, null))
         assertNull(nextUnknownAt(due, plan, start))
         assertNull(nextUnknownAt(start, plan.copy(identityState = "Invite"), null))
+    }
+
+    @Test
+    fun aNodeStartedOnlyToBeRefusedIsKeptOffByTheStorage() {
+        assertTrue(keptOffByStorage(syncOn = true, room = false, runs = false, started = false))
+        assertTrue("its process ends in a moment", keptOffByStorage(syncOn = true, room = false, runs = true, started = true))
+        assertTrue("a node that runs goes on", !keptOffByStorage(syncOn = true, room = false, runs = true, started = false))
+        assertTrue(!keptOffByStorage(syncOn = true, room = true, runs = false, started = true))
+        assertTrue(!keptOffByStorage(syncOn = false, room = false, runs = false, started = false))
     }
 
     @Test

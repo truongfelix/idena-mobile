@@ -482,8 +482,11 @@ class NodeService : Service() {
         }
 
         /** Whether the node does not run and the phone has no room for its start ([storageAllowsStart]). */
-        fun storageRefuses(context: Context): Boolean =
-            !storageAllowsStart(NodeSettings.nodeDir(context).usableSpace, ValidationReminders.aroundValidation(context)) && !processRuns(context)
+        fun storageRefuses(context: Context): Boolean = !hasRoom(context) && !processRuns(context)
+
+        /** Whether the phone has the room a start needs now ([storageAllowsStart]). */
+        fun hasRoom(context: Context): Boolean =
+            storageAllowsStart(NodeSettings.nodeDir(context).usableSpace, ValidationReminders.aroundValidation(context))
 
         fun stop(context: Context) {
             NodeSettings.setSyncEnabled(context, false)

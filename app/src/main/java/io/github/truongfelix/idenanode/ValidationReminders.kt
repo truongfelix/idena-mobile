@@ -94,9 +94,12 @@ fun alarmAfterRun(now: Instant, at: Instant): Instant = if (at.isAfter(now)) at 
  */
 val NEXT_UNKNOWN_AFTER: Duration = Duration.ofDays(3)
 
-/** Whether to say at [now] that the next date is unknown: once per validation ([toldStart], the last one said), and only with Sync off. */
-fun nextUnknownDue(now: Instant, plan: ReminderPlan, toldStart: Instant?, syncOn: Boolean): Boolean =
-    plan.takesPart && !syncOn && toldStart != plan.start && !now.isBefore(plan.start + NEXT_UNKNOWN_AFTER)
+/**
+ * Whether to say at [now] that the next date is unknown: once per validation ([toldStart], the last one said), and only
+ * when the node will not read it by itself: Sync is off, or a full storage keeps the node off ([keptOffByStorage]).
+ */
+fun nextUnknownDue(now: Instant, plan: ReminderPlan, toldStart: Instant?, syncOn: Boolean, storageFull: Boolean = false): Boolean =
+    plan.takesPart && (!syncOn || storageFull) && toldStart != plan.start && !now.isBefore(plan.start + NEXT_UNKNOWN_AFTER)
 
 /** When to look at [nextUnknownDue]: its time, then once a day (Sync may be on now, and off later); null once said. */
 fun nextUnknownAt(now: Instant, plan: ReminderPlan, toldStart: Instant?): Instant? = when {
@@ -111,6 +114,12 @@ fun nextUnknownAt(now: Instant, plan: ReminderPlan, toldStart: Instant?): Instan
  */
 fun aroundValidation(now: Instant, start: Instant): Boolean =
     !now.isBefore(start - Duration.ofHours(3)) && now.isBefore(start + Duration.ofHours(2))
+
+/**
+ * Whether a full storage keeps the node off with sync on ([syncOn]), without the [room] a start needs: it does not run
+ * ([runs]), or its process was [started] just now, only to refuse the start.
+ */
+fun keptOffByStorage(syncOn: Boolean, room: Boolean, runs: Boolean, started: Boolean): Boolean = syncOn && !room && (started || !runs)
 
 /** How the node is when a reminder shows. */
 enum class ReminderNode { Off, StorageFull, Starting, Syncing, Ready }
@@ -242,12 +251,14 @@ object ValidationReminders {
         var plan = saved
         try {
             if (saved == null) return
-            if (isOn(context) && nextUnknownDue(Instant.now(), saved, nextTold(context), NodeSettings.isSyncEnabled(context))) {
+            val syncOn = NodeSettings.isSyncEnabled(context)
+            val storageFull = keptOffByStorage(syncOn, NodeService.hasRoom(context), NodeService.processRuns(context), nodeStarted)
+            if (isOn(context) && nextUnknownDue(Instant.now(), saved, nextTold(context), syncOn, storageFull)) {
                 Txt.refresh(context)
                 // Noted first: never said twice.
                 nextToldNow = saved.start
                 tryWrite(nextToldFile(context), saved.start.epochSecond.toString())
-                postNextUnknown(context)
+                postNextUnknown(context, storageFull)
                 return
             }
             if (!isOn(context) || dueReminder(Instant.now(), saved, told(context)) == null) return
@@ -259,7 +270,7 @@ object ValidationReminders {
             val step = dueReminder(Instant.now(), plan, told(context)) ?: return
             val node = when {
                 status == null -> when {
-                    NodeSettings.isSyncEnabled(context) && NodeService.storageRefuses(context) -> ReminderNode.StorageFull
+                    storageFull -> ReminderNode.StorageFull
                     // Just started, by this reminder or with the phone, say: it answers in a while.
                     nodeStarted || NodeService.isStarting(context) -> ReminderNode.Starting
                     else -> ReminderNode.Off
@@ -306,11 +317,11 @@ object ValidationReminders {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Sync is off since the last validation: only the node can tell when the next one is. */
-    private fun postNextUnknown(context: Context) {
+    /** Sync is off since the last validation, or the storage is full ([storageFull]): only the node can tell when the next one is. */
+    private fun postNextUnknown(context: Context, storageFull: Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java)
         makeChannel(manager)
-        val text = t(R.string.reminder_next_unknown_text)
+        val text = t(if (storageFull) R.string.node_storage_full else R.string.reminder_next_unknown_text)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_idena)
             .setContentTitle(t(R.string.reminder_next_unknown_title))

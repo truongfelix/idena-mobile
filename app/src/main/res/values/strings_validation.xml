@@ -87,7 +87,7 @@
     <string name="validation_leave_text">The answers of this session are not sent yet. You can come back while the session lasts.</string>
     <string name="validation_answers_sent">Answers sent</string>
     <string name="validation_sent_before">Answers for this identity were already sent, by this app or by another one with the same key. Validating in two apps at once can make the validation fail.</string>
-    <string name="validation_short_late">The node took your short answers only after the short session\'s end: they may not count.</string>
+    <string name="validation_short_late">The node confirmed your short answers only after the short session\'s end: they may not count.</string>
     <string name="validation_not_all_sent">Answers not sent from this phone</string>
     <string name="validation_no_short_sent">This phone has no record of sending the answers of the short session.</string>
     <string name="validation_no_long_sent">This phone has no record of sending the answers of the long session.</string>

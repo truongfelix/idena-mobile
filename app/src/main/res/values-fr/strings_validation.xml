@@ -89,7 +89,7 @@
     <string name="validation_leave_text">Les réponses de cette session ne sont pas encore envoyées. Vous pouvez revenir tant que la session dure.</string>
     <string name="validation_answers_sent">Réponses envoyées</string>
     <string name="validation_sent_before">Les réponses de cette identité ont déjà été envoyées, par cette application ou par une autre avec la même clé. Valider dans deux applications à la fois peut faire échouer la validation.</string>
-    <string name="validation_short_late">Le nœud n\'a accepté vos réponses courtes qu\'après la fin de la session courte : elles ne compteront peut-être pas.</string>
+    <string name="validation_short_late">Le nœud n\'a confirmé vos réponses courtes qu\'après la fin de la session courte : elles ne compteront peut-être pas.</string>
     <string name="validation_not_all_sent">Réponses non envoyées par ce téléphone</string>
     <string name="validation_no_short_sent">Ce téléphone n\'a pas de trace d\'un envoi des réponses de la session courte.</string>
     <string name="validation_no_long_sent">Ce téléphone n\'a pas de trace d\'un envoi des réponses de la session longue.</string>
