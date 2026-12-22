@@ -8,7 +8,7 @@ import org.junit.Test
 class ThreadTreeTest {
     private fun comment(id: Long, replyTo: Long) = SocialPost(
         id,
-        PostCall("0x$id", id, id, 0, "0xa", "text $id", replyTo.toString(), discussChannel(10), hasMedia = false),
+        PostCall("0x%08x".format(id), id, id, 0, "0xa", "text $id", replyTo.toString(), discussChannel(10), hasMedia = false),
         emptyList(),
         emptyList(),
         emptyList(),
@@ -72,7 +72,7 @@ class ThreadTreeTest {
         assertEquals(6, rows.last().rails.size)
         assertEquals(rows.size - 1, rowOf(rows, post, 10 + count))
         // Community moderation: all hidden but the last, all stay as placeholders over it.
-        val hidden = post.replies[0].replies.dropLast(1).associate { normalHex(it.call.hash) to HiddenPost("0xm", 1, "", 0) }
+        val hidden = post.replies[0].replies.dropLast(1).associate { it.call.hash to HiddenPost("0xm", 1, "", 0) }
         val moderated = moderatedFeed(listOf(post), ModerationState(hidden = hidden), null)
         assertEquals(count.toInt(), moderated.feed[0].replies[0].replies.size)
         assertEquals(count.toInt() - 1, moderated.placeholders.size)
