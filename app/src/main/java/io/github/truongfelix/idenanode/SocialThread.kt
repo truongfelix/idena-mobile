@@ -213,7 +213,7 @@ private fun FoldedLine(item: SocialPost, hidden: Int, onProfile: (String) -> Uni
         content.hiding.leavesFeeds(item, content.me) -> t(R.string.social_folded_picture)
         ipfsCid(item.call.message) != null -> t(R.string.social_text_on_ipfs)
         item.call.message.isEmpty() && item.call.hasMedia -> t(R.string.social_media)
-        else -> item.call.message.replace(Regex("\\s+"), " ").trim()
+        else -> previewLine(item.call.message)
     }
     Row(Modifier.fillMaxWidth().clickable(onClick = onUnfold).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         PersonAvatar(item.call.author, 24.dp)

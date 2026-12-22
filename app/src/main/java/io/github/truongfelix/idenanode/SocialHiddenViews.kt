@@ -59,7 +59,7 @@ fun HiddenPostsView(model: SocialModel, modifier: Modifier = Modifier) {
                             call == null -> t(R.string.socialb_not_in_posts_read)
                             ipfsCid(call.message) != null -> t(R.string.socialb_preview_ipfs)
                             call.message.isEmpty() -> t(R.string.socialb_media)
-                            else -> call.message.replace(Regex("\\s+"), " ").trim()
+                            else -> previewLine(call.message)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

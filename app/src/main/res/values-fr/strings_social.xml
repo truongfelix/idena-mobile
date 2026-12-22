@@ -192,6 +192,7 @@
     <string name="social_media">🖼 Média</string>
     <string name="social_picture_tap">🖼 Une image. Touchez pour l\'afficher.</string>
     <string name="social_picture_open_post">🖼 Une image : ouvrez la publication pour l\'afficher.</string>
+    <string name="social_text_show_more">Afficher la suite du texte</string>
     <string name="social_loading_text">Chargement du texte depuis IPFS via le nœud…</string>
     <string name="social_media_too_large">🖼 Média trop volumineux pour être gardé sur le téléphone.</string>
     <string name="social_file_video">vidéo</string>

@@ -36,7 +36,7 @@ const val NOTICE_LINES = 6
 /** One line of a message for a list or a notification: its text, or what it is. */
 fun messagePreview(message: ChatMessage): String = when {
     message.text.startsWith("ipfs://") -> t(R.string.socialb_preview_ipfs)
-    message.text.isNotEmpty() -> message.text.replace('\n', ' ')
+    message.text.isNotEmpty() -> previewLine(message.text)
     message.hasMedia -> when (kindOfType(message.mediaType)) {
         MediaKind.VIDEO -> t(R.string.socialb_preview_video)
         MediaKind.AUDIO -> t(R.string.socialb_preview_sound)

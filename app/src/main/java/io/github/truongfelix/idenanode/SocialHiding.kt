@@ -40,15 +40,19 @@ fun cleanHiddenWord(text: String): String? =
 
 /** [text] lowercase, without accents, spaces collapsed: what a hidden word is matched against. */
 fun matchForm(text: String): String =
-    Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").replace(Regex("\\s+"), " ")
+    Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(ACCENTS, "").replace(SPACES, " ")
+
+private val ACCENTS = Regex("\\p{Mn}+")
+private val SPACES = Regex("\\s+")
 
 /**
  * The hidden words and phrases: a text matches when it holds one as a whole word (not inside a longer word), with
  * case and accents ignored.
  */
 class WordFilter(words: Collection<String>) {
+    // Each word with its pattern: the plain search first, far faster on long texts, spares the pattern most times.
     private val patterns = words.mapNotNull { cleanHiddenWord(it) }.map(::matchForm).distinct().map {
-        Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])")
+        it to Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])")
     }
 
     val isEmpty: Boolean
@@ -57,7 +61,7 @@ class WordFilter(words: Collection<String>) {
     fun matches(text: String): Boolean {
         if (patterns.isEmpty() || text.isEmpty()) return false
         val form = matchForm(text)
-        return patterns.any { it.containsMatchIn(form) }
+        return patterns.any { (word, pattern) -> word in form && pattern.containsMatchIn(form) }
     }
 
     /** Whether [call]'s text, when in the transaction, has a hidden word; not for [me]'s own posts. */

@@ -192,6 +192,7 @@
     <string name="social_media">🖼 Media</string>
     <string name="social_picture_tap">🖼 A picture. Tap to show it.</string>
     <string name="social_picture_open_post">🖼 A picture: open the post to show it.</string>
+    <string name="social_text_show_more">Show more of the text</string>
     <string name="social_loading_text">Loading the text from IPFS through the node…</string>
     <string name="social_media_too_large">🖼 Media too large to keep on the phone.</string>
     <string name="social_file_video">video</string>

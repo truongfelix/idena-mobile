@@ -30,7 +30,7 @@ const val MAX_TRANSACTION_BATCH = 100
 fun normalHex(value: String?): String {
     val text = value.orEmpty().trim().lowercase()
     val hex = if (text.startsWith("0x")) text else "0x$text"
-    return if (Regex("^0x([0-9a-f]{2})*$").matches(hex)) hex else ""
+    return if (hex.length % 2 == 0 && (2 until hex.length).all { hex[it] in '0'..'9' || hex[it] in 'a'..'f' }) hex else ""
 }
 
 private fun bytesOf(hex: String?): ByteArray? {
