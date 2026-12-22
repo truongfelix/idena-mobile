@@ -133,6 +133,20 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
             delay(3_000)
         }
     }
+    // The answers kept for this epoch and this account ([SessionKeeper]), read beside the rest: a session never waits for them.
+    val account by produceState<String?>(null) {
+        while (true) {
+            withContext(Dispatchers.IO) { runCatching { rpc.call("dna_getCoinbaseAddr") as String }.getOrNull() }?.let { value = it }
+            delay(if (value == null) 1_000 else 10_000)
+        }
+    }
+    val keepers by produceState(emptyList<SessionKeeper>(), epoch, account) {
+        val address = account
+        value = if (epoch < 0 || address == null) emptyList()
+        else withContext(Dispatchers.IO) { runCatching { SessionKeeper.open(context, epoch, address) }.getOrDefault(emptyList()) }
+    }
+    fun keeper(short: Boolean) = keepers.find { it.key == SessionKey(epoch, short, account.orEmpty().lowercase()) }
+
     val shortFlips = remember(epoch) { SessionFlips(rpc, short = true, keywords = null) }
     val longFlips = remember(epoch) { SessionFlips(rpc, short = false, keywords = keywords) }
 
@@ -161,8 +175,8 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
             CeremonyStep.Checking -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             is CeremonyStep.Message -> Info(current.title, current.text, onClose)
             is CeremonyStep.Waiting -> Waiting(current.times, shortFlips, ads.ads)
-            is CeremonyStep.ShortSession -> RealSession(current.times, epoch, short = true, shortFlips) { checks++ }
-            is CeremonyStep.LongSession -> RealSession(current.times, epoch, short = false, longFlips) { checks++ }
+            is CeremonyStep.ShortSession -> RealSession(current.times, epoch, short = true, shortFlips, keeper(true)) { checks++ }
+            is CeremonyStep.LongSession -> RealSession(current.times, epoch, short = false, longFlips, keeper(false)) { checks++ }
             is CeremonyStep.Done -> Done(current.times, epoch, ads.ads, onClose)
         }
     }
@@ -243,10 +257,18 @@ private fun Waiting(times: CeremonyTimes, flips: SessionFlips, ads: List<ChainAd
 
 /**
  * A session with the node's flips: the timer ends with the session, the answers go 10 s before, or when
- * the validator taps Submit. [onSent] runs once the node has them.
+ * the validator taps Submit. [onSent] runs once the node has them. [keeper] keeps
+ * the answers through a closed app; null until it is read.
  */
 @Composable
-private fun RealSession(times: CeremonyTimes, epoch: Int, short: Boolean, flips: SessionFlips, onSent: () -> Unit) {
+private fun RealSession(
+    times: CeremonyTimes,
+    epoch: Int,
+    short: Boolean,
+    flips: SessionFlips,
+    keeper: SessionKeeper?,
+    onSent: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state = flips.watch(active = true, extrasFrom = if (short) times.extraFlipsFrom else null)
@@ -319,6 +341,8 @@ private fun RealSession(times: CeremonyTimes, epoch: Int, short: Boolean, flips:
             notice = if (sentBeforeNotice) t(R.string.validation_sent_before) else null,
             // Seen once the line is on screen with the flips: this screen's scope outlives the line.
             onNoticeShown = { scope.launch(Dispatchers.IO) { NodeSettings.sentBeforeNoticeSeenFile(context, epoch).createNewFile() } },
+            keeper = keeper,
+            sessionHashes = state.hashes.map { it.hash }.toSet(),
         ) { answers ->
             send(if (short) shortSessionAnswers(state.hashes.map { it.hash }, answers) else longSessionAnswers(shown, answers))
         }

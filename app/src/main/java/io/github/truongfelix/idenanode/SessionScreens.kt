@@ -81,6 +81,9 @@ import kotlinx.coroutines.withContext
  * cannot be answered. Submit (and in the long session, the keyword check) only shows once every flip that
  * can be answered is answered, and asks to confirm: the bottom of the screen is Previous / Next, where the
  * thumb goes after a flip. As on the desktop, the keyword check does not go back to the stories.
+ *
+ * With a [keeper] (the real validation), the session starts from the answers it kept for the session's flips
+ * ([sessionHashes]), or takes them in once it is there, and gives it each change.
  */
 @Composable
 fun Session(
@@ -92,12 +95,19 @@ fun Session(
     withKeywords: Boolean,
     notice: String? = null,
     onNoticeShown: () -> Unit = {},
+    keeper: SessionKeeper? = null,
+    sessionHashes: Set<String> = emptySet(),
     onSubmit: (Answers) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var answers by remember { mutableStateOf(Answers(flips.size)) }
-    var index by remember { mutableIntStateOf(0) }
+    // The answers kept before this screen opened, and the keeper they came from: each is taken in once.
+    val keptAtStart = remember { keeper?.kept }
+    var restoredFrom by remember { mutableStateOf(keeper) }
+    var answers by remember { mutableStateOf(Answers(flips.size).let { if (keptAtStart != null) it.withKept(keptAtStart, sessionHashes) else it }) }
+    var index by remember { mutableIntStateOf(flips.indexOfFirst { it.hash == keptAtStart?.flip }.coerceAtLeast(0)) }
     var checkingKeywords by remember { mutableStateOf(false) }
+    /** The keyword check had begun: it goes on once the flips answered then are here again. */
+    var resumeKeywords by remember { mutableStateOf(withKeywords && keptAtStart?.checkingKeywords == true) }
     var confirming by remember { mutableStateOf(false) }
     var confirmingKeywords by remember { mutableStateOf(false) }
     /** The flip to become the best in place of the current best, while the validator confirms. */
@@ -117,6 +127,30 @@ fun Session(
     }
     if (flips.isEmpty()) return
     index = index.coerceIn(flips.indices)
+    if (keeper != null) {
+        LaunchedEffect(keeper) {
+            // Read after the screen opened: what was tapped since stays.
+            if (restoredFrom == null) {
+                keeper.kept?.let { kept ->
+                    if (answers == Answers(answers.flipCount) && index == 0) index = flips.indexOfFirst { it.hash == kept.flip }.coerceAtLeast(0)
+                    answers = answers.withKept(kept, sessionHashes)
+                    resumeKeywords = withKeywords && !checkingKeywords && kept.checkingKeywords
+                }
+                restoredFrom = keeper
+            }
+        }
+        val answeredAreHere = answers.storiesDone(flips) && flips.none { !it.loaded && answers.choice(it.hash) != Choice.None }
+        LaunchedEffect(resumeKeywords, answeredAreHere) {
+            if (resumeKeywords && answeredAreHere) {
+                checkingKeywords = true
+                resumeKeywords = false
+            }
+        }
+        val current = flips[index].hash
+        LaunchedEffect(restoredFrom, answers, checkingKeywords, resumeKeywords, current) {
+            if (restoredFrom === keeper) keeper.keep(KeptSession(answers, checkingKeywords || resumeKeywords, current))
+        }
+    }
 
     /** After a short pause that shows the choice, goes to the next flip [done] says is not done. */
     fun advance(done: (Flip) -> Boolean) {
