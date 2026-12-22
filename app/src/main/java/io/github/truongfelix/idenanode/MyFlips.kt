@@ -17,7 +17,8 @@ const val DELETE_FLIP_TX = 0xE
 
 /**
  * A flip this phone sent in [epoch]: its hash ([cid]), its transaction, its keyword pair and words (indexes
- * into the keyword list), and [shuffled], the story positions in the order of the shuffled story.
+ * into the keyword list), and [shuffled], the story positions in the order of the shuffled story;
+ * [address] is the account that sent it (null for one kept by an earlier version).
  */
 data class MadeFlip(
     val cid: String,
@@ -27,10 +28,12 @@ data class MadeFlip(
     val shuffled: List<Int>,
     val epoch: Int,
     val sentAt: Long,
+    val address: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("cid", cid).put("txHash", txHash).put("pairId", pairId).put("words", JSONArray(words))
         .put("shuffled", JSONArray(shuffled)).put("epoch", epoch).put("sentAt", sentAt)
+        .also { json -> address?.let { json.put("address", it) } }
 
     /** The flip as the validation shows it: the story on the left, the shuffled story on the right. */
     fun asFlip(frames: List<ByteArray>, keywords: List<Keyword>): Flip =
@@ -43,7 +46,7 @@ data class MadeFlip(
             require(shuffled.sorted() == (0 until FLIP_FRAMES).toList())
             MadeFlip(
                 json.getString("cid"), json.getString("txHash"), json.getInt("pairId"), words, shuffled,
-                json.getInt("epoch"), json.getLong("sentAt"),
+                json.getInt("epoch"), json.getLong("sentAt"), json.optString("address").ifEmpty { null },
             )
         }.getOrNull()
     }

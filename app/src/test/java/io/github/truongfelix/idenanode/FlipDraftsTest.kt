@@ -249,4 +249,23 @@ class FlipDraftsTest {
         assertNull("no seed: a new one at the next protection", back.noiseSeedOf(0))
         assertNull(back.noiseOf(1))
     }
+
+    @Test
+    fun theDraftsOfAnotherAccountStayForTheEpoch() {
+        val drafts = FlipDrafts(folder.root)
+        val c = KeywordPair(0, listOf(7, 8), false)
+        drafts.save(withFrame(drafts.open(listOf(a, b), account = "0xAA", epoch = 7)!!, 0, "a"))
+        // Another key imported: its own pairs, and none of the first one's pictures.
+        val other = drafts.open(listOf(c), account = "0xbb", epoch = 7)!!
+        assertEquals(c.words, other.words)
+        assertTrue(other.frames.all { it == null })
+        drafts.save(withFrame(other, 0, "c"))
+        // The first key again: its draft is there, and the other's stays too.
+        assertArrayEquals("a".toByteArray(), drafts.open(listOf(a, b), account = "0xaa", epoch = 7)!!.frames[0])
+        assertArrayEquals("c".toByteArray(), drafts.load(c)!!.frames[0])
+        // The next epoch: every draft of the last one goes.
+        drafts.open(listOf(KeywordPair(0, listOf(9, 10), false)), account = "0xaa", epoch = 8)
+        assertNull(drafts.load(a))
+        assertNull(drafts.load(c))
+    }
 }

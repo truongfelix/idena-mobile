@@ -106,4 +106,40 @@ class NodeRpcKeyTest {
         log.appendText("INFO [12-02|10:00:01] initial HTTP endpoint opened url=http://127.0.0.1:29109\n")
         assertTrue(rpcOpened(readFrom(log, start)!!))
     }
+
+    /** What becomes of a flip submitted to a node that takes the request, then gives [answer] or, for null, hangs up. */
+    private fun submitTo(answer: String?): Result<SentFlip> = server().use { server ->
+        val serving = thread {
+            server.accept().use { socket ->
+                val input = socket.getInputStream().bufferedReader()
+                var length = 0
+                while (true) {
+                    val line = input.readLine()
+                    if (line.isEmpty()) break
+                    if (line.startsWith("Content-Length:", ignoreCase = true)) length = line.substringAfter(':').trim().toInt()
+                }
+                repeat(length) { input.read() }
+                answer?.let { socket.getOutputStream().write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: ${it.length}\r\n\r\n$it".toByteArray()) }
+            }
+        }
+        runCatching { NodeRpc(server.localPort) { "key" }.submitFlip(FlipHex("0x01", "0x02"), asked) }.also { serving.join() }
+    }
+
+    private val asked = SentFlip("", "", pairId = 3, sentAt = 1, epoch = 230, address = "0xaa")
+
+    @Test
+    fun aFlipIsRefusedOnlyByTheNode() {
+        val sent = submitTo("""{"result":{"txHash":"0x1","hash":"bafy"}}""").getOrThrow()
+        assertEquals(asked.copy(txHash = "0x1", hash = "bafy", sentAt = sent.sentAt), sent)
+        assertEquals("bad flip", (submitTo("""{"error":{"message":"bad flip"}}""").exceptionOrNull() as RpcError).message)
+        // The answer lost, or without the transaction: it may be sent.
+        for (lost in listOf(null, "", """{"result":null}""")) assertTrue("$lost", submitTo(lost).exceptionOrNull() is SendUnsure)
+        // No running node: nothing was sent.
+        val port = server().use { it.localPort }
+        val keyed = NodeRpc(port) { "key" }
+        val keyless = NodeRpc(port) { throw ConnectException("no node") }
+        for (rpc in listOf(keyed, keyless)) {
+            assertTrue(runCatching { rpc.submitFlip(FlipHex("0x01", "0x02"), asked) }.exceptionOrNull() is SendNotMade)
+        }
+    }
 }

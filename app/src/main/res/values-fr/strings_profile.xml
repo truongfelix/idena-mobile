@@ -33,7 +33,7 @@
     <string name="socialb_clear">Effacer</string>
     <string name="socialb_name_address">Nommer %1$s</string>
     <string name="socialb_rename">Renommer %1$s</string>
-    <string name="socialb_name_note">Affiché à la place de l\'adresse dans l\'onglet Social. Il reste sur ce téléphone : personne d\'autre ne le voit.</string>
+    <string name="socialb_name_note">Affiché à la place de l\'adresse dans Idena Social. Il reste sur ce téléphone : personne d\'autre ne le voit.</string>
     <string name="socialb_name">Nom</string>
     <string name="socialb_remove_name">Retirer le nom</string>
     <string name="socialb_save">Enregistrer</string>

@@ -32,7 +32,7 @@
     <string name="socialb_clear">Clear</string>
     <string name="socialb_name_address">Name %1$s</string>
     <string name="socialb_rename">Rename %1$s</string>
-    <string name="socialb_name_note">Shown instead of the address in the Social tab. It stays on this phone: nobody else sees it.</string>
+    <string name="socialb_name_note">Shown instead of the address in Idena Social. It stays on this phone: nobody else sees it.</string>
     <string name="socialb_name">Name</string>
     <string name="socialb_remove_name">Remove the name</string>
     <string name="socialb_save">Save</string>

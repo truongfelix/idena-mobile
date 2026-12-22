@@ -147,7 +147,8 @@ object FlipDraftStore {
     }
 
     /** See [FlipDrafts.open]. */
-    fun open(context: Context, free: List<KeywordPair>, sent: List<Int>?): FlipDraft? = synchronized(this) { drafts(context).open(free, sent) }
+    fun open(context: Context, free: List<KeywordPair>, sent: List<Int>?, account: String, epoch: Int): FlipDraft? =
+        synchronized(this) { drafts(context).open(free, sent, account, epoch) }
 
     /** See [FlipDrafts.switchTo]. */
     fun switchTo(context: Context, pair: KeywordPair): FlipDraft = synchronized(this) { drafts(context).switchTo(pair) }
@@ -160,7 +161,7 @@ object FlipDraftStore {
 
     private fun sentFile(context: Context) = File(context.filesDir, "flips/sent.json")
 
-    /** The flip sent last while it may not be in a block yet ([SentFlip]). */
+    /** The flip sent last from this phone, by any account, while it may not be in a block yet ([SentFlip]). */
     fun sent(context: Context): SentFlip? = runCatching { SentFlip.fromJson(JSONObject(sentFile(context).readText())) }.getOrNull()
 
     fun setSent(context: Context, sent: SentFlip?) {

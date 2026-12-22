@@ -14,7 +14,7 @@
     <string name="ads_dev_note_line">Community work, same blockchain as the original. Tap to read.</string>
     <string name="ads_credit_idena_network">the original Idena code, no longer maintained</string>
     <string name="ads_credit_ubiubi18">the forks I started from, and code reviews</string>
-    <string name="ads_credit_social">Idena Social, the Social tab</string>
+    <string name="ads_credit_social">Idena Social, the social network in this app</string>
     <string name="ads_dev_note_community">Community work, not by the original Idena team. Same blockchain as the original.</string>
     <string name="ads_dev_note_thanks">Thanks to:</string>
     <string name="ads_dev_note_belief">What I believe: today an identity that fails to solve flips loses mining rewards, but an identity whose flips get reported loses nothing. That is unfair, and it weakens the network.</string>
