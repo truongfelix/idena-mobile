@@ -60,8 +60,8 @@ sealed interface AnswerAction {
  * it or sent a like, which a tap takes back: [LocalUnlike]), the answer ([answer]), and the tip (not on one's own
  * posts, which show only their tipped total). The likes' count and the tipped total open who liked and tipped. The
  * words next to the icons ("Reply", "Tip"; longer in French) leave together when the line is too narrow for them: a
- * small phone, a large font or a deep comment. Last, Share ([sharePost]), also of what can only be read. An older contract's post is read only: the answer then only opens its
- * thread ([answerEnabled] in the feed).
+ * small phone, a large font or a deep comment. Last, Share ([sharePost]), also of what can only be read. An older
+ * contract's post is read only: the answer then only opens its thread ([answerEnabled] in the feed).
  */
 @Composable
 fun ActionBar(
@@ -88,6 +88,7 @@ fun ActionBar(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val publicName = LocalPublicName.current
+    val hidden = LocalHiding.current
     val actions: @Composable (Boolean) -> Unit = { words ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             PostAction(
@@ -113,7 +114,7 @@ fun ActionBar(
             if (tipped) CountAction("${tipText(post.tipTotal)} iDNA", who, enabled = true, muted, onWho)
         }
         PostAction(R.drawable.ic_share, null, t(R.string.social_share), true, muted) {
-            scope.launch { sharePost(context, post, publicName(post.call.author)) }
+            scope.launch { sharePost(context, post, publicName(post.call.author), hidden) }
         }
     }
     WideOrCompact(

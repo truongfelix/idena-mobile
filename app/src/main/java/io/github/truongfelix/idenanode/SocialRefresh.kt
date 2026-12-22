@@ -16,6 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.delay
+
+/** The least time (ms) the indicator of a pull turns. */
+private const val MIN_TURNING = 600L
 
 /**
  * A list of Social ([list]) that a pull at its top reads again at once ([onRefresh]), the round indicator turning
@@ -36,21 +40,31 @@ fun PullRefresh(
     val state = rememberPullToRefreshState()
     // The first item when the list was pulled: the list stays on it when others come above.
     var pulledAt by remember { mutableStateOf<Any?>(null) }
-    LaunchedEffect(refreshing) {
-        if (refreshing) return@LaunchedEffect
+    // A read can end before the next frame (the node off, nothing new): the box would never see it and keep its
+    // indicator down, so each pull turns for a moment.
+    var held by remember { mutableStateOf(false) }
+    LaunchedEffect(held) {
+        if (!held) return@LaunchedEffect
+        delay(MIN_TURNING)
+        held = false
+    }
+    val turning = refreshing || held
+    LaunchedEffect(turning) {
+        if (turning) return@LaunchedEffect
         if (pulledAt != null && list.firstVisibleItemScrollOffset == 0 && list.firstKey() == pulledAt) list.scrollToItem(0)
         pulledAt = null
     }
     PullToRefreshBox(
-        isRefreshing = refreshing,
+        isRefreshing = turning,
         onRefresh = {
             pulledAt = list.firstKey()
+            held = true
             onRefresh()
         },
         modifier = modifier,
         state = state,
         indicator = {
-            Box(Modifier.align(Alignment.TopCenter).offset { IntOffset(0, indicatorTop()) }) { Indicator(state, refreshing) }
+            Box(Modifier.align(Alignment.TopCenter).offset { IntOffset(0, indicatorTop()) }) { Indicator(state, turning) }
         },
     ) { content() }
 }

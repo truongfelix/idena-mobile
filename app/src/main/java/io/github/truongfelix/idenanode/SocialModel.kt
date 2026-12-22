@@ -21,6 +21,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -899,6 +900,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         head = nodeHead
         val current = cache
         val pulled = pull > pullsRead
+        // A pull with "Scan blocks" off reads to the end; with it on, switching it off still stops the read.
+        val pulledAlone = pulled && !scanningFlag.get()
         val wantsNew = scanningFlag.get() || scanNewOnce.get() || pulled
         val startWait = scanStartWait(nodeHead, headTime, System.currentTimeMillis() / 1000)
         waitsForBlocks = current == null && startWait != null
@@ -922,7 +925,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
             newBlocks -> {
                 scanStatus = t(R.string.social_scan_new_blocks)
                 val next = withContext(Dispatchers.IO) {
-                    checkNewBlocks(current, source, keepGoing = { scanningFlag.get() || scanNewOnce.get() || pulled }) { SocialStore.save(context, it) }
+                    // Hidden meanwhile, the app reads no further batch.
+                    checkNewBlocks(current, source, keepGoing = { isActive && (scanningFlag.get() || scanNewOnce.get() || pulledAlone) }) { SocialStore.save(context, it) }
                 }
                 if (next.authorsHeight >= next.high) scanNewOnce.set(false)
                 show(next)

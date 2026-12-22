@@ -34,6 +34,17 @@ class SocialShareTest {
         assertEquals("Alice\nhttps://x/1", shareText("Alice", "", "https://x/1"))
     }
 
+    /** The share sheet would show what the reader asked not to see; one's own text always goes in. */
+    @Test
+    fun leavesOutATextTheReaderHides() {
+        val call = post(5).call
+        val words = Hiding(words = WordFilter(listOf("free coins")))
+        assertEquals("Hello", sharedText(call, "Hello", HiddenContent(words, "0xb")))
+        assertEquals("a text read from IPFS too", "", sharedText(call.copy(message = "ipfs://x"), "Free coins here", HiddenContent(words, "0xb")))
+        assertEquals("", sharedText(call, "text", HiddenContent(Hiding(posts = setOf(call.hash)), "0xb")))
+        assertEquals("Free coins here", sharedText(call, "Free coins here", HiddenContent(words, call.author)))
+    }
+
     @Test
     fun shortensAVeryLongText() {
         val shared = shareText("Alice", "a".repeat(MAX_SHARED_TEXT - 1) + "😀 and more", "https://x/1")

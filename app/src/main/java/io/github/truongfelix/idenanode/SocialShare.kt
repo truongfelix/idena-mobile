@@ -37,14 +37,21 @@ fun shareText(name: String, text: String, link: String): String {
     return if (shown.isEmpty()) "$name\n$link" else "$shown\n\n— $name\n$link"
 }
 
-/** Opens Android's share sheet for [post], by [name]; a text kept on IPFS goes in when the phone has it already. */
-suspend fun sharePost(context: Context, post: SocialPost, name: String) {
+/** [text] of [call] as a share holds it: nothing when the reader hides it ([hidden]), the link alone then leads to it. */
+fun sharedText(call: PostCall, text: String, hidden: HiddenContent): String =
+    if (call.author != hidden.me && (hidden.hiding.hidesText(call, hidden.me) || hidden.hiding.words.matches(text))) "" else text
+
+/**
+ * Opens Android's share sheet for [post], by [name]; a text kept on IPFS goes in when the phone has it already, one
+ * that is [hidden] never does ([sharedText]): the sheet would show it.
+ */
+suspend fun sharePost(context: Context, post: SocialPost, name: String, hidden: HiddenContent) {
     val message = post.call.message
     val text = if (!message.startsWith("ipfs://")) message else withContext(Dispatchers.IO) {
         runCatching {
             ipfsCid(message)?.let { IpfsStore.cached(context, it) }?.takeIf { it.size <= MAX_IPFS_FILE }?.toString(Charsets.UTF_8)
         }.getOrNull()
     }.orEmpty()
-    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shareText(name, text, postLink(post)))
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shareText(name, sharedText(post.call, text, hidden), postLink(post)))
     context.startActivity(Intent.createChooser(send, null))
 }
