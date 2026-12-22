@@ -34,6 +34,19 @@ class AppColorsTest {
     }
 
     @Test
+    fun theIdentityStatesAreReadableOnAPageAndOnACard() {
+        val states = listOf("Human", "Verified", "Newbie", "Candidate", "Invite", "Suspended", "Zombie", "Killed", VOUCHED)
+        listOf(LightColors to false, DarkColors to true).forEach { (c, dark) ->
+            listOf(c.background, c.surfaceContainerLow, c.surfaceContainer, c.surfaceContainerHigh).forEach { under ->
+                states.forEach { state ->
+                    val ratio = contrast(statusColor(state, dark)!!, under)
+                    assertTrue("$state on $under (dark: $dark): $ratio", ratio >= 4.5f)
+                }
+            }
+        }
+    }
+
+    @Test
     fun theThemesAreToldApartByTheirSurface() {
         assertTrue(LightColors.surface.luminance() > 0.5f)
         assertTrue(DarkColors.surface.luminance() < 0.5f)
