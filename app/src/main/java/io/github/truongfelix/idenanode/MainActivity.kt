@@ -545,7 +545,8 @@ private fun NodeScreen(model: NodeModel, people: Map<String, Person>, names: Map
                     refresh()
                 }
             },
-            start = keep.keyStart,
+            // After the first read: it adds the battery warning above, which would push the form out of sight.
+            start = keep.keyStart.takeIf { state.isRead },
             onStarted = { keep.keyStart = null },
         ) { key, password, done ->
             scope.launch {
@@ -561,6 +562,7 @@ private fun NodeScreen(model: NodeModel, people: Map<String, Person>, names: Map
                 refresh()
             }
         }
+        if (state.hasKey) PhoneLockRow()
     }
 }
 

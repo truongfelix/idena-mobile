@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -127,46 +128,49 @@ fun MessagesList(model: SocialModel, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(if (requests) t(R.string.socialb_requests) else t(R.string.socialb_messages), style = MaterialTheme.typography.titleLarge)
         RoundSearchField(query, { query = it }, t(R.string.socialb_search_name_or_address))
-        LazyColumn(Modifier.weight(1f), state = model.messagesState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-            if (!searching) item(key = "head") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (requests) TextButton(onClick = { requests = false }) { Text(t(R.string.socialb_back_to_conversations)) }
-                    else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = { model.open(SocialPage.GroupEdit()) }) { Text(t(R.string.group_new)) }
-                            TextButton(onClick = { ownCode = true }) { Text(t(R.string.msgcode_mine)) }
+        PullRefresh(model.refreshing, model::refresh, model.messagesState, Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), state = model.messagesState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                if (!searching) item(key = "head") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (requests) TextButton(onClick = { requests = false }) { Text(t(R.string.socialb_back_to_conversations)) }
+                        else {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { model.open(SocialPage.GroupEdit()) }) { Text(t(R.string.group_new)) }
+                                TextButton(onClick = { ownCode = true }) { Text(t(R.string.msgcode_mine)) }
+                            }
+                            if (waiting > 0) TextButton(onClick = { requests = true }) { Text(t(R.string.socialb_requests_count, waiting)) }
                         }
-                        if (waiting > 0) TextButton(onClick = { requests = true }) { Text(t(R.string.socialb_requests_count, waiting)) }
+                        if (requests) Text(
+                            t(R.string.socialb_requests_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    if (requests) Text(
-                        t(R.string.socialb_requests_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                }
+                if (all.isEmpty() && !searching && !requests && model.firstChatLoad) item(key = "none") { ConversationsPlaceholder(Modifier.padding(top = 6.dp)) }
+                else if (shown.isEmpty() && people.isEmpty()) item(key = "none") {
+                    Text(
+                        when {
+                            searching -> t(R.string.socialb_no_one_by_name)
+                            requests -> t(R.string.socialb_no_request)
+                            model.cache?.messagesPending == true -> t(R.string.socialb_no_conversation_pending)
+                            else -> t(R.string.socialb_no_conversation)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-            }
-            if (shown.isEmpty() && people.isEmpty()) item(key = "none") {
-                Text(
-                    when {
-                        searching -> t(R.string.socialb_no_one_by_name)
-                        requests -> t(R.string.socialb_no_request)
-                        model.cache?.messagesPending == true -> t(R.string.socialb_no_conversation_pending)
-                        else -> t(R.string.socialb_no_conversation)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            items(shown, key = { it.key }) { conversation ->
-                val unread = model.chats.store.unreadCount(conversation, me)
-                ConversationRow(conversation, model.chatTitle(conversation), me, model.chatNames(conversation.key), unread) {
-                    model.open(SocialPage.Chat(conversation.key))
+                items(shown, key = { it.key }) { conversation ->
+                    val unread = model.chats.store.unreadCount(conversation, me)
+                    ConversationRow(conversation, model.chatTitle(conversation), me, model.chatNames(conversation.key), unread) {
+                        model.open(SocialPage.Chat(conversation.key))
+                    }
                 }
-            }
-            items(people, key = { "person:$it" }) { address -> PersonRow(address, model.names) { model.openChat(listOf(address)) } }
-            // The way back to what was hidden, also from Social settings.
-            val hidden = model.hiddenConversations.size
-            if (!searching && !requests && hidden > 0) item(key = "hidden") {
-                TextButton(onClick = { model.open(SocialPage.HiddenChats) }) { Text(tp(R.plurals.chat_hidden_count, hidden, hidden)) }
+                items(people, key = { "person:$it" }) { address -> PersonRow(address, model.names) { model.openChat(listOf(address)) } }
+                // The way back to what was hidden, also from Social settings.
+                val hidden = model.hiddenConversations.size
+                if (!searching && !requests && hidden > 0) item(key = "hidden") {
+                    TextButton(onClick = { model.open(SocialPage.HiddenChats) }) { Text(tp(R.plurals.chat_hidden_count, hidden, hidden)) }
+                }
             }
         }
     }

@@ -130,6 +130,7 @@ fun KeyCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
+                if (key.isNotEmpty() || password.isNotEmpty()) SecretScreen()
                 OutlinedTextField(
                     value = key, onValueChange = { key = it },
                     label = { Text(t(R.string.wallet_key_exported)) },

@@ -291,6 +291,7 @@ fun ProfilePeopleView(address: String, list: PeopleList, myAddress: String?, rel
 private fun TerminateButton(me: String, invitee: String, name: String, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     var fee by remember(invitee) { mutableStateOf<BigDecimal?>(null) }
     var busy by remember(invitee) { mutableStateOf(false) }
     var waiting by remember(invitee) { mutableStateOf(false) }
@@ -320,14 +321,17 @@ private fun TerminateButton(me: String, invitee: String, name: String, onDone: (
             },
             confirmButton = {
                 TextButton(onClick = {
-                    fee = null
-                    waiting = true
-                    scope.launch {
-                        val hash = withContext(Dispatchers.IO) { runCatching { rpc(context).sendTx(KILL_INVITEE_TX, me, invitee, BigDecimal.ZERO) } }
-                            .getOrElse { waiting = false; note = t(R.string.profile_node_refused, "${it.message}"); return@launch }
-                        val mined = waitUntilMined(context, hash)
-                        waiting = false
-                        if (mined) onDone() else note = t(R.string.profile_not_terminated, NOT_SENT)
+                    lock.ask(walletLock(KILL_INVITEE_TX)) {
+                        if (fee == null) return@ask
+                        fee = null
+                        waiting = true
+                        scope.launch {
+                            val hash = withContext(Dispatchers.IO) { runCatching { rpc(context).sendTx(KILL_INVITEE_TX, me, invitee, BigDecimal.ZERO) } }
+                                .getOrElse { waiting = false; note = t(R.string.profile_node_refused, "${it.message}"); return@launch }
+                            val mined = waitUntilMined(context, hash)
+                            waiting = false
+                            if (mined) onDone() else note = t(R.string.profile_not_terminated, NOT_SENT)
+                        }
                     }
                 }) { Text(t(R.string.profile_terminate)) }
             },

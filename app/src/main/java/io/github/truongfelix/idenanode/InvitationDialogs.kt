@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun CodeView(code: String) {
     val qr = remember(code) { qrCode(code) }
+    SecretScreen()
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(bitmap = qr, contentDescription = t(R.string.wallet_invite_code_qr), modifier = Modifier.size(220.dp), filterQuality = FilterQuality.None)
         SelectionContainer { Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
@@ -153,6 +154,7 @@ fun SpoilDialog(onDismiss: () -> Unit, onSpoil: (String) -> Unit) {
                     t(R.string.wallet_invite_spoil_text),
                     style = MaterialTheme.typography.bodySmall,
                 )
+                if (text.isNotBlank()) SecretScreen()
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },

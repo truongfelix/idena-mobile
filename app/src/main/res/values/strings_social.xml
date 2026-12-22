@@ -237,6 +237,7 @@
     <string name="social_hidden_by_you">Hidden by you. Tap to show.</string>
     <string name="social_hidden_word">Hidden: a word of your list. Tap to show.</string>
     <string name="social_tip_pill">Tip</string>
+    <string name="social_share">Share</string>
     <string name="social_who_description">Who liked and tipped</string>
     <string name="social_who_title">Likes and tips</string>
     <string name="social_thread_missing">This post is not in the scanned blocks.</string>

@@ -53,6 +53,7 @@ import java.time.ZonedDateTime
 fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     var form by remember { mutableStateOf(NewVotingForm().withKind(VotingKind.Fact, Instant.now())) }
     var badNumbers by remember { mutableStateOf(setOf<String>()) }
     var problems by remember { mutableStateOf(emptyList<String>()) }
@@ -139,13 +140,17 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
             text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(publishConfirmText(form, ready) { dateText(it) }) } },
             confirmButton = {
                 TextButton(onClick = {
-                    plan = null
-                    scope.launch {
-                        val outcome = publishAndLaunch(rpc(context), me, form, ready) { busy = it }
-                        busy = null
-                        published = outcome.contract
-                        message = outcome.message
-                        if (outcome.contract != null && outcome.message == null) onPublished(outcome.contract)
+                    // A voting always costs its stake.
+                    lock.ask(LockedAction.FundVoting) {
+                        if (plan !== ready) return@ask
+                        plan = null
+                        scope.launch {
+                            val outcome = publishAndLaunch(rpc(context), me, form, ready) { busy = it }
+                            busy = null
+                            published = outcome.contract
+                            message = outcome.message
+                            if (outcome.contract != null && outcome.message == null) onPublished(outcome.contract)
+                        }
                     }
                 }) { Text(t(R.string.voting_publish_button)) }
             },
