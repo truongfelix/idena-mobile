@@ -91,6 +91,8 @@
         <item quantity="one">%1$s · %2$d peer</item>
         <item quantity="other">%1$s · %2$d peers</item>
     </plurals>
+    <string name="node_failed_title">The node did not start: Sync is off</string>
+    <string name="node_storage_full">The phone\'s storage is full. Free some space, then turn Sync on again.</string>
     <string name="node_key_not_read">The node key was not read: %1$s</string>
     <string name="node_restarting_frozen">Restarting the node: it had stopped answering</string>
     <string name="node_channel_name">Node</string>

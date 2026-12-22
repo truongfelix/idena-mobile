@@ -94,4 +94,87 @@ class NodeStartTest {
         // A long compaction outlasts the grace.
         assertEquals("Compacting the database · 25 min", notificationText(null, StartPhase.Compacting, 25 * 60_000L))
     }
+
+    @Test
+    fun aFullStorageIsSaidInPlainWords() {
+        val full = "The phone's storage is full. Free some space, then turn Sync on again."
+        assertEquals(full, startErrorText("open /data/x/CURRENT: no space left on device"))
+        assertEquals(full, startErrorText("java.io.IOException: write failed: ENOSPC (No space left on device)"))
+        assertEquals("cannot start RPC endpoint", startErrorText("cannot start RPC endpoint"))
+    }
+
+    @Test
+    fun aFailedStartTurnsSyncOffWhetherOrNotItsReasonIsWritten() {
+        val sync = folder.newFile("sync_enabled")
+        val error = File(folder.root, "start_error.txt")
+        NodeSettings.startFailed(error, sync, "why")
+        assertEquals("why", error.readText())
+        assertFalse(sync.exists())
+
+        // It cannot be written: the switch's file takes its place, empty.
+        error.delete()
+        sync.createNewFile()
+        java.nio.file.Files.createSymbolicLink(error.toPath(), File(folder.root, "gone/file").toPath())
+        NodeSettings.startFailed(error, sync, "why")
+        assertEquals("", error.readText())
+        assertFalse(sync.exists())
+    }
+
+    @Test
+    fun aNodeThatEndsSoonAfterItsStartWaitsToStartAgain() {
+        assertEquals(5_000L, startAgainDelayMs(null))
+        assertEquals(5_000L, startAgainDelayMs(3 * 60 * 60_000L))
+        assertEquals(15 * 60_000L, startAgainDelayMs(20_000L))
+    }
+
+    @Test
+    fun aLogTheNodeHoldsOpenIsCutInPlace() {
+        val log = folder.newFile("open.log")
+        // As the node: open for the whole time, adding to the end.
+        java.io.FileOutputStream(log, true).use { node ->
+            repeat(1_000) { node.write("line $it\n".toByteArray()) }
+            trimOpenLog(log, limit = 20_000, keep = 100)
+            assertEquals(1_000, log.readLines().size)
+            trimOpenLog(log, limit = 5_000, keep = 100)
+            node.write("line 1000\n".toByteArray())
+        }
+        val lines = log.readLines()
+        assertEquals((1_001 - lines.size..1_000).map { "line $it" }, lines)
+        assertTrue("${log.length()}", log.length() in 80..110)
+    }
+
+    @Test
+    fun aroundAValidationTheNodeIsTriedWithLittleRoomAndAtOnce() {
+        val start = java.time.Instant.parse("2026-12-24T13:30:00Z")
+        assertFalse(aroundValidation(start.minusSeconds(3 * 3600 + 1), start))
+        assertTrue(aroundValidation(start.minusSeconds(3 * 3600), start))
+        assertTrue(aroundValidation(start.plusSeconds(3600), start))
+        assertFalse(aroundValidation(start.plusSeconds(2 * 3600), start))
+        val mib = 1024L * 1024
+        assertFalse(storageAllowsStart(49 * mib, aroundValidation = false))
+        assertTrue(storageAllowsStart(50 * mib, aroundValidation = false))
+        assertTrue(storageAllowsStart(49 * mib, aroundValidation = true))
+        assertFalse(storageAllowsStart(9 * mib, aroundValidation = true))
+        assertEquals(5_000L, startAgainDelayMs(20_000L, aroundValidation = true))
+    }
+
+    @Test
+    fun aKeyThatFailsToReadForAMomentIsReadAgain() {
+        val waits = ArrayList<Long>()
+        var reads = 0
+        assertEquals("key", readAgain(listOf(1L, 2L, 3L), { waits += it }) { if (++reads < 3) throw java.io.IOException("busy") else "key" })
+        assertEquals(listOf(1L, 2L), waits)
+        reads = 0
+        val error = runCatching { readAgain(listOf(1L, 2L), { }) { throw java.io.IOException("gone ${++reads}") } }.exceptionOrNull()
+        assertEquals("gone 3", error?.message)
+    }
+
+    @Test
+    fun aCallIsRefusedOnlyWhenTheNodesProcessIsSurelyGone() {
+        val node = "app:node"
+        assertTrue(NodeService.surelyGone(mapOf(1 to "app"), 1, node))
+        assertFalse(NodeService.surelyGone(mapOf(1 to "app", 2 to node), 1, node))
+        assertFalse(NodeService.surelyGone(null, 1, node))
+        assertFalse(NodeService.surelyGone(emptyMap(), 1, node))
+    }
 }
