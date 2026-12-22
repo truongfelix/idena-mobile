@@ -152,4 +152,70 @@ class SocialMessagesTest {
         assertEquals("after my answer: unread", 1, unreadCount(answered, a, null))
         assertEquals(0, unreadCount(answered, a, 14L to 0))
     }
+
+    @Test
+    fun theNodeIsAskedByGroupsThatFitOneRequest() {
+        val sizes = listOf(900_000L, 500_000L, 200_000L, 2_000_000L, 1_400_000L, 10L)
+        assertEquals(listOf(listOf(900_000L, 500_000L), listOf(200_000L), listOf(1_400_000L, 10L)), requestGroups(sizes, { it }))
+        assertEquals("small ones", listOf(40, 40, 20), requestGroups((1..100).toList(), { 100 }).map { it.size })
+        assertEquals("the parts to try", listOf(7, 3), requestGroups((1..10).toList(), { 100 }, parts = { 256 }).map { it.size })
+        assertEquals(emptyList<List<Int>>(), requestGroups(emptyList<Int>(), { 1 }))
+        for (text in listOf("abc", "a/b\"c\\", "\n\u0001", "é€", "\uD83D\uDE00")) {
+            // Android writes "/" as "\/", which this org.json does not.
+            assertTrue(text, requestBytes(text) >= JSONObject.quote(text).toByteArray().size - 2)
+        }
+        assertEquals(2, requestBytes("/"))
+    }
+
+    /** A message of [a] to [b] for each of [texts]. */
+    private fun messagesOf(texts: List<String>): Map<MessageCall, String> =
+        texts.withIndex().associate { (i, text) -> plainMessage(a, listOf(b), text).let { call(a, 2, it, height = 10L + i) to it } }
+
+    private fun openedAs(plain: String): JSONObject = JSONObject().put("message", plain).put("indexes", JSONArray(listOf(1)))
+
+    @Test
+    fun oneMessageTheNodeRefusesOrCannotTakeDoesNotKeepTheOthers() {
+        val plains = messagesOf(List(100) { "m$it" })
+        val calls = plains.keys.toList()
+        val large = calls[3].copy(parts = List(200) { "x".repeat(16_000) })
+        val all = calls.map { if (it.hash == large.hash) large else it }
+        val refused = calls[50].hash
+        val asked = ArrayList<String>()
+        val decrypt = { group: List<MessageCall> ->
+            asked += group.map { it.hash }
+            group.map { if (it.hash == refused) NODE_REFUSED else openedAs(plains.getValue(it)) }
+        }
+        val store = readNewMessages(ChatStore(), all, b, decrypt)
+        assertEquals(98, store.messages.size)
+        assertFalse("too large for the node: never asked", large.hash in asked)
+        assertTrue(large.hash in store.tried)
+        assertFalse("asked again later", refused in store.tried)
+        asked.clear()
+        assertEquals(99, readNewMessages(store, all, b, { group -> group.map { asked += it.hash; openedAs(plains.getValue(it)) } }).messages.size)
+        assertEquals(listOf(refused), asked)
+    }
+
+    @Test
+    fun whatWasReadBeforeAFailureIsKept() {
+        val plains = messagesOf(List(200) { "m$it" })
+        val calls = plains.keys.toList()
+        var kept = ChatStore()
+        var requests = 0
+        val failing = { failed: Set<Int> ->
+            requests = 0
+            { group: List<MessageCall> -> if (requests++ in failed) throw java.io.IOException("timeout") else group.map { openedAs(plains.getValue(it)) } }
+        }
+        // The second group fails alone: the others are read, and the failure is told.
+        assertTrue(runCatching { readNewMessages(kept, calls, b, failing(setOf(1)), onProgress = { kept = it }) }.isFailure)
+        assertEquals(160, kept.messages.size)
+        assertEquals(5, requests)
+        val all = readNewMessages(kept, calls, b, failing(emptySet()))
+        assertEquals("only what failed is asked again", 1, requests)
+        assertEquals(200, all.messages.size)
+        // A node that does not answer is not asked forty times.
+        kept = ChatStore()
+        assertTrue(runCatching { readNewMessages(kept, calls, b, failing((1..9).toSet()), onProgress = { kept = it }) }.isFailure)
+        assertEquals(3, requests)
+        assertEquals(40, kept.messages.size)
+    }
 }

@@ -42,6 +42,16 @@ class ChatNotificationsTest {
     }
 
     @Test
+    fun aMessageModerationDropsDoesNotNotify() {
+        val public = { hash: String, height: Long, text: String -> direct(hash, height, a, b, text).copy(format = KIND_PUBLIC, messageId = height) }
+        val store = ChatStore(messages = listOf(public("0x01", 11, "hello"), public("0x02", 12, "hidden")))
+        val moderation = ModerationState(hidden = mapOf("0x02" to HiddenPost("0xm", 1, "", 0)))
+        val dropped = { m: ChatMessage -> droppedByModeration(m, moderation, null) }
+        assertEquals(listOf("Alice" to "hello"), chatNotices(store, b, known, dropped).single().lines)
+        assertTrue("nothing else", chatNotices(store.copy(messages = store.messages.drop(1)), b, known, dropped).isEmpty())
+    }
+
+    @Test
     fun aGroupNotifiesUnderItsNameOnThePhoneAndItsMembersNamesInIt() {
         val key = keyFor(b)
         val store = ChatStore(

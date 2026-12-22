@@ -22,11 +22,20 @@ import java.io.File
 /**
  * The activity not seen yet after reading the blocks after [base] up to the node's head (nothing is saved: the
  * app's files stay the app's): the scan read further, and the news on [me]'s posts after [seenThrough] of the
- * [notify] kinds, newest first.
+ * [notify] kinds, newest first, without what the Notifications page hides ([hiding], Community moderation's decisions).
  */
-fun backgroundNews(base: SocialCache, source: SocialSource, me: String, seenThrough: Long, notify: Set<NotifyKind>): Pair<SocialCache, List<ActivityItem>> {
+fun backgroundNews(
+    base: SocialCache,
+    source: SocialSource,
+    me: String,
+    seenThrough: Long,
+    notify: Set<NotifyKind>,
+    hiding: Hiding = Hiding.None,
+    moderation: ModerationState = ModerationState.None,
+    epoch: Long? = null,
+): Pair<SocialCache, List<ActivityItem>> {
     val next = checkNewBlocks(base, source) {}
-    return next to newActivity(socialActivity(next.feed(), me), seenThrough, notify)
+    return next to newActivity(visibleActivity(moderatedActivity(moderatedFeed(next.feed(), moderation, epoch), me), hiding, me), seenThrough, notify)
 }
 
 /** What the notification shows after a check: [count] news, a sound when [alert]; [alertedThrough] is the newest block announced. */
@@ -99,6 +108,28 @@ object SocialBadge {
     // The scan as the last check left it, kept in the node's process only.
     private var scanned: SocialCache? = null
 
+    // Community moderation's decisions as the last check read them on, kept in the node's process only.
+    private var moderation: ModerationCache? = null
+
+    /**
+     * Community moderation's decisions and the epoch they count in, read on from those the app saved; none while it is
+     * off. Null when they are not known: the app then shows nothing either.
+     */
+    private fun moderation(context: Context, rpc: NodeRpc): Pair<ModerationState, Long?>? {
+        if (!ModerationStore.isOn(context)) {
+            moderation = null
+            return ModerationState.None to null
+        }
+        val saved = listOfNotNull(moderation, ModerationStore.load(context)).maxBy { it.high }
+        var read = saved
+        runCatching { syncModeration(saved, NodeModerationSource(rpc), onRange = { read = it }) }
+            .onFailure { android.util.Log.w("SocialBadge", "moderation: $it") }
+        moderation = read
+        if (read.high < MODERATION_FIRST_BLOCK) return null
+        val epoch = runCatching { (rpc.call("dna_epoch") as JSONObject).optLong("epoch").takeIf { it > 0 } }.getOrNull()
+        return replay(read.events) to epoch
+    }
+
     /** One check of the node's service: reads the new blocks and shows, updates or removes the notification. */
     @Synchronized
     fun check(context: Context) {
@@ -117,11 +148,16 @@ object SocialBadge {
         val saved = SocialStore.load(context)
         val base = listOfNotNull(scanned, saved).maxByOrNull { it.high } ?: return
         val me = (rpc.call("dna_getCoinbaseAddr") as String).lowercase()
-        val (next, news) = backgroundNews(base, NodeSocialSource(rpc), me, seenThrough, notify)
+        val people = SocialStore.people(context)
+        val (decisions, epoch) = moderation(context, rpc) ?: return
+        val hiding = SocialStore.hiding(context, people)
+        val (next, news) = backgroundNews(base, NodeSocialSource(rpc), me, seenThrough, notify, hiding, decisions, epoch)
         scanned = next
         // A node that fails to open the messages leaves the other news as they are.
         if (NotifyKind.Messages in notify) {
-            runCatching { ChatNotifications.check(context, rpc, me, next.messages, next.messages17, SocialStore.people(context)) }
+            runCatching {
+                ChatNotifications.check(context, rpc, me, next.messages, next.messages17, people) { droppedByModeration(it, decisions, epoch) }
+            }
                 .onFailure { android.util.Log.w("SocialBadge", "messages: $it") }
         }
         val alerted = runCatching { alertedFile(context).readText().trim().toLong() }.getOrNull()
@@ -130,7 +166,7 @@ object SocialBadge {
             clear(context)
             return
         }
-        val names = peopleNames(SocialStore.people(context))
+        val names = peopleNames(people)
         post(context, noticeText(news) { displayName(it, names) }, update)
         if (update.alertedThrough != alerted) runCatching { alertedFile(context).writeText(update.alertedThrough.toString()) }
     }

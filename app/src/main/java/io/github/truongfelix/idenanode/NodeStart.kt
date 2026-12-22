@@ -3,7 +3,9 @@ package io.github.truongfelix.idenanode
 import android.content.Context
 import androidx.annotation.StringRes
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.RandomAccessFile
 
 /*
@@ -31,6 +33,15 @@ private const val START_LINE = "initial HTTP endpoint opened"
 private const val COMPACTION_START_LINE = "Start compacting DB"
 private const val COMPACTION_END_LINE = "DB compacted"
 
+/**
+ * The log line of an RPC open on its port, the first one and the whole one ("initial HTTP endpoint opened", "HTTP
+ * endpoint opened"): the node logs it only once it holds the port.
+ */
+private const val RPC_OPEN_LINE = "HTTP endpoint opened"
+
+/** Whether the start whose log is [logSinceStart] has opened its RPC. */
+fun rpcOpened(logSinceStart: String): Boolean = RPC_OPEN_LINE in logSinceStart
+
 /** How much of the end of the node's log the app reads: a start writes a few lines. */
 private const val LOG_TAIL_BYTES = 32 * 1024
 
@@ -56,6 +67,29 @@ fun compacting(logTail: String): Boolean {
 /** The bar's words for a start at [phase], with the minutes since the start for a compaction. */
 fun startLabel(phase: StartPhase, runningForMs: Long?): String =
     if (phase == StartPhase.Compacting && runningForMs != null) t(R.string.node_phase_minutes, phase.label, runningForMs / 60_000) else phase.label
+
+/** The free storage a start needs: below it the node's databases soon fail to write. */
+const val MIN_FREE_BYTES = 50L * 1024 * 1024
+
+/** The same around a validation ([aroundValidation]): a node that may stop later is better than none. */
+const val MIN_FREE_VALIDATION_BYTES = 10L * 1024 * 1024
+
+/** Whether [free] bytes of storage let a node start. */
+fun storageAllowsStart(free: Long, aroundValidation: Boolean): Boolean =
+    free >= if (aroundValidation) MIN_FREE_VALIDATION_BYTES else MIN_FREE_BYTES
+
+/** [read] once more after each of [waitsMs] while it fails: the Keystore may fail for a moment, after a restart of the phone say. */
+fun <T> readAgain(waitsMs: List<Long>, sleep: (Long) -> Unit = Thread::sleep, read: () -> T): T {
+    for (wait in waitsMs) {
+        runCatching(read).onSuccess { return it }
+        sleep(wait)
+    }
+    return read()
+}
+
+/** What the screens say of a start that failed with [error]: a full storage in plain words, else the node's own. */
+fun startErrorText(error: String): String =
+    if (listOf("no space left", "ENOSPC", "disk full").any { error.contains(it, ignoreCase = true) }) t(R.string.node_storage_full) else error
 
 /** The node's log, output.log in its folder (idena-go node.StartMobileNodeWithKey). */
 fun nodeLogFile(context: Context): File = File(NodeSettings.nodeDir(context), "output.log")
@@ -87,6 +121,42 @@ fun trimLog(file: File, limit: Long = LOG_LIMIT_BYTES, keep: Long = LOG_KEPT_BYT
         if (!tmp.renameTo(file)) tmp.delete()
     }
 }
+
+/**
+ * [trimLog] while the node runs: it holds [file] open and adds to its end whatever the file's size (append mode), so the
+ * same file is emptied and gets its end back, never another in its place. A line the node writes meanwhile stands before
+ * this end; one written in the instant of the emptying may be lost.
+ */
+fun trimOpenLog(file: File, limit: Long = LOG_LIMIT_BYTES, keep: Long = LOG_KEPT_BYTES) {
+    if (file.length() <= limit) return
+    runCatching {
+        RandomAccessFile(file, "rw").use { f ->
+            f.seek(f.length() - keep)
+            val kept = ByteArrayOutputStream(keep.toInt() + 64 * 1024)
+            val buffer = ByteArray(64 * 1024)
+            // Up to the end as it is now: the node may have written since.
+            while (true) {
+                val n = f.read(buffer)
+                if (n < 0) break
+                kept.write(buffer, 0, n)
+            }
+            f.setLength(0)
+            val tail = kept.toByteArray()
+            val lineStart = tail.indexOf('\n'.code.toByte()) + 1
+            FileOutputStream(file, true).use { it.write(tail, lineStart, tail.size - lineStart) }
+        }
+    }
+}
+
+/** What [file] holds from byte [start], [bytes] at most, as text; null when it cannot be read. */
+fun readFrom(file: File, start: Long, bytes: Int = LOG_TAIL_BYTES): String? = runCatching {
+    RandomAccessFile(file, "r").use { f ->
+        val buffer = ByteArray((f.length() - start).coerceIn(0L, bytes.toLong()).toInt())
+        f.seek(start)
+        f.readFully(buffer)
+        String(buffer, Charsets.UTF_8)
+    }
+}.getOrNull()
 
 /** The last [bytes] of [file] as text; null when it cannot be read. */
 fun readTail(file: File, bytes: Int = LOG_TAIL_BYTES): String? = runCatching {

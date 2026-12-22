@@ -40,15 +40,19 @@ fun cleanHiddenWord(text: String): String? =
 
 /** [text] lowercase, without accents, spaces collapsed: what a hidden word is matched against. */
 fun matchForm(text: String): String =
-    Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").replace(Regex("\\s+"), " ")
+    Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(ACCENTS, "").replace(SPACES, " ")
+
+private val ACCENTS = Regex("\\p{Mn}+")
+private val SPACES = Regex("\\s+")
 
 /**
  * The hidden words and phrases: a text matches when it holds one as a whole word (not inside a longer word), with
  * case and accents ignored.
  */
 class WordFilter(words: Collection<String>) {
+    // Each word with its pattern: the plain search first, far faster on long texts, spares the pattern most times.
     private val patterns = words.mapNotNull { cleanHiddenWord(it) }.map(::matchForm).distinct().map {
-        Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])")
+        it to Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])")
     }
 
     val isEmpty: Boolean
@@ -57,7 +61,7 @@ class WordFilter(words: Collection<String>) {
     fun matches(text: String): Boolean {
         if (patterns.isEmpty() || text.isEmpty()) return false
         val form = matchForm(text)
-        return patterns.any { it.containsMatchIn(form) }
+        return patterns.any { (word, pattern) -> word in form && pattern.containsMatchIn(form) }
     }
 
     /** Whether [call]'s text, when in the transaction, has a hidden word; not for [me]'s own posts. */
@@ -115,20 +119,17 @@ fun visibleFeed(feed: List<SocialPost>, hiding: Hiding, me: String?): List<Socia
 
 private fun withoutBlocked(post: SocialPost, blocked: Set<String>, me: String?): SocialPost {
     if (blocked.isEmpty()) return post
-    val replies = post.replies.filter { it.call.author == me || it.call.author !in blocked }
     // Comments answering a removed comment leave with it.
-    val removed = post.replies.filter { it !in replies }.map { it.id.toString() }.toMutableSet()
-    var kept = replies
-    while (true) {
-        val next = kept.filter { it.call.replyTo !in removed || it.call.author == me }
-        if (next.size == kept.size) break
-        removed += kept.filter { it !in next }.map { it.id.toString() }
-        kept = next
+    val answers = post.replies.groupBy { it.call.replyTo }
+    val removed = post.replies.filter { it.call.author != me && it.call.author in blocked }.mapTo(HashSet()) { it.id }
+    val waiting = ArrayDeque(removed)
+    while (waiting.isNotEmpty()) {
+        answers[waiting.removeLast().toString()].orEmpty().forEach { if (it.call.author != me && removed.add(it.id)) waiting += it.id }
     }
     return post.copy(
         likeCalls = post.likeCalls.filter { it.author !in blocked },
         tips = post.tips.filter { it.from !in blocked },
-        replies = kept.map { withoutBlocked(it, blocked, me) },
+        replies = post.replies.filter { it.id !in removed }.map { withoutBlocked(it, blocked, me) },
     )
 }
 

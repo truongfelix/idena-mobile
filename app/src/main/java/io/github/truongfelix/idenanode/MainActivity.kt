@@ -172,10 +172,10 @@ private fun MainScreen(showActivity: Int, showNode: Int, showIdentity: Int, show
         scope.launch { menu.close() }
     }
 
-    // An app update or a force stop ends the node without switching sync off: start it again, before the first read. The
-    // service ignores the start when the node already runs.
-    LaunchedEffect(Unit) {
-        if (NodeSettings.isSyncEnabled(context)) NodeService.start(context)
+    // An app update, a force stop or Android ends the node without switching sync off: start it again at each return to
+    // the app, before the first read. The service ignores the start when the node already runs.
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { NodeService.startAgain(context) }
     }
     LaunchedEffect(social) { social.run(lifecycle) }
     LaunchedEffect(node) { node.run(lifecycle) }
