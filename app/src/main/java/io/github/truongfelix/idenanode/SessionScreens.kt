@@ -300,7 +300,7 @@ fun Session(
                 Text(
                     t(R.string.validation_held_submit),
                     Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                 )
