@@ -8,6 +8,17 @@ import java.time.Instant
 
 class ValidationTest {
     @Test
+    fun theEndSaysWhatThisPhoneSent() {
+        assertEquals(SentReport.All, sentReport(shortSent = true, longSent = true, inBlocks = false))
+        assertEquals(SentReport.ShortMissing, sentReport(shortSent = false, longSent = true, inBlocks = false))
+        assertEquals(SentReport.LongMissing, sentReport(shortSent = true, longSent = false, inBlocks = false))
+        assertEquals(SentReport.NoneSent, sentReport(shortSent = false, longSent = false, inBlocks = false))
+        for (short in listOf(true, false)) for (long in listOf(true, false)) {
+            assertEquals("in blocks, whichever app sent them", SentReport.All, sentReport(short, long, inBlocks = true))
+        }
+    }
+
+    @Test
     fun sessionTimesFollowTheNode() {
         val times = CeremonyTimes(Instant.parse("2026-09-29T15:00:00Z"), 120.0, 1800.5)
         assertEquals(Instant.parse("2026-09-29T15:02:00Z"), times.shortEnd)

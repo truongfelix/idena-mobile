@@ -77,6 +77,20 @@ fun isAlreadySent(error: String?): Boolean = error?.contains("already exists") =
 fun isSentBefore(error: String?): Boolean =
     error != null && ("duplicated tx" in error || "multiple ceremony transaction" in error)
 
+/** What the end of the validation says was sent: from this phone's own notes, or from the blocks. */
+enum class SentReport { All, ShortMissing, LongMissing, NoneSent }
+
+/**
+ * The answers of both sessions are sent when this phone noted it, or once they are in blocks ([answersInBlocks]),
+ * whichever app sent them. A session this phone has no note of may still have been sent by another app with the same key.
+ */
+fun sentReport(shortSent: Boolean, longSent: Boolean, inBlocks: Boolean): SentReport = when {
+    inBlocks || shortSent && longSent -> SentReport.All
+    longSent -> SentReport.ShortMissing
+    shortSent -> SentReport.LongMissing
+    else -> SentReport.NoneSent
+}
+
 /**
  * Whether the answers are in blocks: the long answers, and the short answers the node reveals once the
  * long ones are sent (their hash went in the short session). Until then the node must run; after, the

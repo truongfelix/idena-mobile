@@ -207,14 +207,29 @@ private fun Done(times: CeremonyTimes, epoch: Int, ads: List<ChainAd>, onClose: 
             if (!inBlocks) delay(5_000)
         }
     }
+    val shortSent = remember(epoch) { NodeSettings.answersSent(context, epoch, short = true) }
+    val longSent = remember(epoch) { NodeSettings.answersSent(context, epoch, short = false) }
+    val report = sentReport(shortSent, longSent, inBlocks)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(t(R.string.validation_answers_sent), style = MaterialTheme.typography.headlineSmall)
+        Text(
+            t(if (report == SentReport.All) R.string.validation_answers_sent else R.string.validation_not_all_sent),
+            style = MaterialTheme.typography.headlineSmall,
+        )
         val sentBefore = remember(epoch) {
             listOf(true, false).any { NodeSettings.answersSentBeforeFile(context, epoch, it).exists() }
         }
         if (sentBefore) Text(t(R.string.validation_sent_before), color = MaterialTheme.colorScheme.error)
         if (inBlocks) {
             Text(t(R.string.validation_in_blocks))
+        } else if (report != SentReport.All) {
+            val missing = when (report) {
+                SentReport.ShortMissing -> R.string.validation_no_short_sent
+                SentReport.LongMissing -> R.string.validation_no_long_sent
+                else -> R.string.validation_none_sent
+            }
+            Text(t(missing), color = MaterialTheme.colorScheme.error)
+            Text(t(R.string.validation_maybe_other_app))
+            if (report != SentReport.NoneSent) Text(t(R.string.validation_keep_sync_to_end))
         } else {
             Text(t(R.string.validation_putting_in_blocks))
             CircularProgressIndicator()
@@ -280,6 +295,8 @@ private fun RealSession(
         !short && NodeSettings.answersSentBeforeFile(context, epoch, short = true).exists() &&
             !NodeSettings.sentBeforeNoticeSeenFile(context, epoch).exists()
     }
+    // The long session opens although this phone sent no short answers: said for the whole session.
+    val noShortSent = remember { !short && !NodeSettings.answersSent(context, epoch, short = true) }
     val sessionStart = if (short) times.start else times.shortEnd
     val sessionEnd = if (short) times.shortEnd else times.longEnd
     val endsAt = remember(sessionEnd) { elapsedAt(sessionEnd) }
@@ -335,9 +352,13 @@ private fun RealSession(
             totalMs = totalMs,
             submitAt = submitAt,
             withKeywords = !short,
-            notice = if (sentBeforeNotice) t(R.string.validation_sent_before) else null,
+            notice = when {
+                sentBeforeNotice -> t(R.string.validation_sent_before)
+                noShortSent -> t(R.string.validation_no_short_notice)
+                else -> null
+            },
             // Seen once the line is on screen with the flips: this screen's scope outlives the line.
-            onNoticeShown = { scope.launch(Dispatchers.IO) { runCatching { NodeSettings.sentBeforeNoticeSeenFile(context, epoch).createNewFile() } } },
+            onNoticeShown = { if (sentBeforeNotice) scope.launch(Dispatchers.IO) { runCatching { NodeSettings.sentBeforeNoticeSeenFile(context, epoch).createNewFile() } } },
             keeper = keeper,
             sessionHashes = state.hashes.map { it.hash }.toSet(),
         ) { answers ->

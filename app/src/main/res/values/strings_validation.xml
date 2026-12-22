@@ -80,6 +80,13 @@
     <string name="validation_leave_text">The answers of this session are not sent yet. You can come back while the session lasts.</string>
     <string name="validation_answers_sent">Answers sent</string>
     <string name="validation_sent_before">Answers for this identity were already sent, by this app earlier or by another app with the same key. Validating one identity in two apps at once can make the validation fail.</string>
+    <string name="validation_not_all_sent">Answers not sent from this phone</string>
+    <string name="validation_no_short_sent">This phone has no record of sending the answers of the short session.</string>
+    <string name="validation_no_long_sent">This phone has no record of sending the answers of the long session.</string>
+    <string name="validation_none_sent">This phone has no record of sending any answers for this validation.</string>
+    <string name="validation_maybe_other_app">If another app with the same key sent them, they count. Otherwise this validation counts as missed.</string>
+    <string name="validation_keep_sync_to_end">Keep Sync on until the validation ends: the node may still have answers to send.</string>
+    <string name="validation_no_short_notice">This phone has no record of sending your short answers. Unless another app with the same key sent them, this validation counts as missed.</string>
     <string name="validation_in_blocks">Your short and long answers are in blocks: you can close the app.</string>
     <string name="validation_putting_in_blocks">The node is putting your answers in blocks. Keep the app open until this screen says it is done.</string>
     <string name="validation_ends_at">The validation ends at %1$s. Its result shows on the main screen a few minutes later, as the identity status.</string>
