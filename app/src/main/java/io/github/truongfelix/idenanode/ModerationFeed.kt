@@ -55,25 +55,17 @@ fun moderatedFeed(feed: List<SocialPost>, state: ModerationState, epoch: Long?):
     // A reply's comments: a comment's answers are the comments that reply to it; a loop counts as nothing shown.
     fun comments(comments: List<SocialPost>): List<SocialPost> {
         // Ids as numbers, as socialFeed reads replyToPostId ("07" answers 7).
-        val ids = comments.map { it.id }.toSet()
-        val answers = comments.filter { it.call.replyTo.toLongOrNull().let { to -> to != null && to in ids && to != it.id } }
-            .groupBy { it.call.replyTo.toLong() }
-        val shown = mutableMapOf<Long, Boolean>()
-        val resolving = mutableSetOf<Long>()
-        fun shows(comment: SocialPost): Boolean {
-            shown[comment.id]?.let { return it }
-            if (!resolving.add(comment.id)) return false
-            val result = when (val status = hiddenStatus(comment.call, state, epoch)) {
-                null -> true
-                HiddenStatus.DuringBan -> false
-                is HiddenStatus.Hidden -> answers[comment.id].orEmpty().any { shows(it) }
-            }
-            resolving.remove(comment.id)
-            shown[comment.id] = result
-            return result
+        val byId = comments.associateBy { it.id }
+        val statuses = comments.associate { it.id to hiddenStatus(it.call, state, epoch) }
+        // From those shown up to what they answer: a hidden one with something shown under it stays.
+        val shown = comments.filter { statuses[it.id] == null }.mapTo(HashSet()) { it.id }
+        val waiting = ArrayDeque(shown)
+        while (waiting.isNotEmpty()) {
+            val above = byId.getValue(waiting.removeLast()).call.replyTo.toLongOrNull() ?: continue
+            if (statuses[above] is HiddenStatus.Hidden && shown.add(above)) waiting += above
         }
-        return comments.filter { shows(it) }.map { comment ->
-            when (val status = hiddenStatus(comment.call, state, epoch)) {
+        return comments.filter { it.id in shown }.map { comment ->
+            when (val status = statuses[comment.id]) {
                 is HiddenStatus.Hidden -> placeholder(comment, status, comment.replies)
                 else -> comment
             }

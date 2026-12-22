@@ -28,14 +28,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.launch
 
 /**
  * A post with its answers, as Reddit shows a post and its comments: the replies, and under each reply
@@ -69,14 +72,34 @@ fun ThreadView(
             if (loading) ThreadPlaceholder(Modifier.padding(16.dp)) else Text(t(R.string.social_thread_missing), Modifier.padding(16.dp))
             return
         }
+        val trees = remember(post.replies) { replyTrees(post) }
+        val indent = maxIndent(LocalConfiguration.current.screenWidthDp)
+        val hiding = LocalHiding.current.hiding
+        val me = LocalHiding.current.me
+        val placeholders = LocalModeration.current?.placeholders.orEmpty()
+        // A muted author's reply, or one with a picture while pictures are hidden, starts folded ([Hiding.leavesFeeds]); one
+        // deleted or hidden by Community moderation is a line already.
+        val rows by remember(trees, indent, hiding, me, placeholders) {
+            derivedStateOf {
+                threadRows(trees, indent) { item ->
+                    !item.deleted && item.call.hash.lowercase() !in placeholders && (pageState.collapsed[item.id] ?: hiding.leavesFeeds(item, me))
+                }
+            }
+        }
+        val scope = rememberCoroutineScope()
+        val fold = { id: Long, folded: Boolean ->
+            pageState.collapsed[id] = folded
+            // Folded by its rail from far under it: the list goes back to its line.
+            val place = rows.indexOfFirst { it.item.id == id } + 1
+            if (folded && place in 1 until pageState.list.firstVisibleItemIndex) scope.launch { pageState.list.scrollToItem(place) }
+        }
         LaunchedEffect(post.id) {
             if (pageState.focused || focusId == null) return@LaunchedEffect
             pageState.focused = true
-            // Item 0 is the post, then one item per reply with its comments.
-            val index = post.replies.indexOfFirst { reply -> reply.id == focusId || reply.replies.any { it.id == focusId } }
-            if (index >= 0) pageState.list.scrollToItem(index + 1)
+            // Item 0 is the post, then one item per line of the thread.
+            rowOf(rows, post, focusId)?.let { pageState.list.scrollToItem(it + 1) }
         }
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = pageState.list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = pageState.list) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     // The topic, then its author (who shows the time); a post deleted or hidden by Community
@@ -102,10 +125,10 @@ fun ThreadView(
                     Text(tp(R.plurals.social_thread_answers, answers, answers), style = MaterialTheme.typography.titleSmall)
                 }
             }
-            items(post.replies, key = { it.id }) { reply ->
-                val tree = remember(reply) { commentTree(reply.id, reply.replies) }
-                val thread = ThreadContext(states, myAddress, canAct, focusId, answeringId, pageState.collapsed, onProfile, onLike, onAnswer, onTip, onWho, post.call.author)
-                ThreadItem(reply, tree, depth = 0, replyId = reply.id, answered = null, thread = thread)
+            // One item per line, however long the discussion: only those on screen are built.
+            items(rows, key = { it.item.id }) { row ->
+                val thread = ThreadContext(states, myAddress, canAct, focusId, answeringId, fold, onProfile, onLike, onAnswer, onTip, onWho, post.call.author)
+                ThreadLine(row, thread)
             }
         }
         footer(post)
@@ -120,7 +143,8 @@ private class ThreadContext(
     val focusId: Long?,
     /** The reply or comment the reply bar answers. */
     val answeringId: Long?,
-    val collapsed: MutableMap<Long, Boolean>,
+    /** Folds or unfolds a reply or comment. */
+    val fold: (Long, Boolean) -> Unit,
     val onProfile: (String) -> Unit,
     val onLike: (PostTarget) -> Unit,
     val onAnswer: (Draft) -> Unit,
@@ -137,50 +161,45 @@ private val RAIL = 18.dp
 fun maxIndent(screenWidthDp: Int): Int = if (screenWidthDp < 400) 4 else 6
 
 /**
- * A reply ([depth] 0) or a comment with its answers, behind its own rail, as Reddit nests comments: a
- * comment at depth n has n + 1 rails on its left. A tap on its rail (or its header) folds it and everything
- * under it to one line ("name · 4d · text…"); a tap on that line unfolds it. Each level folds on its own,
- * like the rungs of a ladder. Past the last indented level ([maxIndent]) a line says who it answers ([answered]).
+ * A reply or a comment ([row]), behind the rails of what it is under and its own, as Reddit nests comments: a
+ * comment at depth n has n + 1 rails on its left, each running on along the lines under it. A tap on a rail (or on the
+ * header) folds what it belongs to and everything under it to one line ("name · 4d · text…"); a tap on that line unfolds
+ * it. Past the last indented level ([maxIndent]) a line says who it answers.
  */
 @Composable
-private fun ThreadItem(item: SocialPost, children: List<CommentNode>, depth: Int, replyId: Long, answered: String?, thread: ThreadContext) {
-    // A muted author's reply, or one with a picture while pictures are hidden, starts folded ([Hiding.leavesFeeds]).
-    val hiddenContent = LocalHiding.current
-    val folded = thread.collapsed[item.id] ?: hiddenContent.hiding.leavesFeeds(item, hiddenContent.me)
-    val toggle = { thread.collapsed[item.id] = !folded }
-    val isReply = depth == 0
-    val indented = depth < maxIndent(LocalConfiguration.current.screenWidthDp)
+private fun ThreadLine(row: ThreadRow, thread: ThreadContext) {
+    val item = row.item
+    val isReply = row.depth == 0
     val line = MaterialTheme.colorScheme.outlineVariant
     val railPx = with(LocalDensity.current) { RAIL.toPx() }
+    val gap = if (isReply) 12.dp else 4.dp
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = if (isReply) 8.dp else 4.dp)
-            .then(
-                if (!indented) Modifier
-                else Modifier
-                    // Its rail: a thin line along it and its answers; a tap on it folds or unfolds it.
-                    .drawBehind { drawLine(line, Offset(railPx / 2, 0f), Offset(railPx / 2, size.height), strokeWidth = 2.dp.toPx()) }
-                    .pointerInput(item.id, folded) { detectTapGestures { if (it.x < railPx) toggle() } }
-                    .padding(start = RAIL),
-            ),
+            .drawBehind {
+                row.rails.forEachIndexed { i, id ->
+                    val x = railPx * i + railPx / 2
+                    drawLine(line, Offset(x, if (id == item.id) gap.toPx() else 0f), Offset(x, size.height), strokeWidth = 2.dp.toPx())
+                }
+            }
+            .pointerInput(row.rails, row.folded) {
+                detectTapGestures { tap -> row.rails.getOrNull((tap.x / railPx).toInt())?.let { thread.fold(it, it != item.id || !row.folded) } }
+            }
+            .padding(start = RAIL * row.rails.size, top = gap),
     ) {
-        if (PlaceholderLine(item)) {
-            // Deleted or hidden by Community moderation, answers under it shown: one line, no author or actions.
-            children.forEach { node -> key(node.comment.id) { ThreadItem(node.comment, node.children, depth + 1, replyId, item.call.author, thread) } }
-            return@Column
-        }
-        if (folded) {
-            FoldedLine(item, hidden = children.sumOf { 1 + it.descendants }, onProfile = thread.onProfile, onUnfold = { toggle() })
+        // Deleted or hidden by Community moderation, answers under it shown: one line, no author or actions.
+        if (PlaceholderLine(item)) return@Column
+        if (row.folded) {
+            FoldedLine(item, hidden = row.hidden, onProfile = thread.onProfile, onUnfold = { thread.fold(item.id, false) })
             return@Column
         }
         Column(Modifier.focused(item.id == thread.focusId || item.id == thread.answeringId), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Box(Modifier.fillMaxWidth().clickable { toggle() }) {
+            Box(Modifier.fillMaxWidth().clickable { thread.fold(item.id, true) }) {
                 PostHeader(item.call, thread.states, thread.onProfile, avatar = if (isReply) 42.dp else 34.dp, op = item.call.author == thread.opAuthor)
             }
-            if (!indented && answered != null) {
+            if (!row.indented && row.answered != null) {
                 Text(
-                    t(R.string.social_replying_to, displayName(answered, LocalNames.current)),
+                    t(R.string.social_replying_to, displayName(row.answered, LocalNames.current)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -188,7 +207,7 @@ private fun ThreadItem(item: SocialPost, children: List<CommentNode>, depth: Int
                 )
             }
             PostContent(item.call, MaterialTheme.typography.bodyLarge, selectable = true, inThread = true)
-            val target = if (isReply) PostTarget.onReply(item.id) else PostTarget.onComment(replyId, item.id)
+            val target = if (isReply) PostTarget.onReply(item.id) else PostTarget.onComment(row.replyId, item.id)
             ActionBar(
                 item, thread.myAddress, thread.canAct, AnswerAction.Reply,
                 onLike = { thread.onLike(target) },
@@ -197,7 +216,6 @@ private fun ThreadItem(item: SocialPost, children: List<CommentNode>, depth: Int
                 onWho = { thread.onWho(item) },
             )
         }
-        children.forEach { node -> key(node.comment.id) { ThreadItem(node.comment, node.children, depth + 1, replyId, item.call.author, thread) } }
     }
 }
 

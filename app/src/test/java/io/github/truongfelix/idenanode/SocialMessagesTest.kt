@@ -191,7 +191,7 @@ class SocialMessagesTest {
         assertTrue(large.hash in store.tried)
         assertFalse("asked again later", refused in store.tried)
         asked.clear()
-        assertEquals(99, readNewMessages(store, all, b) { group -> group.map { asked += it.hash; openedAs(plains.getValue(it)) } }.messages.size)
+        assertEquals(99, readNewMessages(store, all, b, { group -> group.map { asked += it.hash; openedAs(plains.getValue(it)) } }).messages.size)
         assertEquals(listOf(refused), asked)
     }
 

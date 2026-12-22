@@ -119,20 +119,17 @@ fun visibleFeed(feed: List<SocialPost>, hiding: Hiding, me: String?): List<Socia
 
 private fun withoutBlocked(post: SocialPost, blocked: Set<String>, me: String?): SocialPost {
     if (blocked.isEmpty()) return post
-    val replies = post.replies.filter { it.call.author == me || it.call.author !in blocked }
     // Comments answering a removed comment leave with it.
-    val removed = post.replies.filter { it !in replies }.map { it.id.toString() }.toMutableSet()
-    var kept = replies
-    while (true) {
-        val next = kept.filter { it.call.replyTo !in removed || it.call.author == me }
-        if (next.size == kept.size) break
-        removed += kept.filter { it !in next }.map { it.id.toString() }
-        kept = next
+    val answers = post.replies.groupBy { it.call.replyTo }
+    val removed = post.replies.filter { it.call.author != me && it.call.author in blocked }.mapTo(HashSet()) { it.id }
+    val waiting = ArrayDeque(removed)
+    while (waiting.isNotEmpty()) {
+        answers[waiting.removeLast().toString()].orEmpty().forEach { if (it.call.author != me && removed.add(it.id)) waiting += it.id }
     }
     return post.copy(
         likeCalls = post.likeCalls.filter { it.author !in blocked },
         tips = post.tips.filter { it.from !in blocked },
-        replies = kept.map { withoutBlocked(it, blocked, me) },
+        replies = post.replies.filter { it.id !in removed }.map { withoutBlocked(it, blocked, me) },
     )
 }
 
