@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -37,9 +37,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Base64
 
 /*
  * What a post shows: its text and media, as idena.social stores them (getMessage and getMedia in
@@ -434,7 +434,7 @@ fun MessageText(text: String, password: String, style: TextStyle, onText: (Strin
 private fun Unavailable(retry: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Note(t(R.string.social_ipfs_gone))
-        AssistChip(onClick = retry, label = { Text(t(R.string.social_retry)) })
+        OutlinedButton(onClick = retry) { Text(t(R.string.social_retry)) }
     }
 }
 

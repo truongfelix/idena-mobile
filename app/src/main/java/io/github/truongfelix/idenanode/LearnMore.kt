@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,13 +52,13 @@ fun LearnMore(
         style = style,
     )
     if (open) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { open = false },
             title = title?.let { { Text(it) } },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(text)
-                    Text(more)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(text, style = MaterialTheme.typography.bodyMedium)
+                    Text(more, style = MaterialTheme.typography.bodyMedium)
                 }
             },
             confirmButton = { TextButton(onClick = { open = false }) { Text(t(R.string.common_close)) } },

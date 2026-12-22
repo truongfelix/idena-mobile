@@ -1,50 +1,50 @@
 package io.github.truongfelix.idenanode
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -114,7 +114,7 @@ fun ReplyBar(model: SocialModel, post: SocialPost, canPost: Boolean) {
                 voice.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
                 // What became of the draft's file (a voice note at its limit, a moving picture sent still).
                 sending.draftImage?.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
-                if (voice.recording) Pill(voice.stopLabel, enabled = true, onClick = voice::stop)
+                if (voice.recording) Pill(voice.stopLabel, enabled = true, icon = AppIcons.Stop, onClick = voice::stop)
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedTextField(
                         value = sending.draftText,
@@ -135,11 +135,12 @@ fun ReplyBar(model: SocialModel, post: SocialPost, canPost: Boolean) {
                                     enabled = !picker.preparing && !voice.recording,
                                 ) { Icon(painterResource(R.drawable.ic_attach), contentDescription = t(R.string.social_reply_attach)) }
                                 DropdownMenu(expanded = attach, onDismissRequest = { attach = false }) {
-                                    DropdownMenuItem(text = { Text(t(R.string.social_editor_image)) }, onClick = { attach = false; picker.pick() })
-                                    DropdownMenuItem(text = { Text(t(R.string.social_editor_audio)) }, onClick = { attach = false; picker.pickAudio() })
-                                    DropdownMenuItem(text = { Text(t(R.string.social_editor_files)) }, onClick = { attach = false; picker.pickFile() })
+                                    DropdownMenuItem(text = { Text(t(R.string.social_editor_image)) }, leadingIcon = { Icon(AppIcons.Picture, contentDescription = null) }, onClick = { attach = false; picker.pick() })
+                                    DropdownMenuItem(text = { Text(t(R.string.social_editor_audio)) }, leadingIcon = { Icon(AppIcons.Sound, contentDescription = null) }, onClick = { attach = false; picker.pickAudio() })
+                                    DropdownMenuItem(text = { Text(t(R.string.social_editor_files)) }, leadingIcon = { Icon(AppIcons.Folder, contentDescription = null) }, onClick = { attach = false; picker.pickFile() })
                                     DropdownMenuItem(
                                         text = { Text(t(R.string.social_editor_record)) },
+                                        leadingIcon = { Icon(AppIcons.Microphone, contentDescription = null) },
                                         onClick = { attach = false; voice.record() },
                                         // One media per reply: remove the picture or file first.
                                         enabled = sending.draftImage == null,
@@ -188,7 +189,7 @@ private fun ReplyOptionsSheet(model: SocialModel, picker: ImagePicker, onDismiss
     LaunchedEffect(image != null) { if (image != null) picker.loadFee(context) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp).verticalScroll(rememberScrollState()),
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (image != null) DraftImageChoice(image, picker.feePerGas) { sending.draftImage = it }

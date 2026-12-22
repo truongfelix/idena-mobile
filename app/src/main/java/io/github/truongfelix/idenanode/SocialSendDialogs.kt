@@ -3,13 +3,11 @@ package io.github.truongfelix.idenanode
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -20,13 +18,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.math.RoundingMode
-import java.math.BigDecimal
 
 private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
 
@@ -88,11 +87,11 @@ fun TipDialog(post: SocialPost, onDismiss: () -> Unit, onTip: (BigDecimal) -> Un
         }
     }
     val value = tipValue(amount)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.social_tip_title, displayName(post.call.author, LocalNames.current))) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.social_tip_text))
                 balance?.let { Text(t(R.string.social_tip_balance, it), style = MaterialTheme.typography.bodyMedium) }
                 OutlinedTextField(
@@ -116,16 +115,16 @@ fun InFlightLine(inFlight: List<InFlight>) {
     var open by remember { mutableStateOf(false) }
     Text(
         tp(R.plurals.social_in_flight, inFlight.size, inFlight.size),
-        Modifier.fillMaxWidth().clickable { open = true }.padding(horizontal = 16.dp, vertical = 2.dp),
+        Modifier.fillMaxWidth().clickable { open = true }.padding(horizontal = 16.dp, vertical = 4.dp),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.primary,
     )
     if (open) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { open = false },
             title = { Text(t(R.string.social_in_flight_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     inFlight.forEach { Text(t(R.string.social_in_flight_item, it.what, it.hash.take(10)), style = MaterialTheme.typography.bodyMedium) }
                     Text(t(R.string.social_in_flight_note), style = MaterialTheme.typography.bodySmall)
                 }

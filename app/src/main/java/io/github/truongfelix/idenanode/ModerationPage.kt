@@ -1,6 +1,5 @@
 package io.github.truongfelix.idenanode
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -108,10 +106,7 @@ private fun Who(address: String, onProfile: (String) -> Unit) {
 
 @Composable
 private fun Card(content: @Composable () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) { content() }
+    AppCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() } }
 }
 
 /** A post the moderators review: its text and media only after Show (it may be what they hid), on this screen only. */
@@ -156,11 +151,10 @@ fun ModerationPage(model: SocialModel, onProfile: (String) -> Unit, onThread: (r
     val now = System.currentTimeMillis() / 1000
     LazyColumn(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(t(R.string.mod_setting_title), style = MaterialTheme.typography.titleMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t(if (access.role == ModeratorRole.Staker) R.string.mod_role_staker else R.string.mod_role_vouched),
                     style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ModerationTab.entries.forEach { FilterChip(selected = tab == it, onClick = { tab = it; reviewing = null }, label = { Text(t(it.title)) }) }
                 }
             }
@@ -172,12 +166,12 @@ fun ModerationPage(model: SocialModel, onProfile: (String) -> Unit, onThread: (r
                 val listed = posts.map { normalHex(it.call.hash) }.toSet()
                 val picked = chosen.filter { it in listed }
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Who(address, onProfile)
                             Text("  ·  " + tp(R.plurals.mod_not_hidden_yet, posts.size, posts.size), style = MaterialTheme.typography.bodySmall)
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { reviewing = null }) { Text(t(R.string.common_back)) }
                             OutlinedButton(onClick = { chosen = posts.take(MAX_TRANSACTION_BATCH).map { normalHex(it.call.hash) }.toSet() }) {
                                 Text(t(R.string.mod_choose_newest, minOf(posts.size, MAX_TRANSACTION_BATCH)))
@@ -215,7 +209,7 @@ fun ModerationPage(model: SocialModel, onProfile: (String) -> Unit, onThread: (r
                             Row { Text("“${report.reason}” · ", style = MaterialTheme.typography.bodySmall); Who(report.reporter, onProfile) }
                         }
                         if (resolution != null) Text(t(resolution), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                        else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (group.kind == "post") OutlinedButton(onClick = { dialog = ModerationDialog.Act("hidePost", hash = group.target) }) {
                                 Text(t(R.string.mod_hide_post_item))
                             }
@@ -239,7 +233,7 @@ fun ModerationPage(model: SocialModel, onProfile: (String) -> Unit, onThread: (r
                             Text(t(R.string.mod_banned_by_short) + " ", style = MaterialTheme.typography.bodySmall)
                             Who(ban.moderator, onProfile)
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { reviewing = address; chosen = emptySet() }) { Text(t(R.string.mod_review_posts)) }
                             OutlinedButton(onClick = { dialog = ModerationDialog.Act("unban", address = address) }) { Text(t(R.string.mod_unban_button)) }
                         }

@@ -4,17 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -39,10 +36,10 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * What the Social tab's views need of Community moderation (B-308): whether it is on, the account, the decisions and
@@ -122,7 +119,7 @@ fun refusalText(refusal: ModerationRefusal): String = t(
 fun ModeratedLine(reason: String, modifier: Modifier = Modifier) {
     Text(
         if (reason.isEmpty()) t(R.string.mod_post_hidden) else t(R.string.mod_post_hidden_reason, reason),
-        modifier.padding(vertical = 6.dp),
+        modifier.padding(vertical = 8.dp),
         style = MaterialTheme.typography.bodyMedium,
         fontStyle = FontStyle.Italic,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -139,7 +136,7 @@ fun PlaceholderLine(post: SocialPost): Boolean {
     if (post.deleted) {
         Text(
             t(R.string.social_post_deleted),
-            Modifier.padding(vertical = 6.dp),
+            Modifier.padding(vertical = 8.dp),
             style = MaterialTheme.typography.bodyMedium,
             fontStyle = FontStyle.Italic,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -172,7 +169,7 @@ fun BanBanner(address: String, onProfile: (String) -> Unit) {
     val ban = LocalModeration.current?.ban(address) ?: return
     val until = if (ban.permanent) t(R.string.mod_banned_permanently) else t(R.string.mod_banned_until, ban.endEpoch)
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp)).padding(10.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(if (ban.reason.isEmpty()) until else "$until · ${ban.reason}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -198,8 +195,8 @@ private val REASONS = listOf(
 private fun ReasonField(reason: String, onReason: (String) -> Unit, required: Boolean) {
     var chosen by remember { mutableStateOf<Int?>(null) }
     val bytes = reasonBytes(reason)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (REASONS + ("" to R.string.mod_reason_other)).forEach { (value, label) ->
                 FilterChip(selected = chosen == label, onClick = {
                     chosen = label
@@ -245,15 +242,6 @@ fun ModerationDialogView(dialog: ModerationDialog?, onDismiss: () -> Unit) {
     }
 }
 
-/** Dialog actions one per line: two side by side are cut in French (L-65). */
-@Composable
-private fun DialogActions(onDismiss: () -> Unit, label: String, enabled: Boolean, onConfirm: () -> Unit) {
-    Column(horizontalAlignment = Alignment.End) {
-        TextButton(onClick = onConfirm, enabled = enabled) { Text(label) }
-        TextButton(onClick = onDismiss) { Text(t(R.string.common_cancel)) }
-    }
-}
-
 @Composable
 private fun ReportDialog(dialog: ModerationDialog.Report, onDismiss: () -> Unit) {
     val access = LocalModeration.current ?: return
@@ -264,11 +252,11 @@ private fun ReportDialog(dialog: ModerationDialog.Report, onDismiss: () -> Unit)
     val refusal = access.state.reportRefusal(access.epoch, access.me, dialog.address.takeIf { dialog.hash == null }, reason)
     val call = if (dialog.hash != null) ModerationCalls.reportPost(dialog.hash, reason.trim()) else ModerationCalls.report(dialog.address, reason.trim())
     val waiting = access.waiting(call)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (dialog.hash != null) t(R.string.mod_report_post_title, name) else t(R.string.mod_report_account_title, name)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (previous != null) {
                     Text(t(R.string.mod_reported_before, DateFormat.getDateInstance().format(Date(previous.time * 1000)), previous.reason))
                 } else {
@@ -281,15 +269,12 @@ private fun ReportDialog(dialog: ModerationDialog.Report, onDismiss: () -> Unit)
             }
         },
         confirmButton = {
-            if (previous == null) {
-                DialogActions(onDismiss, t(R.string.mod_report), refusal == null && !waiting && access.canAct) {
-                    onDismiss()
-                    access.onAction(t(R.string.mod_report_what), reason.trim(), call) {}
-                }
-            } else {
-                TextButton(onClick = onDismiss) { Text(t(R.string.common_close)) }
-            }
+            if (previous == null) TextButton(onClick = {
+                onDismiss()
+                access.onAction(t(R.string.mod_report_what), reason.trim(), call) {}
+            }, enabled = refusal == null && !waiting && access.canAct) { Text(t(R.string.mod_report)) }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t(if (previous == null) R.string.common_cancel else R.string.common_close)) } },
     )
 }
 
@@ -351,14 +336,14 @@ private fun ModeratorDialog(dialog: ModerationDialog.Act, onDismiss: () -> Unit)
         else -> null
     }
     val waiting = access.waiting(call)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 note?.let { Text(it) }
                 if (action == "ban") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BAN_EPOCHS.forEach { value ->
                             FilterChip(selected = epochs == value, onClick = { epochsText = value.toString() }, label = {
                                 Text(if (value == 0) t(R.string.mod_permanently) else tp(R.plurals.mod_epochs, value, value))
@@ -385,11 +370,12 @@ private fun ModeratorDialog(dialog: ModerationDialog.Act, onDismiss: () -> Unit)
         confirmButton = {
             // A ban waits for the target's stake (a staker cannot be banned).
             val stakeKnown = action != "ban" || targetStake != null
-            DialogActions(onDismiss, t(R.string.mod_continue), refusal == null && stakeKnown && !waiting && access.canAct) {
+            TextButton(onClick = {
                 onDismiss()
                 access.onAction(title, reason.trim().ifEmpty { null }, call, dialog.onSent)
-            }
+            }, enabled = refusal == null && stakeKnown && !waiting && access.canAct) { Text(t(R.string.mod_continue)) }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t(R.string.common_cancel)) } },
     )
 }
 
@@ -439,15 +425,15 @@ fun ModeratePanel(address: String) {
         .map { it.reporter }.toSet()
     val iVouch = access.me in vouchers
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(t(R.string.mod_moderate), style = MaterialTheme.typography.titleSmall)
+        SectionTitle(t(R.string.mod_moderate))
         if (target == ModeratorRole.Staker) Text(t(R.string.mod_is_staker), style = MaterialTheme.typography.bodySmall)
         if (vouchers.isNotEmpty())
             Text(t(R.string.mod_vouched_by, vouchers.joinToString(", ") { displayName(it, names) }), style = MaterialTheme.typography.bodySmall)
         if (reporters.isNotEmpty()) Text(tp(R.plurals.mod_reported_by, reporters.size, reporters.size), style = MaterialTheme.typography.bodySmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (banned) OutlinedButton(onClick = { dialog = ModerationDialog.Act("unban", address = address) }) { Text(t(R.string.mod_unban_button)) }
             else OutlinedButton(onClick = { dialog = ModerationDialog.Act("ban", address = address) }, enabled = stake != null && target == null) {
                 Text(t(R.string.mod_ban_button))
@@ -472,7 +458,7 @@ fun ModeratePanel(address: String) {
 @Composable
 fun CommunityModerationSetting(moderation: SocialModeration, isModerator: Boolean, openPage: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(t(R.string.mod_setting_title), style = MaterialTheme.typography.bodyLarge)
         listOf(false to R.string.mod_setting_off, true to R.string.mod_setting_on).forEach { (value, label) ->
             Row(

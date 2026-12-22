@@ -5,16 +5,12 @@ import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -33,9 +29,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import io.github.truongfelix.idenanode.go.mobile.Mobile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import io.github.truongfelix.idenanode.go.mobile.Mobile
 
 /** The phone's own message code ([messageCode]), from its key (Keystore and node library), or null when unreadable. */
 fun readOwnMessageCode(context: Context): String? =
@@ -57,11 +53,11 @@ fun OwnMessageCodeDialog(onDismiss: () -> Unit) {
     var code by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { code = withContext(Dispatchers.IO) { readOwnMessageCode(context) }.orEmpty() }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.msgcode_title)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.msgcode_note), style = MaterialTheme.typography.bodySmall)
                 when (val shown = code) {
                     null -> {}
@@ -96,11 +92,11 @@ fun AddMessageCodeDialog(address: String, onAdd: (String) -> Unit, onDismiss: ()
     var text by remember { mutableStateOf("") }
     val key = messageCodeFor(text, address)
     val wrong = text.isNotBlank() && key == null
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.msgcode_add)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.msgcode_add_note), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = text,

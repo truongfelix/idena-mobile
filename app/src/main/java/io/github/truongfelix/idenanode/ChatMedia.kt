@@ -60,11 +60,11 @@ fun ChatMediaBar(media: ChatMedia, kind: String, picker: ImagePicker, onChange: 
         else withContext(Dispatchers.Default) { decodeScaled(media.image.bytes, 200) }
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 Modifier.weight(1f).clickable { options = true },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 picture?.let {
                     Image(it, contentDescription = t(R.string.social_draft_image_description), Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
@@ -87,7 +87,7 @@ private fun ChatMediaSheet(media: ChatMedia, kind: String, picker: ImagePicker, 
     LaunchedEffect(Unit) { picker.loadFee(context) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp).verticalScroll(rememberScrollState()),
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             DraftImageChoice(media.image, picker.feePerGas) { onChange(ChatMedia(it)) }

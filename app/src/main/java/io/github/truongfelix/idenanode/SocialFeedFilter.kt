@@ -1,5 +1,6 @@
 package io.github.truongfelix.idenanode
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,7 +100,7 @@ val FilterIcon: ImageVector by lazy {
 @Composable
 fun FeedFilterButton(filter: FeedFilter, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    IconButton(onClick = onClick, Modifier.size(40.dp)) {
+    IconButton(onClick = onClick) {
         Box {
             Icon(FilterIcon, contentDescription = t(R.string.social_filter_feed), tint = if (filter.isDefault) colors.onSurfaceVariant else colors.primary)
             if (!filter.isDefault) Box(Modifier.size(8.dp).align(Alignment.TopEnd).clip(CircleShape).background(colors.primary))
@@ -121,7 +121,7 @@ fun FeedFilterLine(filter: FeedFilter, onOpen: () -> Unit, onReset: () -> Unit) 
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        IconButton(onClick = onReset, Modifier.size(32.dp)) { Icon(Icons.Filled.Close, contentDescription = t(R.string.social_show_all_posts), Modifier.size(18.dp)) }
+        IconButton(onClick = onReset) { Icon(Icons.Filled.Close, contentDescription = t(R.string.social_show_all_posts), Modifier.size(20.dp)) }
     }
 }
 
@@ -140,7 +140,7 @@ fun FeedFilterSheet(
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SheetTitle(t(R.string.social_filter_show))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !filter.followed, onClick = { onChange(filter.copy(people = false, topics = false)) }, label = { Text(t(R.string.social_filter_all)) })
@@ -176,7 +176,7 @@ private fun SheetTitle(text: String) {
 private fun FollowChip(label: String, selected: Boolean, onToggle: () -> Unit, onList: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         FilterChip(selected = selected, onClick = onToggle, label = { Text(label) })
-        IconButton(onClick = onList, Modifier.size(36.dp)) {
+        IconButton(onClick = onList) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = t(R.string.social_open_list))
         }
     }

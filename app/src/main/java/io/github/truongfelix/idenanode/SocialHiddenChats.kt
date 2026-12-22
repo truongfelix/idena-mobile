@@ -2,13 +2,13 @@ package io.github.truongfelix.idenanode
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -27,15 +27,14 @@ import androidx.compose.ui.unit.dp
 fun HiddenChatsView(model: SocialModel, modifier: Modifier = Modifier) {
     val me = model.myAddress.orEmpty()
     val hidden = model.hiddenConversations
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text(t(R.string.chat_hidden_title), style = MaterialTheme.typography.titleLarge) }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Text(t(R.string.chat_hidden_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (hidden.isEmpty()) item { Text(t(R.string.chat_none_hidden), style = MaterialTheme.typography.bodyMedium) }
+        if (hidden.isEmpty()) item { EmptyNote(t(R.string.chat_none_hidden)) }
         items(hidden, key = { it.key }) { conversation ->
             val unread = model.chats.store.unreadCount(conversation, me)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (conversation.group != null) GroupAvatar(36.dp) else PersonAvatar(conversation.others.first(), 36.dp)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         model.chatTitle(conversation),
@@ -56,7 +55,7 @@ fun HiddenChatsView(model: SocialModel, modifier: Modifier = Modifier) {
 /** Asks before [onHide] hides a conversation on this phone, saying where it is found again. */
 @Composable
 fun HideChatDialog(onHide: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.chat_hide_question)) },
         text = { Text(t(R.string.chat_hide_question_note)) },

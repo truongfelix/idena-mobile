@@ -106,7 +106,7 @@ private fun TextBars(lines: Int) {
 /** The actions under a post: like, answer, tip. */
 @Composable
 private fun ActionBars() {
-    Row(Modifier.padding(top = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) { repeat(3) { Bar(16.sp, width = 32.dp) } }
+    Row(Modifier.padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) { repeat(3) { Bar(16.sp, width = 32.dp) } }
 }
 
 /** Posts of a feed ([PostCard]'s shape) that are not read yet. */
@@ -114,7 +114,7 @@ private fun ActionBars() {
 fun FeedPlaceholder(modifier: Modifier = Modifier, posts: Int = 5) = Placeholder(modifier) {
     repeat(posts) { i ->
         if (i > 0) HorizontalDivider()
-        Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Disc(32.dp)
                 Bar(13.sp, share = 0.5f)
@@ -130,9 +130,9 @@ fun FeedPlaceholder(modifier: Modifier = Modifier, posts: Int = 5) = Placeholder
 fun ThreadPlaceholder(modifier: Modifier = Modifier) = Placeholder(modifier, spacing = 16.dp) {
     repeat(3) { i ->
         Column(Modifier.padding(start = if (i == 0) 0.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Disc(42.dp)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Bar(14.sp, share = 0.45f)
                     Bar(11.sp, share = 0.3f)
                 }
@@ -168,7 +168,7 @@ fun ActivityPlaceholder(modifier: Modifier = Modifier) = Placeholder(modifier, s
             Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CardDefaults.shape).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Disc(32.dp)
                 Bar(14.sp, share = 0.7f)
             }
@@ -180,9 +180,9 @@ fun ActivityPlaceholder(modifier: Modifier = Modifier) = Placeholder(modifier, s
 /** The identity's own profile before its address is known: the picture, the name, the counts, then posts. */
 @Composable
 fun ProfilePlaceholder(modifier: Modifier = Modifier) = Placeholder(modifier.padding(top = 8.dp), spacing = 10.dp) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Disc(72.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Bar(11.sp, share = 0.8f)
             Bar(11.sp, share = 0.5f)
         }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,7 +16,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -28,8 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -116,11 +116,11 @@ private fun BlockDialog(person: Person, onBlock: (Person) -> Unit, onDismiss: ()
         onDismiss()
         onBlock(person.copy(blocked = true))
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.socialb_block_ask, name)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.socialb_block_note))
                 if (giver) Text(t(R.string.socialb_block_trust_note, name))
             }
@@ -130,16 +130,15 @@ private fun BlockDialog(person: Person, onBlock: (Person) -> Unit, onDismiss: ()
                 TextButton(onClick = {
                     block()
                     access.onCall(t(R.string.profile_untrust_what), t(R.string.profile_untrust_detail), ProfileCalls.untrust(person.address))
-                }, enabled = access.canAct) { Text(t(R.string.socialb_block_and_untrust)) }
+                }, enabled = access.canAct, colors = dangerText()) { Text(t(R.string.socialb_block_and_untrust)) }
             } else {
-                TextButton(onClick = block) { Text(t(R.string.socialb_block)) }
+                TextButton(onClick = block, colors = dangerText()) { Text(t(R.string.socialb_block)) }
             }
         },
         dismissButton = {
-            Row {
-                TextButton(onClick = onDismiss) { Text(t(R.string.common_cancel)) }
-                if (giver) TextButton(onClick = block) { Text(t(R.string.socialb_block_only)) }
-            }
+            // Each on its own line when they do not fit ([AppDialog]).
+            TextButton(onClick = onDismiss) { Text(t(R.string.common_cancel)) }
+            if (giver) TextButton(onClick = block, colors = dangerText()) { Text(t(R.string.socialb_block_only)) }
         },
     )
 }
@@ -237,8 +236,7 @@ private fun OwnPostMenuButton(call: PostCall, menu: PostMenu) {
 @Composable
 fun BlockedView(model: SocialModel, modifier: Modifier = Modifier) {
     val blocked = sortedPeople(model.people).filter { it.blocked }
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text(t(R.string.socialb_blocked_accounts), style = MaterialTheme.typography.titleLarge) }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             Text(
                 t(R.string.socialb_blocked_accounts_note),
@@ -246,12 +244,12 @@ fun BlockedView(model: SocialModel, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (blocked.isEmpty()) item { Text(t(R.string.socialb_nobody_blocked), style = MaterialTheme.typography.bodyMedium) }
+        if (blocked.isEmpty()) item { EmptyNote(t(R.string.socialb_nobody_blocked)) }
         items(blocked, key = { it.address }) { person ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     person.name.ifEmpty { shortAddress(person.address) },
-                    Modifier.weight(1f).clickable { model.openProfile(person.address) }.padding(vertical = 10.dp),
+                    Modifier.weight(1f).clickable { model.openProfile(person.address) }.padding(vertical = 12.dp),
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -273,8 +271,7 @@ fun HiddenWordsView(model: SocialModel, modifier: Modifier = Modifier) {
         if (word != null && !full && words.none { matchForm(it) == matchForm(word) }) model.hidden.changeWords(model.hidden.words + word)
         text = ""
     }
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text(t(R.string.socialb_hidden_words), style = MaterialTheme.typography.titleLarge) }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             LearnMore(
                 t(R.string.socialb_hidden_words_note), t(R.string.socialb_hidden_words_note_more), title = t(R.string.socialb_hidden_words),

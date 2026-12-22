@@ -1,12 +1,11 @@
 package io.github.truongfelix.idenanode
 
-import androidx.compose.ui.semantics.contentDescription
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.SystemClock
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,48 +16,45 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import java.math.BigDecimal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.math.BigDecimal
 
 private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
 
@@ -81,20 +77,18 @@ fun Editor(model: SocialModel, draft: Draft, canPost: Boolean) {
     // A picture chosen in the reply bar: its sizes' prices.
     LaunchedEffect(image != null) { if (image != null) picker.loadFee(context) }
     val text = model.sending.draftText
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ScreenFrame(
+        draft.title, onClose = { model.sending.draft = null }, scroll = rememberScrollState(), closes = true,
+        actions = {
+            Button(
+                onClick = model.sending::prepareDraft, Modifier.padding(end = 8.dp),
+                enabled = canPost && (text.isNotBlank() || image != null) && !picker.preparing && !voice.recording,
+            ) { Text(t(R.string.social_post_button), maxLines = 1) }
+        },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { model.sending.draft = null }) { Text(t(R.string.common_cancel)) }
-            Spacer(Modifier.weight(1f))
-            Text(draft.title, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
-            Button(onClick = model.sending::prepareDraft, enabled = canPost && (text.isNotBlank() || image != null) && !picker.preparing && !voice.recording) { Text(t(R.string.social_post_button)) }
-        }
         draft.answering?.let {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            AppCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${displayName(it.author, model.names)}  ·  ${ago(it.time)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     PostContent(it, MaterialTheme.typography.bodyLarge, selectable = true, inThread = true)
                 }
@@ -113,12 +107,12 @@ fun Editor(model: SocialModel, draft: Draft, canPost: Boolean) {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val idle = !picker.preparing && !voice.recording
-            Pill(if (image == null) t(R.string.social_editor_image) else t(R.string.social_editor_other_image), enabled = idle, onClick = picker::pick)
-            Pill(t(R.string.social_editor_audio), enabled = idle, onClick = picker::pickAudio)
-            Pill(t(R.string.social_editor_files), enabled = idle, onClick = picker::pickFile)
-            if (voice.recording) Pill(voice.stopLabel, enabled = true, onClick = voice::stop)
+            Pill(if (image == null) t(R.string.social_editor_image) else t(R.string.social_editor_other_image), enabled = idle, icon = AppIcons.Picture, onClick = picker::pick)
+            Pill(t(R.string.social_editor_audio), enabled = idle, icon = AppIcons.Sound, onClick = picker::pickAudio)
+            Pill(t(R.string.social_editor_files), enabled = idle, icon = AppIcons.Folder, onClick = picker::pickFile)
+            if (voice.recording) Pill(voice.stopLabel, enabled = true, icon = AppIcons.Stop, onClick = voice::stop)
             // One media per post: Record once the draft's picture or file is removed.
-            else Pill(t(R.string.social_editor_record), enabled = !picker.preparing && image == null, onClick = voice::record)
+            else Pill(t(R.string.social_editor_record), enabled = !picker.preparing && image == null, icon = AppIcons.Microphone, onClick = voice::record)
             FilterChip(selected = model.sending.textOnIpfs, onClick = { model.sending.textOnIpfs = !model.sending.textOnIpfs }, label = { Text(t(R.string.social_text_on_ipfs)) })
         }
         model.sending.sendStatus?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
@@ -126,7 +120,7 @@ fun Editor(model: SocialModel, draft: Draft, canPost: Boolean) {
         voice.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         if (image != null) {
             DraftImageChoice(image, feePerGas) { model.sending.draftImage = it }
-            Pill(t(R.string.social_remove_image_button), enabled = true) { model.sending.draftImage = null }
+            Pill(t(R.string.social_remove_image_button), enabled = true, icon = Icons.Filled.Close) { model.sending.draftImage = null }
         }
         if (model.sending.textOnIpfs) TextOnIpfsNote()
         // With Community moderation on, a banned account is told before it pays: its posts are not shown (B-308).

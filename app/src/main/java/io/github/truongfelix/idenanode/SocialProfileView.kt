@@ -1,54 +1,62 @@
 package io.github.truongfelix.idenanode
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.math.RoundingMode
-import androidx.compose.material.icons.Icons
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.material.icons.filled.Email
+import androidx.compose.ui.unit.dp
+import java.math.RoundingMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
 
@@ -141,7 +149,7 @@ fun ProfileList(
         item { ProfileHeader(address, identity, profile, isMe = isMe, historyDone = historyDone, person, onFollow, onName, onBlock, mine, contract, myAddress, onEditProfile, contractExtras, people, trustButton, vouchButton) }
         // Community moderation (B-308): a banned account's banner (one's own too), and a moderator's Moderate panel.
         item(key = "moderation") {
-            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BanBanner(address, onProfile)
                 if (!isMe) ModeratePanel(address)
             }
@@ -217,12 +225,12 @@ private fun ProfileHeader(
     vouchButton: @Composable () -> Unit,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // The picture (or the robot), the address with copy beside it (B-91), then ⚙ on the identity's own profile, ⋮
         // (or Unblock) on another's.
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProfilePicture(address, contract?.shownPicture, 72.dp)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Text(address, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = muted)
             CopyAddressButton(address)
             // The account's own edits and settings are in ⚙ (B-79, user 2026-10-17).
@@ -264,11 +272,14 @@ private fun ProfileHeader(
         // In this order (B-91, user 2026-10-17): Trust, members and invitees, likes, tips, then what one follows.
         people()
         val counts = MaterialTheme.typography.bodyMedium
-        Text(t(R.string.socialb_likes_line, LIKE, blockNumber.format(profile.likesReceived), blockNumber.format(profile.likes.size)), style = counts)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LineIcon(Icons.Filled.Favorite, likedColor())
+            Text(t(R.string.socialb_likes_line, "", blockNumber.format(profile.likesReceived), blockNumber.format(profile.likes.size)).trim(), style = counts)
+        }
         Text(t(R.string.socialb_tips_line, tipText(profile.tipsReceived), tipText(profile.tipsGiven)), style = counts)
         mine?.let {
             FlowRow {
-                Text("⭐ ", style = counts)
+                LineIcon(Icons.Filled.Star)
                 Text(t(R.string.socialb_n_following, blockNumber.format(it.people)), Modifier.clickable { it.onFollowing(false) }, style = counts, fontWeight = FontWeight.Medium)
                 Text(" · ", style = counts)
                 Text(tp(R.plurals.socialb_n_topics, it.topics, it.topics), Modifier.clickable { it.onFollowing(true) }, style = counts, fontWeight = FontWeight.Medium)
@@ -285,7 +296,7 @@ private fun ProfileHeader(
                     OutlinedButton(
                         onClick = { chat.open(address) },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = tint),
-                        contentPadding = PaddingValues(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                     ) {
                         Icon(Icons.Filled.Email, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
                         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
@@ -326,8 +337,8 @@ private fun ProfileItemCard(
     val call = item.node.call
     val styles = addressLinkStyles()
     val muted = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Card(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    AppCard(Modifier.fillMaxWidth(), onClick = onOpen) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when (tab) {
                 ProfileTab.Replies, ProfileTab.Comments -> {
                     item.parent?.let { parent ->
@@ -377,11 +388,30 @@ private fun ProfileItemCard(
                     PostContent(call, MaterialTheme.typography.bodyLarge, maxLines = FEED_TEXT_LINES)
                 }
             }
-            Text(
-                "♡ ${item.node.likes}  ·  💬 ${replyCount(item.node)}  ·  🪙 ${tipText(item.node.tipTotal)}",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            PostCounts(item.node)
+        }
+    }
+}
+
+/** An icon at the head of a line of counts, as high as its text. */
+@Composable
+fun LineIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Icon(icon, contentDescription = null, Modifier.padding(end = 8.dp).size(20.dp), tint = tint)
+}
+
+/** What a post got, under it on a profile: its likes, its answers and its tips. */
+@Composable
+private fun PostCounts(post: SocialPost) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val read = listOf(tp(R.plurals.social_who_likes, post.likes, "", post.likes).trim(), tp(R.plurals.social_thread_answers, replyCount(post), replyCount(post)), "${tipText(post.tipTotal)} iDNA").joinToString(", ")
+    Row(Modifier.clearAndSetSemantics { contentDescription = read }, verticalAlignment = Alignment.CenterVertically) {
+        listOf(
+            rememberVectorPainter(Icons.Filled.FavoriteBorder) to "${post.likes}",
+            painterResource(R.drawable.ic_reply) to "${replyCount(post)}",
+            painterResource(R.drawable.ic_tip) to tipText(post.tipTotal),
+        ).forEach { (icon, count) ->
+            Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = muted)
+            Text(count, Modifier.padding(start = 4.dp, end = 16.dp), style = MaterialTheme.typography.labelLarge, color = muted, maxLines = 1)
         }
     }
 }

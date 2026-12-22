@@ -129,7 +129,7 @@ fun ActionBar(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompactActions(content: @Composable () -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.Center) { content() }
+    FlowRow(verticalArrangement = Arrangement.Center) { content() }
 }
 
 private val ACTION_ICON = 20.dp
@@ -137,7 +137,7 @@ private val ACTION_PADDING = 8.dp
 private val ACTION_GAP = 12.dp
 
 /** The height of an action's touch area. */
-private val ACTION_HEIGHT = 40.dp
+private val ACTION_HEIGHT = 48.dp
 
 /** The red of a like: lighter on the dark theme. */
 @Composable
@@ -158,9 +158,11 @@ private fun PostAction(icon: Painter, label: String?, description: String, enabl
             .clip(RoundedCornerShape(50))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
+            // Alone, an icon is as wide as a finger; the like's or the tip's count beside it opens another thing.
+            .widthIn(min = if (counted) 0.dp else ACTION_HEIGHT)
             .heightIn(min = ACTION_HEIGHT)
-            .padding(start = ACTION_PADDING, end = if (counted) 2.dp else ACTION_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(start = ACTION_PADDING, end = if (counted) 0.dp else ACTION_PADDING),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, Modifier.size(ACTION_ICON), tint = color.dimmed(enabled))
