@@ -84,8 +84,14 @@ data class ChatMessage(
     val participants: List<String>,
     val text: String,
     val textPassword: String = "",
-    /** Whether it carries a picture or other media (not shown yet). */
+    /** Whether it carries a picture or other media. */
     val hasMedia: Boolean = false,
+    /** Its media: "ipfs://<cid>" or inline base64; empty without one, or when a build before pictures in chats read it ([lacksMedia]). */
+    val media: String = "",
+    /** The media's type as the message declares it (image/png, video/mp4...). */
+    val mediaType: String = "",
+    /** The key (base64) of a media on IPFS encrypted there, as [textPassword] for the text. */
+    val mediaPassword: String = "",
     /** Whether it answers another message (a reply or a ❤️). */
     val isReply: Boolean = false,
     /** The group's conversation ([groupConversationKey]) for a group's line; empty for idena.social's messages. */
@@ -112,10 +118,15 @@ data class ChatMessage(
     val conversation: String
         get() = group.ifEmpty { if (format.isEmpty()) conversationKey(participants) else conversationKeyOf(format, participants) }
 
+    /** Whether it was read by a build that kept no media: its call is read again when the scan still has it. */
+    val lacksMedia: Boolean
+        get() = hasMedia && media.isEmpty()
+
     fun toJson(): JSONObject = JSONObject()
         .put("hash", hash).put("height", height).put("time", time).put("index", index).put("from", from)
         .put("participants", JSONArray(participants)).put("text", text).put("textPassword", textPassword)
         .put("hasMedia", hasMedia).put("isReply", isReply).put("group", group).put("kind", kind)
+        .also { json -> if (media.isNotEmpty()) json.put("media", media).put("mediaType", mediaType).put("mediaPassword", mediaPassword) }
         .also { json -> if (removed.isNotEmpty()) json.put("removed", JSONArray(removed)) }
         .also { json -> if (format.isNotEmpty()) json.put("format", format).put("messageId", messageId) }
 
@@ -139,6 +150,9 @@ data class ChatMessage(
                 text = json.optString("text"),
                 textPassword = json.optString("textPassword"),
                 hasMedia = json.optBoolean("hasMedia"),
+                media = json.optString("media"),
+                mediaType = json.optString("mediaType"),
+                mediaPassword = json.optString("mediaPassword"),
                 isReply = json.optBoolean("isReply"),
                 group = json.optString("group"),
                 kind = json.optString("kind"),
@@ -170,12 +184,16 @@ fun acceptMessage(call: MessageCall, plain: String, indexes: List<Int>, me: Stri
     if (participants.size > 2 && participants.distinct().size != participants.size) return null
     val mine = participants.indices.filter { participants[it] == me }
     if (mine.isEmpty() || indexes.sorted() != mine) return null
-    val media = array.optJSONArray(5)
+    // As the website: the first media only, its type and its key (idena.social-ui preV7/scan.ts).
+    val media = array.optJSONArray(5)?.opt(0) as? String ?: ""
     return ChatMessage(
         call.hash, call.height, call.time, call.index, call.from, participants,
         text = array.opt(2) as? String ?: "",
         textPassword = array.opt(3) as? String ?: "",
-        hasMedia = media != null && media.length() > 0,
+        hasMedia = media.isNotEmpty(),
+        media = media,
+        mediaType = array.optJSONArray(6)?.opt(0) as? String ?: "",
+        mediaPassword = array.opt(7) as? String ?: "",
         isReply = (array.opt(4) as? String).orEmpty().isNotEmpty(),
     )
 }
@@ -203,13 +221,30 @@ fun sendMessageArgument(parts: List<String>, messageHash: String): String = buil
     append("],\"messageHash\":").append(jsonString(messageHash)).append(",\"encrypted\":true}")
 }
 
-/** A text the website stored on IPFS: `iv(12) || ciphertext+tag` (AES-256-GCM), its key in base64. Null when it does not open. */
-fun decryptIpfsText(bytes: ByteArray, keyBase64: String): String? = runCatching {
+/**
+ * [known] with the messages [found]: those not there yet, and those there without their media ([ChatMessage.lacksMedia])
+ * read again with it.
+ */
+fun withRead(known: List<ChatMessage>, found: List<ChatMessage>): List<ChatMessage> {
+    if (found.isEmpty()) return known
+    val byHash = found.associateBy { it.hash }
+    val hashes = known.mapTo(HashSet()) { it.hash }
+    return known.map { if (it.lacksMedia) byHash[it.hash] ?: it else it } + found.filter { it.hash !in hashes }
+}
+
+/** A text the website stored on IPFS ([decryptIpfsFile]). Null when it does not open. */
+fun decryptIpfsText(bytes: ByteArray, keyBase64: String): String? = decryptIpfsFile(bytes, keyBase64)?.let { String(it, Charsets.UTF_8) }
+
+/**
+ * A file the website encrypted before storing it on IPFS (a private message's text or media): `iv(12) ||
+ * ciphertext+tag` (AES-256-GCM), its key in base64. Null when it does not open.
+ */
+fun decryptIpfsFile(bytes: ByteArray, keyBase64: String): ByteArray? = runCatching {
     val key = Base64.getDecoder().decode(keyBase64)
     if (key.size != 32 || bytes.size < 12 + 16) return null
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, bytes, 0, 12))
-    String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
+    cipher.doFinal(bytes, 12, bytes.size - 12)
 }.getOrNull()
 
 /**

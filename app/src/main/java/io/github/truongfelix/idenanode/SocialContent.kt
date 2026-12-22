@@ -131,16 +131,7 @@ fun PostContent(
         val kind = kindOfType(call.mediaType)
         when {
             !showMedia -> Note(t(R.string.social_media))
-            tapToShow && !mediaShown && inThread -> Text(
-                when (kind) {
-                    MediaKind.VIDEO -> t(R.string.social_video_tap)
-                    MediaKind.AUDIO -> t(R.string.social_audio_tap)
-                    else -> t(R.string.social_picture_tap)
-                },
-                Modifier.clickable { mediaShown = true },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            tapToShow && !mediaShown && inThread -> TapToShow(kind) { mediaShown = true }
             tapToShow && !mediaShown -> Note(
                 when (kind) {
                     MediaKind.VIDEO -> t(R.string.social_video_open_post)
@@ -148,8 +139,37 @@ fun PostContent(
                     else -> t(R.string.social_picture_open_post)
                 },
             )
-            else -> PostMedia(call, mediaMaxHeight, inThread)
+            else -> MediaContent(MediaRef(call.hash, call.media, call.mediaType), mediaMaxHeight, inThread)
         }
+    }
+}
+
+/** The line in place of a media of [kind] not shown (nor downloaded) until a tap. */
+@Composable
+private fun TapToShow(kind: MediaKind?, onShow: () -> Unit) {
+    Text(
+        when (kind) {
+            MediaKind.VIDEO -> t(R.string.social_video_tap)
+            MediaKind.AUDIO -> t(R.string.social_audio_tap)
+            else -> t(R.string.social_picture_tap)
+        },
+        Modifier.clickable(onClick = onShow),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/**
+ * A message's media, in its bubble; a tap on a picture opens it full screen. With [ask] it is one line, shown (and
+ * downloaded) only on a tap: a stranger's in Requests, or with "Pictures in posts" not at Show.
+ */
+@Composable
+fun MessageMedia(message: ChatMessage, ask: Boolean) {
+    var shown by remember(message.hash) { mutableStateOf(false) }
+    when {
+        message.lacksMedia -> Note(t(R.string.socialb_picture_not_shown))
+        ask && !shown -> TapToShow(kindOfType(message.mediaType)) { shown = true }
+        else -> MediaContent(MediaRef(message.hash, message.media, message.mediaType, message.mediaPassword), 300.dp, inThread = true, snug = true)
     }
 }
 
@@ -184,42 +204,55 @@ private fun IpfsText(
 }
 
 /**
+ * A media to show: that of the post or message [hash], as it was sent ([media]: "ipfs://<cid>" or inline base64), its
+ * declared [type] and, when it is encrypted on IPFS (a private message's), its key ([password]).
+ */
+private class MediaRef(val hash: String, val media: String, val type: String, val password: String = "")
+
+/**
  * The first media: a picture, a moving picture, a video or a sound (inline or on IPFS); SVG is only mentioned. A video
- * or a sound plays in its thread only; in a list a line says to open the post.
+ * or a sound plays in its thread only; in a list a line says to open the post. [snug]: a still picture takes its own width
+ * only (a message's bubble).
  */
 @Composable
-private fun PostMedia(call: PostCall, maxHeight: Dp, inThread: Boolean) {
-    val type = call.mediaType.lowercase()
+private fun MediaContent(ref: MediaRef, maxHeight: Dp, inThread: Boolean, snug: Boolean = false) {
+    val type = ref.type.lowercase()
     val kind = kindOfType(type)
     val playable = kind == MediaKind.VIDEO || kind == MediaKind.AUDIO
     when {
-        call.media.isEmpty() -> Note(t(R.string.social_media_too_large))
+        ref.media.isEmpty() -> Note(t(R.string.social_media_too_large))
         type == "image/svg+xml" -> Note(t(R.string.social_media_svg))
         playable && !inThread -> Note(if (kind == MediaKind.VIDEO) t(R.string.social_video_open_post) else t(R.string.social_audio_open_post))
-        else -> MediaBytes(call, if (playable) t(R.string.social_loading_media) else t(R.string.social_loading_image)) { key, bytes ->
-            if (playable) PlayableMedia(key, type, bytes, maxHeight) else PostImage(key, bytes, maxHeight, inThread)
+        else -> MediaBytes(ref, if (playable) t(R.string.social_loading_media) else t(R.string.social_loading_image)) { key, bytes ->
+            if (playable) PlayableMedia(key, type, bytes, maxHeight) else PostImage(key, bytes, maxHeight, inThread, snug)
         }
     }
 }
 
-/** The bytes of a post's first media, known by [content]'s key (its IPFS id, or the post's hash for inline media). */
+/**
+ * The bytes of [ref], known by [content]'s key: its IPFS id, or the post's or message's hash for inline and encrypted
+ * media.
+ */
 @Composable
-private fun MediaBytes(call: PostCall, loading: String, content: @Composable (key: String, bytes: ByteArray) -> Unit) {
-    val cid = ipfsCid(call.media)
+private fun MediaBytes(ref: MediaRef, loading: String, content: @Composable (key: String, bytes: ByteArray) -> Unit) {
+    val cid = ipfsCid(ref.media)
     when {
         cid != null -> {
             val (state, retry) = rememberIpfs(cid)
             when (state) {
                 Fetched.Loading -> Note(loading)
-                is Fetched.Loaded -> content(cid, state.bytes)
+                is Fetched.Loaded -> if (ref.password.isEmpty()) content(cid, state.bytes) else {
+                    val opened = remember(state, ref.password) { decryptIpfsFile(state.bytes, ref.password) }
+                    if (opened == null) Note(t(R.string.social_media_locked)) else content(ref.hash, opened)
+                }
                 Fetched.Unavailable -> Unavailable(retry)
                 is Fetched.Failed -> Note(t(R.string.social_scan_no_answer, state.reason))
             }
         }
-        call.media.startsWith("ipfs://") -> Note(t(R.string.social_media_invalid_address))
+        ref.media.startsWith("ipfs://") -> Note(t(R.string.social_media_invalid_address))
         else -> {
-            val bytes = remember(call.hash) { runCatching { Base64.getDecoder().decode(call.media) }.getOrNull() }
-            if (bytes == null) Note(t(R.string.social_media_unreadable)) else content(call.hash, bytes)
+            val bytes = remember(ref.hash) { runCatching { Base64.getDecoder().decode(ref.media) }.getOrNull() }
+            if (bytes == null) Note(t(R.string.social_media_unreadable)) else content(ref.hash, bytes)
         }
     }
 }
@@ -238,10 +271,11 @@ private fun PlayableMedia(key: String, type: String, bytes: ByteArray, maxHeight
 
 /**
  * An image decoded off the main thread, at most 1,080 pixels on its longer side; a GIF or an animated WebP moves. In a
- * thread ([inThread]) a tap shows it full screen, in a list the tap goes to the post (its thread).
+ * thread ([inThread]) a tap shows it full screen, in a list the tap goes to the post (its thread). A still picture fills
+ * the width, or takes its own only ([snug]).
  */
 @Composable
-private fun PostImage(key: String, bytes: ByteArray, maxHeight: Dp, inThread: Boolean) {
+private fun PostImage(key: String, bytes: ByteArray, maxHeight: Dp, inThread: Boolean, snug: Boolean) {
     val format = remember(key) { sniffFormat(bytes) }
     var open by remember(key) { mutableStateOf(false) }
     val tap = if (inThread) Modifier.clickable { open = true } else Modifier
@@ -272,7 +306,7 @@ private fun PostImage(key: String, bytes: ByteArray, maxHeight: Dp, inThread: Bo
         bitmap != null -> Image(
             bitmap = bitmap,
             contentDescription = t(R.string.social_image_description),
-            modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight).clip(RoundedCornerShape(8.dp)).then(tap),
+            modifier = (if (snug) Modifier else Modifier.fillMaxWidth()).heightIn(max = maxHeight).clip(RoundedCornerShape(8.dp)).then(tap),
             contentScale = ContentScale.Fit,
         )
         // Android reads AVIF from version 12 on.

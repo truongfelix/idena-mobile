@@ -89,7 +89,7 @@
     <string name="social_tab_feed">Accueil</string>
     <string name="social_tab_messages">Messages</string>
     <string name="social_tab_notifications">Notifications</string>
-    <string name="social_tab_profile">Toi</string>
+    <string name="social_tab_profile">Vous</string>
     <string name="social_draft_back">Le brouillon est de retour dans l\'éditeur.</string>
     <string name="social_draft_not_back">L\'éditeur contient un autre brouillon : celui-ci n\'y a pas été remis.</string>
     <string name="social_file_text">texte</string>
@@ -217,7 +217,7 @@
     <string name="social_video_open_post">🎞 Une vidéo : ouvrez la publication pour la lire.</string>
     <string name="social_audio_open_post">🎵 Un son : ouvrez la publication pour l\'écouter.</string>
     <string name="social_loading_media">Chargement depuis IPFS via le nœud…</string>
-    <string name="social_media_not_as_declared">🎞 Ce fichier n\'est pas la vidéo ou le son qu\'annonce la publication : il n\'est pas lu.</string>
+    <string name="social_media_not_as_declared">🎞 Ce fichier n\'est pas la vidéo ou le son annoncé : il n\'est pas lu.</string>
     <string name="social_media_cannot_play">🎞 Ce téléphone ne peut pas lire ce fichier.</string>
     <string name="social_media_play_video">▶ Lire la vidéo</string>
     <string name="social_media_play_audio">▶ Écouter le son</string>
@@ -231,6 +231,7 @@
     <string name="social_image_cannot_show">🖼 Une image que ce téléphone ne peut pas afficher.</string>
     <string name="social_image_decoding">Décodage de l\'image…</string>
     <string name="social_text_locked">🔒 Ce texte sur IPFS ne s\'ouvre pas avec sa clé.</string>
+    <string name="social_media_locked">🔒 Ce fichier sur IPFS ne s\'ouvre pas avec sa clé.</string>
     <string name="social_ipfs_gone">Plus disponible sur IPFS : aucun nœud ne l\'a.</string>
     <string name="social_retry">Réessayer</string>
     <string name="social_hidden_by_you">Caché par vous. Touchez pour afficher.</string>

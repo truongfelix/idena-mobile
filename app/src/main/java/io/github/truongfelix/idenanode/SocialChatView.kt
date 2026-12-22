@@ -321,7 +321,10 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                 val previous = messages.getOrNull(i - 1)
                 if (startsDay(previous, message, ZoneId.systemDefault())) DayLine(message.time)
                 if (message.kind.isNotEmpty()) GroupEventLine(groupEventText(message, conversation?.previousKeys?.get(message.hash), me, names))
-                else Bubble(message, mine = message.from == me, first = startsRun(previous, message), showSender = group != null || others.size > 1, names = names)
+                else Bubble(
+                    message, mine = message.from == me, first = startsRun(previous, message), showSender = group != null || others.size > 1,
+                    askMedia = conversation?.isRequest == true || model.hiding.pictures != PicturesMode.Show, names = names,
+                )
             }
         }
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -415,9 +418,10 @@ private fun DayLine(seconds: Long) {
 /**
  * A message: the account's own on the right, the others' on the left, at most 82% of the width so that the side shows on a
  * narrow screen too. The [first] of a run has the sender's name (in a group) and a pointed corner.
+ * [askMedia]: another's picture shows on a tap only ([MessageMedia]).
  */
 @Composable
-private fun Bubble(message: ChatMessage, mine: Boolean, first: Boolean, showSender: Boolean, names: Map<String, String>) {
+private fun Bubble(message: ChatMessage, mine: Boolean, first: Boolean, showSender: Boolean, askMedia: Boolean, names: Map<String, String>) {
     val colors = MaterialTheme.colorScheme
     val corner = if (first) 4.dp else 18.dp
     val shape = if (mine) RoundedCornerShape(18.dp, corner, 18.dp, 18.dp) else RoundedCornerShape(corner, 18.dp, 18.dp, 18.dp)
@@ -434,7 +438,7 @@ private fun Bubble(message: ChatMessage, mine: Boolean, first: Boolean, showSend
             }
             if (message.isReply) Text(t(R.string.socialb_reply_note), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             if (message.text.isNotEmpty()) MessageText(message.text, message.textPassword, MaterialTheme.typography.bodyLarge)
-            if (message.hasMedia) Text(t(R.string.socialb_picture_not_shown), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            if (message.hasMedia) MessageMedia(message, ask = askMedia && !mine)
             // The hour: the day is above ([DayLine]).
             Text(
                 DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(message.time)),

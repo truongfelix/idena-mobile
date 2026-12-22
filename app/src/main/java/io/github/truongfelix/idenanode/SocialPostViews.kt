@@ -1,7 +1,6 @@
 package io.github.truongfelix.idenanode
 
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,8 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,22 +21,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.runtime.compositionLocalOf
 
 /** The time now (Unix seconds), moved on every 30 s while the tab is shown: the posts' ages follow it. */
 val LocalNow = compositionLocalOf { System.currentTimeMillis() / 1000 }
@@ -134,7 +135,16 @@ fun PostHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (op) Text("  OP", style = MaterialTheme.typography.labelLarge, color = OP_BLUE, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    // A tag: the names are blue too.
+                    if (op) Text(
+                        "OP",
+                        Modifier.padding(start = 6.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(ago(call.time), style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, softWrap = false)
@@ -198,9 +208,6 @@ fun PostCard(
 
 /** How a post card shows the post's topic: as a tag under the author, or not (the topic's page). */
 enum class TopicShown { AsTag, Not }
-
-/** The color of "OP", Reddit's blue. */
-private val OP_BLUE = androidx.compose.ui.graphics.Color(0xFF0079D3)
 
 /** The lines of a post's text in the feed; the thread shows all of it. */
 const val FEED_TEXT_LINES = 8

@@ -217,7 +217,7 @@
     <string name="social_video_open_post">🎞 A video: open the post to play it.</string>
     <string name="social_audio_open_post">🎵 A sound: open the post to play it.</string>
     <string name="social_loading_media">Loading from IPFS through the node…</string>
-    <string name="social_media_not_as_declared">🎞 This file is not the video or sound the post says: it is not played.</string>
+    <string name="social_media_not_as_declared">🎞 This file is not the video or sound it is said to be: it is not played.</string>
     <string name="social_media_cannot_play">🎞 This phone cannot play this file.</string>
     <string name="social_media_play_video">▶ Play the video</string>
     <string name="social_media_play_audio">▶ Play the sound</string>
@@ -231,6 +231,7 @@
     <string name="social_image_cannot_show">🖼 An image this phone cannot show.</string>
     <string name="social_image_decoding">Decoding the image…</string>
     <string name="social_text_locked">🔒 This text on IPFS does not open with its key.</string>
+    <string name="social_media_locked">🔒 This file on IPFS does not open with its key.</string>
     <string name="social_ipfs_gone">No longer available on IPFS: no node has it.</string>
     <string name="social_retry">Retry</string>
     <string name="social_hidden_by_you">Hidden by you. Tap to show.</string>

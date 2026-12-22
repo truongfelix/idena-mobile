@@ -192,6 +192,18 @@ class SocialMessageFormatTest {
     }
 
     @Test
+    fun aV17MessageKeepsItsPictureAndOneKeptWithoutItIsReadAgain() {
+        val body = MessageBody("", media = "AAAA", mediaType = "image/png")
+        val call = call17("0xpic", b, encodePublicMessage(listOf(b, a), body), isPublic = true)
+        val store = readV17Messages(ChatStore(), listOf(call), a) { error("public: no key needed") }
+        val message = store.messages.single()
+        assertEquals("AAAA" to "image/png", message.media to message.mediaType)
+        assertEquals(store.messages, ChatStore.fromJson(store.toJson()).messages)
+        val old = store.copy(messages = listOf(message.copy(media = "", mediaType = "")))
+        assertEquals(store, readV17Messages(old, listOf(call), a) { error("public: no key needed") })
+    }
+
+    @Test
     fun aNodeThatFailsLeavesTheMessagesToBeAskedAgain() {
         val v = vectors("message-format-website.json")[0]
         val call = call17("0xp", v.readers()[0], hexToBytes(v.getString("content")))

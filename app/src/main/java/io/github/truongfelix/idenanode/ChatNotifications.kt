@@ -37,7 +37,11 @@ const val NOTICE_LINES = 6
 fun messagePreview(message: ChatMessage): String = when {
     message.text.startsWith("ipfs://") -> t(R.string.socialb_preview_ipfs)
     message.text.isNotEmpty() -> message.text.replace('\n', ' ')
-    message.hasMedia -> t(R.string.socialb_preview_picture)
+    message.hasMedia -> when (kindOfType(message.mediaType)) {
+        MediaKind.VIDEO -> t(R.string.socialb_preview_video)
+        MediaKind.AUDIO -> t(R.string.socialb_preview_sound)
+        else -> t(R.string.socialb_preview_picture)
+    }
     else -> "…"
 }
 
@@ -77,12 +81,11 @@ fun chatNotices(store: ChatStore, me: String, people: Map<String, Person>): List
  */
 fun withOpened(store: ChatStore, opened: ChatStore?): ChatStore {
     if (opened == null) return store
-    val known = store.messages.mapTo(HashSet()) { it.hash }
     val keys = store.groupKeys.mapTo(HashSet()) { it.hash }
     val notices = store.groupNotices.mapTo(HashSet()) { it.hash }
     return store.copy(
         tried = store.tried + opened.tried,
-        messages = store.messages + opened.messages.filter { it.hash !in known },
+        messages = withRead(store.messages, opened.messages),
         groupKeys = store.groupKeys + opened.groupKeys.filter { it.hash !in keys },
         groupTried = store.groupTried + opened.groupTried,
         groupNotices = store.groupNotices + opened.groupNotices.filter { it.hash !in notices },
