@@ -234,16 +234,17 @@ fun conversationNote(kind: String): String = when (kind) {
 /**
  * The kind of a new conversation's messages (contract v7, Q-70): private, the recipients hidden (the default, as the
  * website); private with the recipients shown; public, anyone can read it. Each on its own line (French is longer).
+ * Not [enabled] while a picture is made ready, or a message is being sent: they belong to the conversation left.
  */
 @Composable
-private fun MessageKindChoice(kind: String, others: Int, onChange: (String) -> Unit) {
+private fun MessageKindChoice(kind: String, others: Int, enabled: Boolean, onChange: (String) -> Unit) {
     // A public message names at most 19 others (SocialMessageFormat.kt): a larger group gets no Public.
     val publicFits = others <= MAX_PUBLIC_PARTICIPANTS - 1
     Column {
         listOfNotNull(KIND_PRIVATE to R.string.chat_kind_private, KIND_CLEAR to R.string.chat_kind_clear, (KIND_PUBLIC to R.string.chat_kind_public).takeIf { publicFits })
             .forEach { (value, label) ->
-                Row(Modifier.fillMaxWidth().clickable { onChange(value) }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = kind == value, onClick = { onChange(value) })
+                Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(value) }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = kind == value, onClick = { onChange(value) }, enabled = enabled)
                     Text(t(label), style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -271,16 +272,16 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
     // A public message is not encrypted: no key to look up. A group made before v7 gets no new message.
     val needsKeys = !isGroupKey(key) && kind != KIND_PUBLIC
     // The text is the model's: it stays while the conversation is closed, another tab shown or the node panel open.
-    val draft = model.chatDrafts[key].orEmpty()
-    val setDraft = { text: String -> model.chatDrafts[key] = text }
+    val draft = model.drafts.texts[key].orEmpty()
+    val setDraft = { text: String -> model.drafts.texts[key] = text }
     // The text stays until the node took the message (the fee's dialog can be cancelled): sent, it waits for its block.
     // A group's messages need no member's key: they are encrypted with the group's.
     LaunchedEffect(key) { if (needsKeys) model.lookUpKeys(others) }
     val noKey = if (!needsKeys) emptyList() else others.filter { model.messageKeys[it] == "" }
     val looking = needsKeys && others.any { it !in model.messageKeys }
-    val reply = model.chatReplies[key]
-    val media = model.chatMedia[key]
-    val picker = rememberImagePicker { model.chatMedia[key] = ChatMedia(it) }
+    val reply = model.drafts.replies[key]
+    val media = model.drafts.media[key]
+    val picker = rememberImagePicker { model.drafts.media[key] = ChatMedia(it) }
     val canWrite = canSend && noKey.isEmpty() && !looking && !isGroupKey(key)
     val pendingLikes = model.sending.sent.messageLikes
     // The message whose likes are shown by name.
@@ -346,7 +347,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                         }
                     }
                     if (messages.isEmpty()) Text(t(R.string.socialb_no_message_yet), style = MaterialTheme.typography.bodyMedium)
-                    if (messages.isEmpty() && !isGroupKey(key)) MessageKindChoice(kind, others.size) { model.switchChatKind(key, it) }
+                    if (messages.isEmpty() && !isGroupKey(key)) MessageKindChoice(kind, others.size, enabled = !picker.preparing && !model.sending.busy) { model.switchChatKind(key, it) }
                 }
             }
             itemsIndexed(messages, key = { _, message -> message.hash }) { i, message ->
@@ -365,7 +366,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                         likedBy = if (pending) likedBy + me else likedBy,
                         liked = pending || me in likedBy,
                         onLike = { model.likeMessage(others, message, key) }.takeIf { canWrite && message.canAnswer },
-                        onReply = { model.chatReplies[key] = message }.takeIf { canWrite && message.canAnswer },
+                        onReply = { model.drafts.replies[key] = message }.takeIf { canWrite && message.canAnswer },
                         onLikes = { likesShown = it },
                     )
                 }
@@ -381,9 +382,9 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                 }
                 looking -> Text(t(R.string.socialb_looking_up_keys), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (media != null && !isGroupKey(key)) ChatMediaBar(media, kind, picker) { if (it == null) model.chatMedia.remove(key) else model.chatMedia[key] = it }
+            if (media != null && !isGroupKey(key)) ChatMediaBar(media, kind, picker) { if (it == null) model.drafts.media.remove(key) else model.drafts.media[key] = it }
             picker.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (reply != null && !isGroupKey(key)) ReplyingTo(reply, names) { model.chatReplies.remove(key) }
+            if (reply != null && !isGroupKey(key)) ReplyingTo(reply, names) { model.drafts.replies.remove(key) }
             if (!isGroupKey(key)) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
                     value = draft,

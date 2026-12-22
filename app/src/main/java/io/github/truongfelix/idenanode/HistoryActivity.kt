@@ -50,6 +50,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -100,6 +101,18 @@ internal fun readTransactions(context: Context, address: String, token: String?,
     val args = JSONObject().put("address", address).put("count", count)
     if (token != null) args.put("token", token)
     return parseTransactions(rpc(context).call("bcn_transactions", JSONArray().put(args), readTimeoutMs = 30_000) as? JSONObject)
+}
+
+/** The receipts read while the app runs, by hash: a transaction in a block keeps its receipt. */
+private val receiptsRead = ConcurrentHashMap<String, ContractReceipt>()
+
+/** [txs] with the receipts of the contract transactions among them: those not read yet in one request, a failure leaving them without. */
+internal fun readReceipts(context: Context, txs: List<HistoryTx>): List<HistoryTx> {
+    val missing = txs.filter { it.needsReceipt && !receiptsRead.containsKey(it.hash) }.map { it.hash }
+    runCatching { rpc(context).batchSettled("bcn_txReceipt", missing.map { JSONArray().put(it) }) }.getOrNull()?.forEachIndexed { i, read ->
+        parseContractReceipt(read.getOrNull() as? JSONObject)?.let { receiptsRead[missing[i]] = it }
+    }
+    return withReceipts(txs, receiptsRead)
 }
 
 private val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
@@ -288,6 +301,10 @@ private fun TransactionsList(address: String, modifier: Modifier) {
                     txs = txs + page
                     token = nextToken
                     error = null
+                    if (page.any { it.needsReceipt }) scope.launch {
+                        val known = withContext(Dispatchers.IO) { readReceipts(context, page) }.associateBy { it.hash }
+                        txs = txs.map { known[it.hash] ?: it }
+                    }
                 }
                 .onFailure { error = it.message }
             loading = false
@@ -298,7 +315,13 @@ private fun TransactionsList(address: String, modifier: Modifier) {
     val names = rememberShownNames(txs.mapNotNull { it.counterParty(address) })
 
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-        error?.let { item { Text(t(R.string.wallet_node_no_answer, it), color = MaterialTheme.colorScheme.error) } }
+        error?.let {
+            item {
+                Text(t(R.string.wallet_node_no_answer, it), color = MaterialTheme.colorScheme.error)
+                // With transactions shown, "Show more" asks again.
+                if (txs.isEmpty() && !loading) Button(onClick = { load(null) }) { Text(t(R.string.common_try_again)) }
+            }
+        }
         if (!loading && txs.isEmpty() && error == null) item { Text(t(R.string.wallet_history_no_transactions), style = MaterialTheme.typography.bodyMedium) }
         items(txs, key = { it.hash }) { tx -> TxCard(tx, address, names) }
         when {
@@ -328,7 +351,10 @@ private fun TxCard(tx: HistoryTx, address: String, names: Map<String, String>) {
                 names[it.lowercase()]?.let { name -> Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) }
                 Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (tx.fee.signum() > 0) Note(t(R.string.wallet_history_fee, idna(tx.fee.toPlainString())))
+            if (tx.refused) Text(t(R.string.wallet_history_refused), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (tx.totalFee.signum() > 0) {
+                Note(t(if (tx.needsReceipt) R.string.wallet_history_fee_without_gas else R.string.wallet_history_fee, idna(tx.totalFee.toPlainString())))
+            }
         }
     }
 }

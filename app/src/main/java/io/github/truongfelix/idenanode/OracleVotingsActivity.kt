@@ -80,6 +80,10 @@ fun OracleVotingsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
             runCatching { (NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context)).call("dna_getCoinbaseAddr") as String).lowercase() }
         }
     }
+    LaunchedEffect(Unit) { Publications.resume(context) }
+    // A voting published while the list is shown joins it.
+    val publication = Publications.of(NEW_VOTING)
+    LaunchedEffect(publication?.outcome) { if (publication?.outcome?.contract != null) reloads++ }
     val me = address?.getOrNull()
     val contract = opened
     if (contract != null && me != null) {
@@ -108,11 +112,17 @@ fun OracleVotingsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     BackHandler(onBack = onClose)
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ScreenTitle(t(R.string.voting_title_list), onClose) {
-            TextButton(onClick = { creating = true }, enabled = me != null) { Text(t(R.string.voting_new_button)) }
+            TextButton(onClick = { Publications.seen(NEW_VOTING); creating = true }, enabled = me != null) { Text(t(R.string.voting_new_button)) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VotingTab.entries.forEach {
                 FilterChip(selected = tab == it, onClick = { tab = it }, label = { Text(it.title) })
+            }
+        }
+        publication?.let {
+            PublicationLine(it) { made ->
+                Publications.seen(NEW_VOTING)
+                opened = made
             }
         }
         val current = address
@@ -125,6 +135,21 @@ fun OracleVotingsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
             else -> VotingList(tab, me, reloads, onOpen = { opened = it }, Modifier.weight(1f))
         }
     }
+}
+
+/** The voting being published, above the list: its step, then what became of it, with its page. */
+@Composable
+private fun PublicationLine(publication: Publication, onOpen: (String) -> Unit) {
+    val outcome = publication.outcome
+    if (outcome == null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CircularProgressIndicator(Modifier.padding(4.dp))
+            Text(publication.status, style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
+    Text(outcome.message ?: t(R.string.voting_published_one), style = MaterialTheme.typography.bodyMedium)
+    outcome.contract?.let { made -> OutlinedButton(onClick = { onOpen(made) }) { Text(t(R.string.voting_open_the_voting)) } }
 }
 
 /** The title row of the votings' screens: Close, the title in the middle, and [action] at the right. */

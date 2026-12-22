@@ -343,11 +343,10 @@ internal fun nodeKeyAddress(context: Context): String? =
  * the Advanced settings.
  */
 private fun readLocal(context: Context, state: ScreenState): ScreenState {
-    val errorFile = NodeSettings.startErrorFile(context)
     return state.copy(
         syncEnabled = NodeSettings.isSyncEnabled(context),
         hasKey = NodeSettings.hasKey(context),
-        startError = if (errorFile.exists()) errorFile.readText() else null,
+        startError = NodeSettings.startError(context),
         network = networkName(context),
         ignoringBatteryOptimizations = context.getSystemService(PowerManager::class.java)
             .isIgnoringBatteryOptimizations(context.packageName),

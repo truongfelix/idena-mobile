@@ -89,6 +89,15 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
     }
+    LaunchedEffect(Unit) { Publications.resume(context) }
+    // A review sent to its end, from here or before the app was stopped: said once, and the list read again.
+    val ended = Publications.endedAds()
+    LaunchedEffect(ended) {
+        if (ended.isEmpty()) return@LaunchedEffect
+        ended.values.mapNotNull { it.message }.takeIf { it.isNotEmpty() }?.let { message = it.joinToString("\n") }
+        ended.keys.forEach(Publications::seen)
+        reloads++
+    }
     val me = read?.getOrNull()?.first
     val reload: (String?) -> Unit = { text ->
         acting = null
@@ -127,7 +136,7 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ads.ads, key = { it.draft?.id ?: it.cid }) { ad ->
-                        AdCard(ad) { action ->
+                        AdCard(ad, sending = ad.draft?.let { Publications.of(it.id) }?.takeIf { it.outcome == null }?.status) { action ->
                             message = null
                             when (action) {
                                 AdAction.Edit -> editing = ad.draft?.id
@@ -151,7 +160,7 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     when (action) {
         AdAction.Preview -> AdPreviewDialog(ad, close)
         AdAction.Delete -> DeleteDialog(ad, onClose = close) { reload(t(R.string.ads_deleted, ad.title)) }
-        AdAction.SendToReview -> ReviewDialog(ad, address, onClose = close, onDone = reload)
+        AdAction.SendToReview -> ReviewDialog(ad, address, onClose = close)
         AdAction.StartReview -> StartReviewDialog(ad, address, onClose = close, onDone = reload)
         AdAction.Show -> ShowAdDialog(ad, address, onClose = close, onDone = reload)
         AdAction.BurnMore -> BurnMoreDialog(ad, address, onClose = close, onDone = reload)
@@ -170,9 +179,9 @@ private fun copyAsDraft(context: Context, ad: MyAd): String {
     return copy.id
 }
 
-/** An ad in the list: thumbnail, title, line, stage; its next step and the ⋯ menu. */
+/** An ad in the list: thumbnail, title, line, stage; its next step and the ⋯ menu. [sending]: the step of its review being sent, which leaves only its preview. */
 @Composable
-private fun AdCard(ad: MyAd, onAction: (AdAction) -> Unit) {
+private fun AdCard(ad: MyAd, sending: String?, onAction: (AdAction) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -183,11 +192,16 @@ private fun AdCard(ad: MyAd, onAction: (AdAction) -> Unit) {
                     if (ad.desc.isNotBlank()) {
                         Text(ad.desc, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(stageDot(ad.stage.kind) + " " + ad.stage.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    Text(if (sending != null) "◐ $sending" else stageDot(ad.stage.kind) + " " + ad.stage.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
+                if (sending != null) {
+                    CircularProgressIndicator(Modifier.size(24.dp))
+                    TextButton(onClick = { onAction(AdAction.Preview) }) { Text(t(R.string.ads_preview)) }
+                    return@Row
+                }
                 val (label, main) = mainAction(ad.stage.kind)
                 Pill(label, enabled = true) { onAction(main) }
                 Box {

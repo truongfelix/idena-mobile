@@ -73,6 +73,8 @@ def main():
                 block, highest, syncing = sync["currentBlock"], sync["highestBlock"], sync["syncing"]
             except Exception:
                 block, highest, peers, syncing = "-", "-", "-", True
+                # Each start of the node has a new key.
+                key = adb_shell(f"run-as {PKG} cat files/node/rpc_key").strip()
             rss = f"{int(s['rss']) / 1024:.0f}" if s.get("rss") else "-"
             temp = f"{int(s['temperature']) / 10:.1f}" if s.get("temperature") else "-"
             print(f"{time.strftime('%H:%M:%S')} {block:>10} {highest:>10} {peers:>5} {cpu:>4} {rss:>7} "

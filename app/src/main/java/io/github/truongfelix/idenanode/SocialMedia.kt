@@ -86,15 +86,15 @@ internal fun decodeAnimation(bytes: ByteArray, maxSide: Int = 1080): AnimatedIma
 /** Whether [bytes] (a GIF or a WebP) moves: more than one frame. */
 internal fun isAnimation(bytes: ByteArray): Boolean = decodeAnimation(bytes, 64) != null
 
-/** A decoded moving picture, running while it is on screen. */
+/** A decoded moving picture, running while it is on screen; [fill]: cut to fill its place. */
 @Composable
-internal fun AnimationView(drawable: Drawable, modifier: Modifier, description: String) {
+internal fun AnimationView(drawable: Drawable, modifier: Modifier, description: String, fill: Boolean = false) {
     DisposableEffect(drawable) {
         (drawable as? AnimatedImageDrawable)?.start()
         onDispose { (drawable as? AnimatedImageDrawable)?.stop() }
     }
     AndroidView(
-        factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true } },
+        factory = { ImageView(it).apply { scaleType = if (fill) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER; adjustViewBounds = !fill } },
         update = { it.setImageDrawable(drawable); it.contentDescription = description },
         modifier = modifier,
     )

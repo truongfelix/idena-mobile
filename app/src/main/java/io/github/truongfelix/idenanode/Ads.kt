@@ -134,7 +134,9 @@ fun adReview(data: JSONArray, cid: String): AdReview? {
 
 /** [url] when the browser may open it (http or https), else null: ads may also hold dna:// links for the desktop app. */
 fun adLink(url: String): String? =
-    url.trim().takeIf { Regex("^https?://[^\\s/]+\\S*$", RegexOption.IGNORE_CASE).matches(it) }
+    url.trim().takeIf { AD_ADDRESS.matches(it) && it.none(Char::isWhitespace) }
+
+private val AD_ADDRESS = Regex("^https?://[^/].*$", RegexOption.IGNORE_CASE)
 
 /**
  * A protobuf message's fields by number: varints as Long, length-delimited fields as ByteArray (fixed-size

@@ -52,10 +52,10 @@ private fun dateText(time: Instant): String = "${dateFormat.format(time)} (${tim
 /**
  * A voting's actions as small pills ([votingActions], from the node's estimates for [me]). A tap asks the node for the
  * cost (Add funds first asks the amount), a confirmation names the amount and the fee, then the action is sent and
- * followed until it is in a block; [onDone] then reads the voting again.
+ * followed until it is in a block; [onDone] then reads the voting again. [fund]: the rewards fund this phone kept for it.
  */
 @Composable
-fun VotingActionPills(voting: OracleVoting, me: String, onDone: () -> Unit) {
+fun VotingActionPills(voting: OracleVoting, me: String, fund: BigDecimal, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lock = rememberPhoneLock()
@@ -100,7 +100,10 @@ fun VotingActionPills(voting: OracleVoting, me: String, onDone: () -> Unit) {
                 when {
                     block == null -> t(R.string.voting_action_not_sent, label, NOT_SENT)
                     block.error != null -> t(R.string.voting_action_result, label, actionErrorText(block.error, voting, ::dateText))
-                    else -> t(R.string.voting_action_done, label)
+                    else -> {
+                        if (ready.action == VotingAction.Launch) runCatching { VotingFunds.remove(context, voting.contract) }
+                        t(R.string.voting_action_done, label)
+                    }
                 }
             }
             busy = null
@@ -116,7 +119,7 @@ fun VotingActionPills(voting: OracleVoting, me: String, onDone: () -> Unit) {
                     onClick = {
                         when (action) {
                             VotingAction.AddFunds -> askAmount = true
-                            VotingAction.Launch -> plan(action, launchAmount(voting))
+                            VotingAction.Launch -> plan(action, launchAmount(voting, fund))
                             else -> plan(action, BigDecimal.ZERO)
                         }
                     },
@@ -144,7 +147,7 @@ fun VotingActionPills(voting: OracleVoting, me: String, onDone: () -> Unit) {
         AlertDialog(
             onDismissRequest = { planned = null },
             title = { Text(actionLabel(ready.action, voting, checks)) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(actionConfirmText(ready.action, voting, me, ready.amount, ready.cost)) } },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(actionConfirmText(ready.action, voting, me, ready.amount, ready.cost, fund)) } },
             confirmButton = {
                 TextButton(onClick = {
                     lock.ask(votingLock(ready.amount)) {
@@ -164,7 +167,7 @@ fun VotingActionPills(voting: OracleVoting, me: String, onDone: () -> Unit) {
 @Composable
 private fun AddFundsDialog(onDismiss: () -> Unit, onNext: (BigDecimal) -> Unit) {
     var text by remember { mutableStateOf("") }
-    val amount = text.trim().toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+    val amount = parseIdna(text)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.voting_action_add_funds)) },

@@ -64,6 +64,11 @@
     <string name="wallet_key_imported_restart_risk">Clé importée. Le nœud redémarre avec elle : quelques minutes pour ouvrir ses bases de données et trouver des connexions. %1$s</string>
     <string name="wallet_key_keeps_node_note">Le code du nœud de ce téléphone et ses connexions directes restent : ils appartiennent au téléphone, pas au compte.</string>
     <string name="wallet_key_mining_warning">Cette identité mine sur ce téléphone. Désactivez d\'abord « Miner sur ce téléphone » et attendez que ce soit fait : sinon, le réseau la met hors ligne, avec une pénalité de minage de 8 heures.</string>
+    <plurals name="wallet_key_votes_waiting">
+        <item quantity="one">%1$d vote secret de ce compte n\'est pas encore ouvert, et le nœud ne l\'ouvre qu\'avec cette clé. Avec une autre clé il ne compte pas, sauf si vous revenez à celle-ci et ouvrez le vote depuis sa page pendant le dépouillement.</item>
+        <item quantity="many">%1$d votes secrets de ce compte ne sont pas encore ouverts, et le nœud ne les ouvre qu\'avec cette clé. Avec une autre clé ils ne comptent pas, sauf si vous revenez à celle-ci et ouvrez chaque vote depuis sa page pendant le dépouillement.</item>
+        <item quantity="other">%1$d votes secrets de ce compte ne sont pas encore ouverts, et le nœud ne les ouvre qu\'avec cette clé. Avec une autre clé ils ne comptent pas, sauf si vous revenez à celle-ci et ouvrez chaque vote depuis sa page pendant le dépouillement.</item>
+    </plurals>
     <!-- Le verrouillage du téléphone, demandé avant que des iDNA quittent le portefeuille et avant la sauvegarde de la clé (PhoneLock.kt). -->
     <string name="wallet_lock_title">Confirmez que c\'est bien vous</string>
     <string name="wallet_lock_send">Pour envoyer des iDNA</string>
@@ -237,6 +242,9 @@
     <string name="wallet_history_show_more">Afficher plus</string>
     <string name="wallet_history_tx_time">%1$s · époque %2$d</string>
     <string name="wallet_history_fee">Frais %1$s</string>
+    <string name="wallet_history_fee_without_gas">Frais %1$s, plus le gaz du contrat</string>
+    <string name="wallet_history_refused">Le contrat l\'a refusée : rien n\'a été envoyé, sauf les frais.</string>
+    <string name="wallet_history_refused_short">Refusée</string>
     <string name="wallet_history_no_mining">Aucune récompense de minage enregistrée pour l\'instant. Votre nœud les enregistre à partir de cette version, pour les blocs qu\'il ajoute pendant que le minage est activé.</string>
     <string name="wallet_history_total">Total</string>
     <string name="wallet_history_proposed">Proposés</string>

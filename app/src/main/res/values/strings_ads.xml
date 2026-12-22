@@ -109,6 +109,7 @@
     <string name="ads_stage_draft">Draft</string>
     <string name="ads_stage_approved">Approved: ready to show</string>
     <string name="ads_stage_rejected">Not approved by the review</string>
+    <string name="ads_stage_no_decision">The review ended without a decision</string>
     <string name="ads_stage_in_review">In review</string>
     <string name="ads_stage_not_started">Review not started</string>
     <string name="ads_stage_in_review_progress">In review · %1$s</string>

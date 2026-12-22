@@ -60,6 +60,7 @@
     <string name="social_scan_select">Select \"Scan blocks\" to read the posts from the node.</string>
     <string name="social_scan_new_blocks">Scanning new blocks…</string>
     <string name="social_scan_messages">Reading the private messages of the blocks read before…</string>
+    <string name="social_scan_media">Reading all the pictures of the newest posts…</string>
     <string name="social_scan_history">Scanning the history…</string>
     <string name="social_scan_stopped">Stopped. Select \"Scan blocks\" to read the newest posts.</string>
     <string name="social_scan_up_to_date">Up to date.</string>
@@ -92,6 +93,8 @@
     <string name="social_tab_profile">You</string>
     <string name="social_draft_back">The draft is back in the editor.</string>
     <string name="social_draft_not_back">The editor holds another draft, so this one was not put back.</string>
+    <string name="social_message_back">The message is back in its conversation.</string>
+    <string name="social_message_not_back">Its conversation holds another message being written, so this one was not put back.</string>
     <string name="social_file_text">text</string>
     <string name="social_file_image">picture</string>
     <string name="social_file_picture">picture</string>
@@ -193,6 +196,9 @@
     <string name="social_media">🖼 Media</string>
     <string name="social_picture_tap">🖼 A picture. Tap to show it.</string>
     <string name="social_picture_open_post">🖼 A picture: open the post to show it.</string>
+    <string name="social_text_show_more">Show more of the text</string>
+    <string name="social_media_several_tap">🖼 %1$d media. Tap to show them.</string>
+    <string name="social_media_several_open_post">🖼 %1$d media: open the post to show them.</string>
     <string name="social_loading_text">Loading the text…</string>
     <string name="social_media_too_large">🖼 Media too large to keep on the phone.</string>
     <string name="social_file_video">video</string>
@@ -230,6 +236,7 @@
     <string name="social_media_invalid_address">Media on IPFS with an invalid address.</string>
     <string name="social_media_unreadable">🖼 Unreadable picture.</string>
     <string name="social_image_description">Picture of the post</string>
+    <string name="social_image_of">Picture %1$d of %2$d of the post</string>
     <string name="social_image_cannot_show">🖼 A picture this phone cannot show.</string>
     <string name="social_image_decoding">Decoding the picture…</string>
     <string name="social_text_locked">🔒 This text on IPFS does not open with its key.</string>

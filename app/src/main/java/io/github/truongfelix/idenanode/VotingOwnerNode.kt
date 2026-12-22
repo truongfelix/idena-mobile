@@ -68,7 +68,11 @@ class VotingOwnerNode(private val rpc: NodeRpc) {
         VotingAction.Terminate -> rpc.send("contract_terminate", terminateParams(from, voting, cost.maxFee)) {
             SendTrace("${from.lowercase()}:terminate:${voting.contract}", from, "terminateContract", voting.contract)
         }
-        VotingAction.AddFunds -> rpc.sendTx(SEND_TX, from, voting.contract, amount)
+        VotingAction.AddFunds -> {
+            // A plain transfer: a voting closed since the page was read would keep it for nobody.
+            if (OracleVotingNode(rpc).voting(voting.contract, from).state in CLOSED_STATES) throw ContractRefusal(VOTING_CLOSED)
+            rpc.sendTx(SEND_TX, from, voting.contract, amount)
+        }
         else -> {
             val params = callParams(from, voting.contract, actionMethod(action)!!, amount, cost.maxFee)
             // Whatever the amount: a launch's is worked out again at each try.
@@ -76,6 +80,9 @@ class VotingOwnerNode(private val rpc: NodeRpc) {
         }
     }
 }
+
+/** The refusal of funds for a voting that is over: this class's own, the contract is not asked. */
+const val VOTING_CLOSED = "voting is closed"
 
 /** The contract refused an estimated call: [message] is its reason, as [actionErrorText] reads it. */
 class ContractRefusal(message: String?) : IOException(message)

@@ -109,6 +109,7 @@
     <string name="ads_stage_draft">Brouillon</string>
     <string name="ads_stage_approved">Approuvée : prête à afficher</string>
     <string name="ads_stage_rejected">Non approuvée par l\'examen</string>
+    <string name="ads_stage_no_decision">L\'examen s\'est terminé sans décision</string>
     <string name="ads_stage_in_review">En examen</string>
     <string name="ads_stage_not_started">Examen non lancé</string>
     <string name="ads_stage_in_review_progress">En examen · %1$s</string>

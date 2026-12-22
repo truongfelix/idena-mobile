@@ -205,7 +205,7 @@ private fun WalletCards(
         WalletDialog.Send -> SendDialog(status, people, names, onDismiss = { dialog = null }) { to, name, amount, comment ->
             dialog = null
             val shown = name?.let { "@$it ($to)" } ?: recipientText(to, names)
-            var summary = t(R.string.wallet_send_summary, idna(amount.toPlainString()), shown)
+            var summary = t(R.string.wallet_send_summary, exactIdna(amount), shown)
             val bytes = commentBytes(comment)
             if (bytes != null) summary += "\n\n" + t(R.string.wallet_send_comment_line, comment.trim())
             prepare(PendingTx(SEND_TX, to, amount, t(R.string.common_send), summary, commentPayload(bytes)))
@@ -215,7 +215,7 @@ private fun WalletCards(
             prepare(
                 PendingTx(
                     REPLENISH_STAKE_TX, status.address, amount, t(R.string.wallet_add_stake),
-                    t(R.string.wallet_stake_summary, idna(amount.toPlainString())),
+                    t(R.string.wallet_stake_summary, exactIdna(amount)),
                 ),
             )
         }
@@ -299,6 +299,7 @@ private fun LastTransactions(status: NodeStatus, done: Int) {
             .onSuccess {
                 txs = it.take(LAST_TRANSACTIONS)
                 error = null
+                if (it.any { tx -> tx.needsReceipt }) txs = withContext(Dispatchers.IO) { readReceipts(context, it) }.take(LAST_TRANSACTIONS)
             }
             .onFailure { error = it.message.toString() }
     }
@@ -340,7 +341,8 @@ private fun TransactionLine(tx: HistoryTx, address: String, names: Map<String, S
             },
         ) {
             Text(txTypeName(tx.type, tx.payload), style = MaterialTheme.typography.bodyLarge)
-            Text(listOfNotNull(other, date).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
+            val refused = if (tx.refused) t(R.string.wallet_history_refused_short) else null
+            Text(listOfNotNull(refused, other, date).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
         }
     }
 }

@@ -23,6 +23,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import io.github.truongfelix.idenanode.go.mobile.Mobile
 import java.io.File
+import java.net.ConnectException
 import java.text.NumberFormat
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -72,6 +73,11 @@ class NodeService : Service() {
     private var watch: NodeWatch? = null
     @Volatile private var freezeHandled = false
     @Volatile private var restarting = false
+    // The RPC key of this start, once its RPC is open. The service reads its own node with it, not through the app's
+    // file: a file not written must not make the watchdog restart a node that runs.
+    @Volatile private var openKey: String? = null
+    // On the main thread: what the notification says.
+    private var shownText = StartPhase.Starting.label
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -79,6 +85,8 @@ class NodeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // The key of the process before; this start's comes once its RPC is open.
+        NodeSettings.clearApiKey(this)
         createChannel()
     }
 
@@ -87,13 +95,22 @@ class NodeService : Service() {
             stopNode()
             return START_NOT_STICKY
         }
-        // A null intent is Android restarting the service after ending its process. Without a key the
-        // node would create a random one that the app cannot back up: it does not start.
-        if (!NodeSettings.isSyncEnabled(this) || !NodeSettings.hasKey(this)) {
+        // Before anything else: Android ends an app whose service, started for the foreground, stops without it.
+        if (!startInForeground(notification(shownText)) && !started) {
+            // Restarted by Android in the background, where it may refuse: the alarm's start is allowed.
+            val delay = startAgainDelayMs(NodeSettings.runningForMs(this), ValidationReminders.aroundValidation(this))
+            NodeRestartReceiver.startSoon(this, delay)
             stopSelf()
             return START_NOT_STICKY
         }
-        startInForeground(notification(StartPhase.Starting.label))
+        // Switched on again while its process ends: Android starts the service again in a new one.
+        if (stopping) return if (NodeSettings.isSyncEnabled(this)) START_STICKY else START_NOT_STICKY
+        // A null intent is Android restarting the service after ending its process. Without a key the
+        // node would create a random one that the app cannot back up: it does not start.
+        if (!NodeSettings.isSyncEnabled(this) || !NodeSettings.hasKey(this)) {
+            stopNode()
+            return START_NOT_STICKY
+        }
         if (!started) {
             started = true
             acquireLocks()
@@ -115,29 +132,57 @@ class NodeService : Service() {
         val dir = NodeSettings.nodeDir(this)
         dir.mkdirs()
         NodeSettings.startErrorFile(this).delete()
+        getSystemService(NotificationManager::class.java).cancel(FAILED_NOTIFICATION_ID)
         trimLog(nodeLogFile(this))
         // The screens count the wait for a first peer from here.
         NodeSettings.markStarting(this)
         // The screen compares them with the user's choices: a change applies from the next start.
         val options = NodeSettings.options(this)
         NodeSettings.setRunningOptions(this, options)
-        val error = startNode(dir, NodeSettings.nodeConfig(this, options))
+        val apiKey = NodeSettings.newApiKey()
+        val log = nodeLogFile(this)
+        val logStart = log.length()
+        val starting = AtomicBoolean(true)
+        thread(name = "node-rpc-key") {
+            // The first RPC opens long before the start ends: the app follows the start through it.
+            while (starting.get() && !rpcOpened(readFrom(log, logStart).orEmpty())) Thread.sleep(500)
+            if (starting.get()) giveApiKey(apiKey)
+        }
+        val error = try {
+            // A node short of storage ends its process as it writes, without a word, and Android starts it again.
+            if (!storageAllowsStart(dir.usableSpace, ValidationReminders.aroundValidation(this))) t(R.string.node_storage_full)
+            else startNode(dir, NodeSettings.nodeConfig(apiKey, options))
+        } catch (e: Exception) {
+            "$e"
+        } finally {
+            starting.set(false)
+        }
         if (error.isNotEmpty()) {
             Log.e(TAG, "Node start failed: $error")
-            NodeSettings.startErrorFile(this).writeText(error)
-            NodeSettings.setSyncEnabled(this, false)
+            val text = startErrorText(error)
+            NodeSettings.startFailed(this, text)
+            // Sync is off from here: the person may not be in the app, after a restart of the phone say.
+            runCatching { notifyFailedStart(text) }.onFailure { Log.w(TAG, "Failed start: $it") }
             handler.post { stopNode() }
             return
         }
+        giveApiKey(apiKey)
         handler.postDelayed(routerUpkeep, ROUTER_UPKEEP_FIRST_MS)
         handler.postDelayed(socialCheck, SOCIAL_CHECK_FIRST_MS)
         handler.postDelayed(releaseCheck, RELEASE_CHECK_FIRST_MS)
+        handler.postDelayed(logTrim, LOG_TRIM_INTERVAL_MS)
+    }
+
+    /** Lets the app's calls use [key]: only once the node holds the RPC port, so that nothing else ever gets it. */
+    private fun giveApiKey(key: String) {
+        openKey = key
+        runCatching { NodeSettings.setApiKey(this, key) }.onFailure { Log.w(TAG, "RPC key: $it") }
     }
 
     /** Starts the node with its key ([NodeKeys]); the error, empty once the node runs. */
     private fun startNode(dir: File, config: String): String {
         val key = try {
-            NodeKeys.files(this).read() ?: return t(R.string.node_no_key)
+            readAgain(KEY_READ_WAITS_MS) { NodeKeys.files(this).read() } ?: return t(R.string.node_no_key)
         } catch (e: Exception) {
             return t(R.string.node_key_not_read, "${e.message ?: e}")
         }
@@ -165,6 +210,14 @@ class NodeService : Service() {
                 runCatching { ReleaseCheck.runIfDue(this@NodeService, ReleaseCheck.DAILY_MS) }.onFailure { Log.w(TAG, "Release check: $it") }
             }
             handler.postDelayed(this, RELEASE_CHECK_INTERVAL_MS)
+        }
+    }
+
+    /** Keeps the node's log small while it runs for weeks ([trimOpenLog]). */
+    private val logTrim: Runnable = object : Runnable {
+        override fun run() {
+            socialExecutor.execute { trimOpenLog(nodeLogFile(this@NodeService)) }
+            handler.postDelayed(this, LOG_TRIM_INTERVAL_MS)
         }
     }
 
@@ -198,7 +251,9 @@ class NodeService : Service() {
 
         private fun read() {
             Txt.refresh(this@NodeService)
-            val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(this@NodeService))
+            // Not written before (no room), or lost: without it the app cannot reach a node that runs.
+            openKey?.let { if (!stopping && !NodeSettings.hasApiKey(this@NodeService, it)) giveApiKey(it) }
+            val rpc = NodeRpc(NodeSettings.RPC_PORT) { openKey ?: throw ConnectException("The node's RPC is not open") }
             val status = runCatching { rpc.status() }.getOrNull()
             val startPhase = if (status == null) readStartPhase(this@NodeService, rpc) else null
             val now = SystemClock.uptimeMillis()
@@ -215,7 +270,11 @@ class NodeService : Service() {
             }
             val text = if (restarting) t(R.string.node_restarting_frozen) else notificationText(status, startPhase, NodeSettings.runningForMs(this@NodeService))
             handler.post {
-                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
+                // A read that ends after the stop would bring the notification back, for good.
+                if (!stopping) {
+                    shownText = text
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
+                }
             }
         }
     }
@@ -244,23 +303,32 @@ class NodeService : Service() {
         handler.removeCallbacks(routerUpkeep)
         handler.removeCallbacks(socialCheck)
         handler.removeCallbacks(releaseCheck)
+        handler.removeCallbacks(logTrim)
         releaseLocks()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
         if (started) {
             // The node cannot be stopped inside its process: end the process. The next start runs in
             // a new one.
-            handler.postDelayed({ Process.killProcess(Process.myPid()) }, 300)
+            stopping = true
+            // A start asked for from now on is one of a new process ([startAgain]).
+            NodeSettings.clearApiKey(this)
+            handler.postDelayed({
+                getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+                Process.killProcess(Process.myPid())
+            }, 300)
         }
     }
 
-    private fun startInForeground(notification: Notification) {
+    /** False when Android refuses: from the background, but for the cases it lists (Android 12+). */
+    private fun startInForeground(notification: Notification): Boolean {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        return runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type) }
+            .onFailure { Log.w(TAG, "Not in the foreground: $it") }.isSuccess
     }
 
     @Suppress("DEPRECATION")
@@ -295,11 +363,25 @@ class NodeService : Service() {
         ChatNotifications.createChannel(this)
     }
 
+    private fun openNodePage(): PendingIntent = PendingIntent.getActivity(
+        this, 0, Intent(this, MainActivity::class.java).putExtra(EXTRA_SHOW_NODE, true),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** Says that the node did not start, and why ([text]), until a tap or its next start. */
+    private fun notifyFailedStart(text: String) {
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_idena)
+            .setContentTitle(t(R.string.node_failed_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openNodePage())
+            .setAutoCancel(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(FAILED_NOTIFICATION_ID, notification)
+    }
+
     private fun notification(text: String): Notification {
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java).putExtra(EXTRA_SHOW_NODE, true),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
         val stop = PendingIntent.getService(
             this, 1, Intent(this, NodeService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -308,7 +390,7 @@ class NodeService : Service() {
             .setSmallIcon(R.drawable.ic_idena)
             .setContentTitle(t(R.string.node_notification_title))
             .setContentText(text)
-            .setContentIntent(open)
+            .setContentIntent(openNodePage())
             .addAction(0, t(R.string.node_notification_stop), stop)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -322,6 +404,15 @@ class NodeService : Service() {
         private const val CHANNEL_ID = "node_status"
         private const val OLD_CHANNEL_ID = "node"
         private const val NOTIFICATION_ID = 1
+        private const val FAILED_NOTIFICATION_ID = 7
+
+        /** The waits between the reads of the node key at a start. */
+        private val KEY_READ_WAITS_MS = listOf(1_000L, 3_000L, 10_000L)
+
+        // Once a started node stops, until its process ends. Of the process, not of one service: Android may make
+        // another service in this process meanwhile, whose start would find the port taken and switch sync off.
+        @Volatile private var stopping = false
+
         private const val UPDATE_INTERVAL_MS = 15_000L
         private const val ROUTER_UPKEEP_FIRST_MS = 60_000L
         private const val ROUTER_UPKEEP_INTERVAL_MS = 5 * 60_000L
@@ -329,13 +420,14 @@ class NodeService : Service() {
         private const val SOCIAL_CHECK_INTERVAL_MS = 10 * 60_000L
         private const val RELEASE_CHECK_FIRST_MS = 5 * 60_000L
         private const val RELEASE_CHECK_INTERVAL_MS = 60 * 60_000L
+        private const val LOG_TRIM_INTERVAL_MS = 60 * 60_000L
         const val ACTION_STOP = "io.github.truongfelix.idenanode.STOP"
         const val ACTION_ROUTER_SEARCH = "io.github.truongfelix.idenanode.ROUTER_SEARCH"
         const val ACTION_REPORT = "io.github.truongfelix.idenanode.REPORT"
 
         /** Asks the running node's process for a node report ([NodeReports]); nothing without a node process. */
         fun makeReport(context: Context) {
-            if (!nodeProcessRuns(context)) return
+            if (!processRuns(context)) return
             context.startService(Intent(context, NodeService::class.java).setAction(ACTION_REPORT))
         }
 
@@ -348,11 +440,27 @@ class NodeService : Service() {
         /** Starts the node; does nothing without a key (the screen keeps the switch off then). */
         fun start(context: Context) {
             if (!NodeSettings.hasKey(context)) return
-            NodeSettings.apiKey(context)
             // Else the last start, days ago perhaps, makes the screens say that the node does not answer.
-            if (!NodeSettings.isSyncEnabled(context) || !nodeProcessRuns(context)) NodeSettings.markStarting(context)
-            NodeSettings.setSyncEnabled(context, true)
+            if (!NodeSettings.isSyncEnabled(context) || !processRuns(context)) NodeSettings.markStarting(context)
+            runCatching { NodeSettings.setSyncEnabled(context, true) }.onFailure {
+                NodeSettings.startFailed(context, startErrorText("$it"))
+                return
+            }
             ContextCompat.startForegroundService(context, Intent(context, NodeService::class.java))
+        }
+
+        /**
+         * Starts the node where it should run and may not: after a restart of the phone, an update of the app, a stop by
+         * Android. Only with sync on, which it never changes; a node that runs is left alone. Whether Android let it start.
+         */
+        fun startAgain(context: Context): Boolean {
+            if (!NodeSettings.isSyncEnabled(context) || !NodeSettings.hasKey(context)) return false
+            val runs = processRuns(context)
+            // It gave its key: it runs. Asked at each return to the app, a busy one might not answer Android in time.
+            if (runs && NodeSettings.hasApiKey(context)) return true
+            if (!runs) NodeSettings.markStarting(context)
+            return runCatching { ContextCompat.startForegroundService(context, Intent(context, NodeService::class.java)) }
+                .onFailure { Log.w(TAG, "Node start: $it") }.isSuccess
         }
 
         fun stop(context: Context) {
@@ -371,26 +479,47 @@ class NodeService : Service() {
             thread(name = "node-restart") {
                 try {
                     // A stop sent with no node process would start one just to stop nothing.
-                    if (nodeProcessRuns(app)) app.startService(Intent(app, NodeService::class.java).setAction(ACTION_STOP))
+                    if (processRuns(app)) app.startService(Intent(app, NodeService::class.java).setAction(ACTION_STOP))
                     val deadline = SystemClock.elapsedRealtime() + RESTART_TIMEOUT_MS
-                    while (nodeProcessRuns(app) && SystemClock.elapsedRealtime() < deadline) Thread.sleep(200)
+                    while (processRuns(app) && SystemClock.elapsedRealtime() < deadline) Thread.sleep(200)
                     nodeProcessPid(app)?.let {
                         Log.w(TAG, "The node process did not stop: ending it")
                         Process.killProcess(it)
                         Thread.sleep(1_000)
                     }
-                    // From the background, Android lets the app start the node only while its battery
-                    // optimization is off (the Node page says so otherwise).
-                    runCatching { start(app) }.onFailure { Log.w(TAG, "Node restart: $it") }
+                    // Refused in the background with the battery optimization on: the watchdog's alarm starts it then
+                    // ([NodeRestartReceiver]). Sync switched off meanwhile stays off.
+                    startAgain(app)
                 } finally {
                     done()
                 }
             }
         }
 
-        private const val RESTART_TIMEOUT_MS = 15_000L
+        /** How long a restart may take before it starts the node: the wait for the process to end, and its killing. */
+        const val RESTART_TIMEOUT_MS = 15_000L
 
-        private fun nodeProcessRuns(context: Context): Boolean = nodeProcessPid(context) != null
+        /** Whether the node's process runs: without it nothing of the app's listens on the RPC port. */
+        fun processRuns(context: Context): Boolean = nodeProcessPid(context) != null
+
+        /**
+         * Whether the node's process is surely gone: Android's list names the app's own process and not the node's. A list
+         * it does not give is no reason to refuse a call to a node that may run, during a validation say.
+         */
+        fun processGone(context: Context): Boolean {
+            val names = runCatching {
+                context.getSystemService(ActivityManager::class.java).runningAppProcesses?.associate { it.pid to it.processName }
+            }.getOrNull()
+            return surelyGone(names, Process.myPid(), context.packageName + ":node")
+        }
+
+        /** [processGone] from the [names] of the processes Android lists, by pid; [me] is this one. */
+        internal fun surelyGone(names: Map<Int, String>?, me: Int, node: String): Boolean =
+            names != null && me in names && node !in names.values
+
+        /** Whether the node started a short while ago, and may not answer yet. */
+        fun isStarting(context: Context): Boolean =
+            NodeSettings.isSyncEnabled(context) && processRuns(context) && NodeSettings.runningForMs(context).let { it != null && it < PEER_GRACE_MS }
 
         private fun nodeProcessPid(context: Context): Int? =
             context.getSystemService(ActivityManager::class.java).runningAppProcesses

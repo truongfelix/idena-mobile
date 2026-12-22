@@ -10,6 +10,11 @@ import java.net.URL
 /** The mainnet god address (config.DefaultGodAddress); it takes part in the staking reward. */
 private const val GOD_ADDRESS = "0x4d60dc6a2cba8c3ef1ba5e1eba5c12c54cee6b61"
 
+/** The key of the node's RPC, read again at each call: each start of the node has its own. Throws without a running node. */
+fun interface RpcKey {
+    fun read(): String
+}
+
 /** The most pages of an account's transactions read to find one, of 30 each. */
 private const val MAX_RECENT_PAGES = 40
 
@@ -20,7 +25,9 @@ private fun JSONObject.isBefore(address: String, mark: SendMark): Boolean {
 }
 
 /** A JSON-RPC client for the app's own node. Calls block: use them off the main thread. */
-class NodeRpc(private val port: Int, private val apiKey: String) {
+class NodeRpc(private val port: Int, private val key: RpcKey) {
+    // Read before the request connects: without a running node nothing is sent.
+    private val apiKey: String get() = key.read()
 
     fun call(method: String, params: JSONArray = JSONArray(), readTimeoutMs: Int = 10_000): Any? =
         exchange(method, params, readTimeoutMs, onWrite = null)
@@ -149,6 +156,8 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             val requests = JSONArray()
+            // Once for all: each read asks Android for the app's processes.
+            val apiKey = apiKey
             params.forEachIndexed { id, p ->
                 requests.put(JSONObject().put("jsonrpc", "2.0").put("id", id).put("method", method).put("params", p).put("key", apiKey))
             }
@@ -237,6 +246,9 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
     fun foundInvites(from: String, keep: (SentInviteTx, epoch: Int) -> Unit) = sender.foundSince(from, "invite") { sent, tx ->
         keep(SentInviteTx(tx.getString("hash").lowercase(), tx.getString("to").lowercase(), null, codeLost = sent.to == null), tx.getInt("epoch"))
     }
+
+    /** Ends the deploys of [from] whose answer was lost and that the node has ([TxSender.foundSince]). */
+    fun settleDeploys(from: String) = sender.foundSince(from, "deployContract") { _, _ -> }
 
     /**
      * Activates invitation [code] for the node's address (dna_activateInvite, no fee); returns the transaction. Its sender

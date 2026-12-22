@@ -146,6 +146,6 @@ private fun fieldLabel(key: String): String = when (key) {
 
 /** A number field's value: a whole number for the counts and percentages, an amount of iDNA for the others; null when it does not read. */
 private fun parse(label: String, text: String): Any? = when (label) {
-    PAYMENT, FUND -> text.trim().toBigDecimalOrNull()?.takeIf { it.signum() >= 0 }
+    PAYMENT, FUND -> parseIdnaOrZero(text)
     else -> text.trim().toLongOrNull()?.takeIf { it >= 0 }
 }

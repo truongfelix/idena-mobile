@@ -47,6 +47,21 @@ class SocialBadgeTest {
         assertTrue("my own like is no news", backgroundNews(scan, Node(start + 90, listOf(like.copy(author = me)), mapOf(1L to me, 2L to me)), me, start, NotifyKind.entries.toSet()).second.isEmpty())
     }
 
+    @Test
+    fun whatTheAppHidesIsNoNews() {
+        val calls = listOf(post("l1", other, LIKE, start + 50, replyTo = "1"), post("r1", other, "free coins", start + 60, replyTo = "1"))
+        val node = Node(start + 90, calls, mapOf(1L to me, 2L to other, 3L to other))
+        fun news(hiding: Hiding = Hiding.None, moderation: ModerationState = ModerationState.None) =
+            backgroundNews(scan, node, me, start, NotifyKind.entries.toSet(), hiding, moderation).second.map { it.kind }
+        assertEquals(listOf(ActivityKind.Reply, ActivityKind.Like), news())
+        assertTrue("a blocked account", news(Hiding(blocked = setOf(other))).isEmpty())
+        assertEquals("a hidden word", listOf(ActivityKind.Like), news(Hiding(words = WordFilter(listOf("free coins")))))
+        assertEquals("a reply hidden", listOf(ActivityKind.Like), news(Hiding(posts = setOf("r1"))))
+        assertEquals("a muted account still notifies, as in the app", 2, news(Hiding(muted = setOf(other))).size)
+        val ban = Ban(me, 1, permanent = true, endEpoch = 0, reason = "", bannedAt = 0, since = BanStart(0, start + 10, 0))
+        assertEquals("a reply made during a ban", listOf(ActivityKind.Like), news(moderation = ModerationState(bans = mapOf(other to ban))))
+    }
+
     private fun item(height: Long) = ActivityItem(ActivityKind.Like, other, height, 0, height, 1, 1, post("p1", me, "hello", 1))
 
     @Test

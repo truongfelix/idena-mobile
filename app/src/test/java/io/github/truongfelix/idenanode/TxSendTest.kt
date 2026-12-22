@@ -482,7 +482,7 @@ class TxSendTest {
                     }
                 }
             }
-            test(NodeRpc(server.localPort, "key"))
+            test(NodeRpc(server.localPort) { "key" })
         }
         return methods
     }
@@ -537,7 +537,7 @@ class TxSendTest {
             assertEquals("insufficient funds", failsWith<RpcError> { it.pay("32.5") }.message)
         }
         val closed = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { it.localPort }
-        failsWith<SendNotMade> { NodeRpc(closed, "key").pay("33.5") }
+        failsWith<SendNotMade> { NodeRpc(closed) { "key" }.pay("33.5") }
     }
 
     @Test

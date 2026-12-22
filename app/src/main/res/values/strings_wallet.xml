@@ -64,6 +64,10 @@
     <string name="wallet_key_imported_restart_risk">Key imported. The node restarts with it: a few minutes to open its databases and find peers. %1$s</string>
     <string name="wallet_key_keeps_node_note">This phone\'s node code and Direct peers stay: they belong to the phone, not the account.</string>
     <string name="wallet_key_mining_warning">This identity mines on this phone. First switch “Mine on this phone” off and wait until it is done: otherwise the network takes it offline, with an 8-hour mining penalty.</string>
+    <plurals name="wallet_key_votes_waiting">
+        <item quantity="one">%1$d secret vote of this account is not opened yet, and the node opens it only with this key. With another key it does not count, unless you come back to this one and open the vote from its page during the counting.</item>
+        <item quantity="other">%1$d secret votes of this account are not opened yet, and the node opens them only with this key. With another key they do not count, unless you come back to this one and open each vote from its page during the counting.</item>
+    </plurals>
     <!-- The phone's lock, asked before iDNA leaves the wallet and before the key is backed up (PhoneLock.kt). -->
     <string name="wallet_lock_title">Confirm it is you</string>
     <string name="wallet_lock_send">To send iDNA</string>
@@ -237,6 +241,9 @@
     <string name="wallet_history_show_more">Show more</string>
     <string name="wallet_history_tx_time">%1$s · epoch %2$d</string>
     <string name="wallet_history_fee">Fee %1$s</string>
+    <string name="wallet_history_fee_without_gas">Fee %1$s, plus the contract\'s gas</string>
+    <string name="wallet_history_refused">The contract refused it: nothing was sent but the fee.</string>
+    <string name="wallet_history_refused_short">Refused</string>
     <string name="wallet_history_no_mining">No mining reward recorded yet. Your node records them from this version on, for the blocks it adds while mining is on.</string>
     <string name="wallet_history_total">Total</string>
     <string name="wallet_history_proposed">Proposed</string>
