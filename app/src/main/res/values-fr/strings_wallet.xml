@@ -93,6 +93,7 @@
     <string name="wallet_send_held_sync">Attendez que le nœud soit synchronisé, puis réessayez.</string>
     <string name="wallet_send_held_peers">Le nœud n\'a aucun pair : attendez qu\'il en trouve et soit synchronisé, puis réessayez.</string>
     <string name="wallet_send_repeated">Le premier essai est bien parti (%1$s…). Rien n\'a été renvoyé.</string>
+    <string name="wallet_send_repeated_since">Le même envoi, demandé le %1$s, est bien parti (%2$s…) : rien n\'a été envoyé cette fois. Pour l\'envoyer une fois de plus, réessayez.</string>
     <string name="wallet_send_store_unsure">Le nœud n\'a pas confirmé le stockage du fichier : ses frais sont peut-être payés. Le reste n\'a pas été envoyé.</string>
     <string name="wallet_title">Portefeuille</string>
     <string name="wallet_balance">Solde</string>

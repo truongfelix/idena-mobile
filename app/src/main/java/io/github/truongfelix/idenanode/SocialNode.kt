@@ -169,10 +169,14 @@ class SocialPosting(private val rpc: NodeRpc) {
         return rpc.send("contract_call", params) { callTrace(params, key ?: sendKey(call)) }
     }
 
-    /** As [send]; a first try whose answer was lost and that the node has counts as sent, [first] is told of it. */
+    /**
+     * As [send]; a first try whose answer was lost and that the node has counts as sent, [first] is told of it. One of long
+     * ago does not: the same text may be meant once more, and is not to leave the editor unsent.
+     */
     fun sendOnce(from: String, call: SocialCall, maxFee: BigDecimal, key: String?, first: (SendRepeated) -> Unit): String = try {
         send(from, call, maxFee, key)
     } catch (e: SendRepeated) {
+        if (e.since != null) throw e
         first(e)
         e.hash
     }

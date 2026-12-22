@@ -89,6 +89,8 @@ class TxSendTest {
         // Nonces start again at each epoch.
         assertEquals("0x07", matchSent(listOf(tx("0x07", 1, epoch = 201)), trace, mark, emptySet())?.getString("hash"))
         assertNull(matchSent(listOf(tx("0x08", 9, epoch = 199)), trace, mark, emptySet()))
+        // The epoch changes once at most under a request: another one, epochs later, is a later payment.
+        assertNull(matchSent(listOf(tx("0x09", 9, epoch = 202)), trace, mark, emptySet()))
         // One the node confirmed for another send.
         assertNull(matchSent(listOf(sent), trace, mark, setOf("0xaa")))
     }
@@ -118,6 +120,8 @@ class TxSendTest {
         var isSynced = true
         var peerCount = 5
         var clock = 1_000_000L
+        /** The phone's date. */
+        var date = 1_790_000_000_000L
 
         fun <T> answer(value: Any?): T {
             if (value is Exception) throw value
@@ -132,16 +136,16 @@ class TxSendTest {
         }
 
         override fun mark(address: String) = SendMark(200, 7)
-        override fun recent(address: String) = lists()
+        override fun recent(address: String, since: SendMark) = lists()
         override fun synced() = isSynced
         override fun peers() = peerCount
         var onWrite: () -> Unit = {}
-        var sender = TxSender(this, SendMemory(), { clock }) { clock += it }
+        var sender = TxSender(this, SendMemory(), { clock }, { date }) { clock += it }
 
         /** The app started again: only [dir] stays, and what is given of the clock. */
         fun restart(dir: File, at: Long = clock) {
             clock = at
-            sender = TxSender(this, SendMemory(dir), { clock }) { clock += it }
+            sender = TxSender(this, SendMemory(dir), { clock }, { date }) { clock += it }
         }
         fun pay(): SentTx = sender.send("dna_sendTransaction", JSONArray().put(payment)) { txTrace(payment) }
     }
@@ -239,6 +243,65 @@ class TxSendTest {
         assertEquals(1, node.written)
         // Told: the next one is wanted.
         assertEquals("0xBB", node.pay().hash)
+    }
+
+    @Test
+    fun aFirstTryOfLongAgoIsSaidWithItsDate() {
+        for (later in listOf(TxSender.SAME_MS, -1L)) {
+            val node = FakeNode(SendUnsure(), "0xBB")
+            node.restart(folder.root)
+            failsWith<SendUnsure> { node.pay() }
+            node.lists = { listOf(tx("0xAA", 8)) }
+            node.restart(folder.root)
+            node.date += later
+            val repeated = failsWith<SendRepeated> { node.pay() }
+            assertEquals(1_790_000_000_000L, repeated.since)
+            assertTrue(repeated.message!!, "2026" in repeated.message!! && "nothing was sent now" in repeated.message!!)
+            // Said once: the same payment is then sent.
+            assertEquals("0xBB", node.pay().hash)
+        }
+        val soon = FakeNode(SendUnsure())
+        failsWith<SendUnsure> { soon.pay() }
+        soon.lists = { listOf(tx("0xAA", 8)) }
+        soon.date += TxSender.SAME_MS - 1
+        assertNull(failsWith<SendRepeated> { soon.pay() }.since)
+    }
+
+    @Test
+    fun aSendKeptWithoutItsDateIsStillHeld() {
+        val file = File(folder.root, "$me.json")
+        val node = FakeNode(SendUnsure(), "0xBB")
+        node.restart(folder.root)
+        failsWith<SendUnsure> { node.pay() }
+        val json = JSONObject(file.readText())
+        json.getJSONArray("unsure").getJSONObject(0).remove("date")
+        file.writeText(json.toString())
+        node.restart(folder.root)
+        failsWith<SendHeld> { node.pay() }
+        node.lists = { listOf(tx("0xAA", 8)) }
+        assertNull(failsWith<SendRepeated> { node.pay() }.since)
+    }
+
+    @Test
+    fun anInvitationNeverSentIsNotTakenForALaterOne() {
+        val node = FakeNode(SendUnsure())
+        node.restart(folder.root)
+        failsWith<SendUnsure> { node.sender.send("dna_sendInvite", JSONArray()) { SendTrace("$me:invite", me, "invite") } }
+        val found = ArrayList<String>()
+        val look = { node.sender.foundSince(me, "invite") { _, tx -> found += tx.getString("hash") } }
+        // Kept while it may still go: too early, then a node that syncs.
+        look()
+        node.clock += TxSender.HOLD_MS
+        node.isSynced = false
+        look()
+        assertEquals(1, folder.root.list()!!.size)
+        node.isSynced = true
+        look()
+        assertEquals(0, folder.root.list()!!.size)
+        // One made with another app later is not said to have lost its code.
+        node.lists = { listOf(tx("0xE9", 9, type = "invite")) }
+        look()
+        assertTrue(found.isEmpty())
     }
 
     @Test
@@ -401,7 +464,8 @@ class TxSendTest {
                         val body = ByteArray(length)
                         var read = 0
                         while (read < length) read += input.read(body, read, length - read)
-                        val method = JSONObject(String(body)).getString("method")
+                        val request = JSONObject(String(body))
+                        val method = request.getString("method")
                         methods += method
                         val answer = when (method) {
                             "dna_epoch" -> """{"result":{"epoch":${epoch()}}}"""
@@ -409,7 +473,7 @@ class TxSendTest {
                             "bcn_syncing" -> """{"result":{"syncing":false}}"""
                             "dna_getBalance" -> """{"result":{"nonce":7,"mempoolNonce":7}}"""
                             "bcn_pendingTransactions" -> """{"result":{"transactions":${listed()}}}"""
-                            "bcn_transactions" -> """{"result":{"transactions":null}}"""
+                            "bcn_transactions" -> inBlocks(request.getJSONArray("params").getJSONObject(0).optString("token"))
                             "dna_sendTransaction", "dna_sendInvite", "flip_delete" -> onSend()
                             else -> """{"error":{"message":"unexpected $method"}}"""
                         } ?: return@use
@@ -421,6 +485,41 @@ class TxSendTest {
             test(NodeRpc(server.localPort, "key"))
         }
         return methods
+    }
+
+    /** The node's answer to bcn_transactions, for the page of a token (empty: the first). */
+    private var inBlocks: (String) -> String = { """{"result":{"transactions":null}}""" }
+
+    @Test
+    fun aLostPaymentIsFoundBehindManyOthers() {
+        val pages = Collections.synchronizedList(ArrayList<String>())
+        inBlocks = { token ->
+            pages += token
+            when (token) {
+                "" -> """{"result":{"transactions":[${tx("0xF9", 30, amount = "1")}],"token":"0x02"}}"""
+                "0x02" -> """{"result":{"transactions":[${tx("0xF8", 9, amount = "1")},${tx("0xF7", 8, amount = "35.5")}],"token":"0x03"}}"""
+                // Reaches what was there before the payment: the last page read.
+                "0x03" -> """{"result":{"transactions":[${tx("0xF6", 7, amount = "35.5")}],"token":"0x04"}}"""
+                else -> error("read too far")
+            }
+        }
+        withNode("null", onSend = { null }) { assertEquals("0xF7", it.pay("35.5")) }
+        assertEquals(listOf("", "0x02", "0x03"), pages)
+    }
+
+    @Test
+    fun aMessageMeantAgainLongAfterDoesNotCountAsSent() {
+        val call = SocialPosting.message("good morning, again")
+        val payload = bytesToHex(ProtoWriter().string(1, call.method).string(2, "good morning, again").toByteArray())
+        val trace = callTrace(JSONArray().put(JSONObject().put("from", me).put("contract", call.contract).put("method", call.method)
+            .put("amount", call.amount).put("args", callArgList(call))), sendKey(call))
+        val now = System.nanoTime() / 1_000_000
+        SendMemory.shared.keep(me, UnsureSend.of(trace, SendMark(200, 7), now, SendMemory.shared.seal(me), 1_700_000_000_000L), now)
+        withNode("[${tx("0xC9", 8, amount = call.amount, to = call.contract, type = "callContract", payload = payload)}]", onSend = { null }) {
+            var first = false
+            assertEquals(1_700_000_000_000L, failsWith<SendRepeated> { SocialPosting(it).sendOnce(me, call, BigDecimal.ONE, null) { first = true } }.since)
+            assertFalse(first)
+        }
     }
 
     /** A payment no other test makes, listed with a hash of its own: the client's memory is shared. */
