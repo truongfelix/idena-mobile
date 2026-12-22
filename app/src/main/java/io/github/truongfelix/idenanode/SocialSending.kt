@@ -372,7 +372,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             }
             busy = false
             result.onSuccess { confirm = it }.onFailure {
-                if (it is NoIdnaException) noIdna = true else report(failureText(what, it), ERROR_KEEP_MS)
+                if (it is NoIdnaException) noIdna = true else report(socialFailureText(what, it), ERROR_KEEP_MS)
             }
         }
     }
@@ -402,6 +402,8 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
     fun send(pending: PendingPost) {
         busy = true
         scope.launch {
+            // What is said of a first try whose answer was lost, found now: sent, and not again.
+            var first: String? = null
             val hash = withContext(Dispatchers.IO) {
                 runCatching {
                     val posting = SocialPosting(rpc(context))
@@ -416,11 +418,11 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                         posting.store(cid)
                         stored += cid
                     }
-                    posting.send(pending.from, pending.call, pending.fee.maxFee, pending.sendKey)
+                    posting.sendOnce(pending.from, pending.call, pending.fee.maxFee, pending.sendKey) { first = it.message }
                 }
             }.getOrElse {
                 busy = false
-                report(failureText(pending.what, it), ERROR_KEEP_MS)
+                report(socialFailureText(pending.what, it), ERROR_KEEP_MS)
                 return@launch
             }
             busy = false
@@ -435,7 +437,8 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 draftTopic = ""
             }
             sent.add(hash, pending.likeOf, pending.like, pending.messageLikeOf)
-            report(t(R.string.social_send_waiting, pending.what, hash.take(10)))
+            val found = first?.let { t(R.string.voting_action_result, pending.what, it) }
+            report(found ?: t(R.string.social_send_waiting, pending.what, hash.take(10)))
             val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(context), hash) }
             inFlight = inFlight.filter { it.hash != hash }
             val note = if (block == null || block.error != null) putBack(sentContent) else null
@@ -451,18 +454,11 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 }
                 else -> {
                     sent.inBlock(hash, block.height)
-                    report(t(R.string.social_send_in_block, pending.what), DONE_KEEP_MS)
+                    report(found ?: t(R.string.social_send_in_block, pending.what), DONE_KEEP_MS)
                     onInBlock()
                 }
             }
         }
-    }
-
-    /** What the status bar says of [what], which failed with [error] before it was with the node, or without its answer. */
-    private fun failureText(what: String, error: Throwable): String {
-        var refused = false
-        val text = sendFailureText(error) { refused = true; it }
-        return if (refused) t(R.string.social_send_refused, what, text) else t(R.string.voting_action_result, what, text)
     }
 
     /** Puts the editor's post that failed ([sent]) back in an empty editor; what the report says of it. */
@@ -485,6 +481,15 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
         private const val ERROR_KEEP_MS = 120_000L
         private const val DONE_KEEP_MS = 30_000L
     }
+}
+
+/**
+ * What the status bar says of [what], which failed with [error] before it was with the node, or without its answer. Only
+ * the node and the contract refuse: the app's own reasons (the balance, a file too large) are said alone.
+ */
+fun socialFailureText(what: String, error: Throwable): String {
+    val text = sendFailureText(error) { it }
+    return if (error is RpcError || error is ContractRefusal) t(R.string.social_send_refused, what, text) else t(R.string.voting_action_result, what, text)
 }
 
 /** A paid action sent and waiting for its block: what it is (the confirmation's title), its call, its transaction. */

@@ -103,4 +103,27 @@ class InvitationsTest {
         assertEquals(listOf(Invitee("0xab", "0xdddd000000000000000000000000000000000004")), parseInvitees(array))
         assertEquals(emptyList<Invitee>(), parseInvitees(null))
     }
+
+    @Test
+    fun anInvitationWithoutItsCodeSaysSo() {
+        val lost = SentInvite("", "0xaaaa000000000000000000000000000000000001", null, "0xt1", 230, 1, codeLost = true)
+        assertEquals(listOf(lost), parseSentInvites(sentInvitesJson(listOf(lost)), 230))
+        val row = inviteRows(listOf(lost), emptyList(), mapOf(lost.receiver to "Invite"), setOf("0xt1")).single()
+        assertEquals("Its code is lost: nobody can use it. You can cancel it.", inviteStatus(row))
+        // Found again after it was listed: once in the list, with its code if it is there.
+        val listed = lost.copy(code = code, codeLost = false)
+        assertEquals(listOf(listed), withInvite(listOf(listed), lost))
+        assertEquals(listOf(listed, lost.copy(txHash = "0xt2")), withInvite(listOf(listed), lost.copy(txHash = "0xt2")))
+    }
+
+    @Test
+    fun anUncertainInvitationSaysItsCodeWouldBeLost() {
+        val lost = "If the invitation was sent, its code is lost and nobody can use it: it will then be listed here, where you can cancel it."
+        assertEquals("The node did not confirm: it may have been sent. $lost", inviteFailureText(SendUnsure(), withCode = true))
+        assertTrue(inviteFailureText(SendHeld(), withCode = true).endsWith("Wait a few minutes. $lost"))
+        // One to an address has no code to lose.
+        assertEquals(SendUnsure().message, inviteFailureText(SendUnsure(), withCode = false))
+        assertEquals("The node refused the invitation: no invites", inviteFailureText(RpcError("no invites"), withCode = true))
+        assertEquals(SendNotMade().message, inviteFailureText(SendNotMade(), withCode = true))
+    }
 }

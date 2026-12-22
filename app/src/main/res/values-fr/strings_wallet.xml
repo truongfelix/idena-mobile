@@ -88,7 +88,10 @@
     <string name="wallet_send_not_made">Pas de réponse du nœud : envoi non effectué.</string>
     <string name="wallet_send_unsure">Le nœud n\'a pas confirmé : l\'envoi est peut-être parti.</string>
     <string name="wallet_send_check">Vérifiez vos transactions dans Portefeuille avant de réessayer.</string>
-    <string name="wallet_send_held">Le premier essai peut encore passer : rien n\'a été renvoyé. Attendez quelques minutes.</string>
+    <string name="wallet_send_held">Le premier essai peut encore passer : rien n\'a été renvoyé.</string>
+    <string name="wallet_send_held_minutes">Attendez quelques minutes.</string>
+    <string name="wallet_send_held_sync">Attendez que le nœud soit synchronisé, puis réessayez.</string>
+    <string name="wallet_send_held_peers">Le nœud n\'a aucun pair : attendez qu\'il en trouve et soit synchronisé, puis réessayez.</string>
     <string name="wallet_send_repeated">Le premier essai est bien parti (%1$s…). Rien n\'a été renvoyé.</string>
     <string name="wallet_send_store_unsure">Le nœud n\'a pas confirmé le stockage du fichier : ses frais sont peut-être payés. Le reste n\'a pas été envoyé.</string>
     <string name="wallet_title">Portefeuille</string>
@@ -245,6 +248,7 @@
     <string name="wallet_invite_status_pending">Envoyée, en attente d\'un bloc</string>
     <string name="wallet_invite_status_give_code">Pas encore activée : donnez le code</string>
     <string name="wallet_invite_status_not_accepted">Pas encore acceptée</string>
+    <string name="wallet_invite_status_code_lost">Son code est perdu : personne ne peut l\'utiliser. Vous pouvez l\'annuler.</string>
     <string name="wallet_invite_status_candidate">Activée : candidat à la prochaine validation</string>
     <string name="wallet_invite_status_validated">Validée : %1$s</string>
     <string name="wallet_invite_status_cancelled">Annulée ou grillée</string>
@@ -285,6 +289,7 @@
     <string name="wallet_invite_sending">Envoi de l\'invitation…</string>
     <string name="wallet_invite_sent_to">Invitation envoyée à %1$s : la personne l\'accepte dans son application Idena.</string>
     <string name="wallet_invite_code_lost">L\'invitation est partie, mais le nœud n\'a pas donné son code : elle est inutilisable. Vous pouvez l\'annuler.</string>
+    <string name="wallet_invite_unsure_code">Si l\'invitation est partie, son code est perdu et personne ne peut l\'utiliser : elle apparaîtra alors ici, où vous pourrez l\'annuler.</string>
     <string name="wallet_invite_refused">Le nœud a refusé l\'invitation : %1$s</string>
     <string name="wallet_invite_asking_fee">Demande des frais au nœud…</string>
     <string name="wallet_invite_cancel_refused">Le nœud refuse de l\'annuler : %1$s</string>

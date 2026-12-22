@@ -88,7 +88,10 @@
     <string name="wallet_send_not_made">No answer from the node: not sent.</string>
     <string name="wallet_send_unsure">The node did not confirm: it may have been sent.</string>
     <string name="wallet_send_check">Check your transactions in Wallet before trying again.</string>
-    <string name="wallet_send_held">The first try may still go through, so nothing was sent again. Wait a few minutes.</string>
+    <string name="wallet_send_held">The first try may still go through, so nothing was sent again.</string>
+    <string name="wallet_send_held_minutes">Wait a few minutes.</string>
+    <string name="wallet_send_held_sync">Wait until the node is synced, then try again.</string>
+    <string name="wallet_send_held_peers">The node has no peers: wait until it finds some and is synced, then try again.</string>
     <string name="wallet_send_repeated">The first try was sent after all (%1$s…). Nothing was sent again.</string>
     <string name="wallet_send_store_unsure">The node did not confirm storing the file: its fee may be paid. The rest was not sent.</string>
     <string name="wallet_title">Wallet</string>
@@ -245,6 +248,7 @@
     <string name="wallet_invite_status_pending">Sent, waiting for a block</string>
     <string name="wallet_invite_status_give_code">Not activated yet: give the code</string>
     <string name="wallet_invite_status_not_accepted">Not accepted yet</string>
+    <string name="wallet_invite_status_code_lost">Its code is lost: nobody can use it. You can cancel it.</string>
     <string name="wallet_invite_status_candidate">Activated: candidate for the next validation</string>
     <string name="wallet_invite_status_validated">Validated: %1$s</string>
     <string name="wallet_invite_status_cancelled">Cancelled or spoiled</string>
@@ -285,6 +289,7 @@
     <string name="wallet_invite_sending">Sending the invitation…</string>
     <string name="wallet_invite_sent_to">Invitation sent to %1$s: they accept it in their Idena app.</string>
     <string name="wallet_invite_code_lost">The invitation was sent, but the node did not give its code: it cannot be used. You can cancel it.</string>
+    <string name="wallet_invite_unsure_code">If the invitation was sent, its code is lost and nobody can use it: it will then be listed here, where you can cancel it.</string>
     <string name="wallet_invite_refused">The node refused the invitation: %1$s</string>
     <string name="wallet_invite_asking_fee">Asking the node for the fee…</string>
     <string name="wallet_invite_cancel_refused">The node refuses to cancel it: %1$s</string>
