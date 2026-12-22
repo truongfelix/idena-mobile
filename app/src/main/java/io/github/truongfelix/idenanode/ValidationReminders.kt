@@ -78,6 +78,13 @@ fun nextReminderAt(now: Instant, plan: ReminderPlan, told: ReminderTold?): Insta
     return ReminderStep.entries.map { plan.start - it.before }.firstOrNull { it.isAfter(now) }
 }
 
+/**
+ * Whether [now] is around the validation at [start], from three hours before it to two after: a node that may not run
+ * for long, or that stopped, is then tried all the same, and at once.
+ */
+fun aroundValidation(now: Instant, start: Instant): Boolean =
+    !now.isBefore(start - Duration.ofHours(3)) && now.isBefore(start + Duration.ofHours(2))
+
 /** How the node is when a reminder shows. */
 enum class ReminderNode { Off, Syncing, Ready }
 
@@ -132,6 +139,10 @@ object ValidationReminders {
     }
 
     private fun plan(context: Context): ReminderPlan? = runCatching { ReminderPlan.fromJson(JSONObject(planFile(context).readText())) }.getOrNull()
+
+    /** [aroundValidation] now, for the validation the node last told; false while none is known. */
+    fun aroundValidation(context: Context): Boolean =
+        plan(context)?.let { it.takesPart && aroundValidation(Instant.now(), it.start) } == true
 
     private fun told(context: Context): ReminderTold? = runCatching {
         val (start, step) = toldFile(context).readText().trim().split(' ')
@@ -242,7 +253,7 @@ object ValidationReminders {
 
 /**
  * The alarm of the reminders, and what makes Android forget it: a restart of the phone, an update of the app. These two
- * end the node too: it starts again.
+ * end the node too: it starts again, and at a reminder too when it does not run, in time for the validation.
  */
 class ValidationReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -250,8 +261,8 @@ class ValidationReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread({
             try {
-                // The phone restarted, or an update ended the node: Android lets these two start it in the background.
-                if (intent.action != ValidationReminders.ACTION_REMIND) NodeService.startAgain(context.applicationContext)
+                // The phone restarted, an update ended the node, or an exact alarm: Android lets these start it in the background.
+                NodeService.startAgain(context.applicationContext)
                 ValidationReminders.run(context.applicationContext)
             } catch (e: Exception) {
                 Log.w("ValidationReminders", "reminder: $e")

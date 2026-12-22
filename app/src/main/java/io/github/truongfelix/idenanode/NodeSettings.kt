@@ -77,14 +77,14 @@ object NodeSettings {
     }
 
     /**
-     * The key of the running node's RPC, for [NodeRpc]: only while sync is on, the node's process runs and its RPC is
-     * open ([setApiKey]); else a call fails as to a port nothing listens on, and sends nothing.
+     * The key of the running node's RPC, for [NodeRpc]: only while sync is on, the node's process is not known to be gone
+     * and its RPC is open ([setApiKey]); else a call fails as to a port nothing listens on, and sends nothing.
      */
     fun apiKey(context: Context): RpcKey {
         val app = context.applicationContext
         return RpcKey {
             val key = if (isSyncEnabled(app)) read(apiKeyFile(app))?.let(::parseApiKey) else null
-            if (key == null || !NodeService.processRuns(app)) throw ConnectException(t(R.string.status_no_answer))
+            if (key == null || NodeService.processGone(app)) throw ConnectException(t(R.string.status_no_answer))
             key
         }
     }
@@ -98,6 +98,10 @@ object NodeSettings {
 
     /** Gives the app the key of this start, once the node's RPC is open with it. Written by the node's process only. */
     fun setApiKey(context: Context, key: String) = writeAtomically(apiKeyFile(context), key)
+
+    /** Whether the app was given [key], or any key when null: a node whose RPC is open gave its own. */
+    fun hasApiKey(context: Context, key: String? = null): Boolean =
+        read(apiKeyFile(context))?.let(::parseApiKey).let { it != null && (key == null || it == key) }
 
     /** Forgets the key of the start before: it opens nothing any more. */
     fun clearApiKey(context: Context) {

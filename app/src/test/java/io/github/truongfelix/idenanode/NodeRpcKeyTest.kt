@@ -75,6 +75,18 @@ class NodeRpcKeyTest {
     }
 
     @Test
+    fun aBatchReadsTheKeyOnce() {
+        var reads = 0
+        server().use { server ->
+            // Nothing answers: closed at once.
+            thread { runCatching { server.accept().close() } }
+            val rpc = NodeRpc(server.localPort) { "key ${++reads}" }
+            runCatching { rpc.batch("dna_identity", List(50) { org.json.JSONArray() }) }
+        }
+        assertEquals(1, reads)
+    }
+
+    @Test
     fun eachStartHasItsOwnKeyAndADamagedFileHoldsNone() {
         val key = NodeSettings.newApiKey()
         assertNotEquals(key, NodeSettings.newApiKey())

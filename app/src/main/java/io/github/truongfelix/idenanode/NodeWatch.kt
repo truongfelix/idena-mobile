@@ -61,9 +61,10 @@ fun restartAllowed(now: Long, earlier: List<Long>): Boolean = earlier.count { no
 
 /**
  * How long the app waits to start again a node Android ended, started [runningForMs] before: at once, but a while for
- * one that ended soon after its start, which may end so each time.
+ * one that ended soon after its start, which may end so each time; never around a validation ([aroundValidation]).
  */
-fun startAgainDelayMs(runningForMs: Long?): Long = if (runningForMs != null && runningForMs < 10 * 60_000L) 15 * 60_000L else 5_000L
+fun startAgainDelayMs(runningForMs: Long?, aroundValidation: Boolean = false): Long =
+    if (!aroundValidation && runningForMs != null && runningForMs < 10 * 60_000L) 15 * 60_000L else 5_000L
 
 /** The line of the Node reports section on the app's last restart of the node, from its [restarts] (wall clock, ms). */
 fun lastRestartText(restarts: List<Long>, zone: ZoneId = ZoneId.systemDefault()): String {

@@ -131,6 +131,8 @@ class NodeRpc(private val port: Int, private val key: RpcKey) {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             val requests = JSONArray()
+            // Once for all: each read asks Android for the app's processes.
+            val apiKey = apiKey
             params.forEachIndexed { id, p ->
                 requests.put(JSONObject().put("jsonrpc", "2.0").put("id", id).put("method", method).put("params", p).put("key", apiKey))
             }

@@ -142,4 +142,39 @@ class NodeStartTest {
         assertEquals((1_001 - lines.size..1_000).map { "line $it" }, lines)
         assertTrue("${log.length()}", log.length() in 80..110)
     }
+
+    @Test
+    fun aroundAValidationTheNodeIsTriedWithLittleRoomAndAtOnce() {
+        val start = java.time.Instant.parse("2026-12-24T13:30:00Z")
+        assertFalse(aroundValidation(start.minusSeconds(3 * 3600 + 1), start))
+        assertTrue(aroundValidation(start.minusSeconds(3 * 3600), start))
+        assertTrue(aroundValidation(start.plusSeconds(3600), start))
+        assertFalse(aroundValidation(start.plusSeconds(2 * 3600), start))
+        val mib = 1024L * 1024
+        assertFalse(storageAllowsStart(49 * mib, aroundValidation = false))
+        assertTrue(storageAllowsStart(50 * mib, aroundValidation = false))
+        assertTrue(storageAllowsStart(49 * mib, aroundValidation = true))
+        assertFalse(storageAllowsStart(9 * mib, aroundValidation = true))
+        assertEquals(5_000L, startAgainDelayMs(20_000L, aroundValidation = true))
+    }
+
+    @Test
+    fun aKeyThatFailsToReadForAMomentIsReadAgain() {
+        val waits = ArrayList<Long>()
+        var reads = 0
+        assertEquals("key", readAgain(listOf(1L, 2L, 3L), { waits += it }) { if (++reads < 3) throw java.io.IOException("busy") else "key" })
+        assertEquals(listOf(1L, 2L), waits)
+        reads = 0
+        val error = runCatching { readAgain(listOf(1L, 2L), { }) { throw java.io.IOException("gone ${++reads}") } }.exceptionOrNull()
+        assertEquals("gone 3", error?.message)
+    }
+
+    @Test
+    fun aCallIsRefusedOnlyWhenTheNodesProcessIsSurelyGone() {
+        val node = "app:node"
+        assertTrue(NodeService.surelyGone(mapOf(1 to "app"), 1, node))
+        assertFalse(NodeService.surelyGone(mapOf(1 to "app", 2 to node), 1, node))
+        assertFalse(NodeService.surelyGone(null, 1, node))
+        assertFalse(NodeService.surelyGone(emptyMap(), 1, node))
+    }
 }

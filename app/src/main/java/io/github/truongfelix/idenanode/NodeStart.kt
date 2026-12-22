@@ -71,6 +71,22 @@ fun startLabel(phase: StartPhase, runningForMs: Long?): String =
 /** The free storage a start needs: below it the node's databases soon fail to write. */
 const val MIN_FREE_BYTES = 50L * 1024 * 1024
 
+/** The same around a validation ([aroundValidation]): a node that may stop later is better than none. */
+const val MIN_FREE_VALIDATION_BYTES = 10L * 1024 * 1024
+
+/** Whether [free] bytes of storage let a node start. */
+fun storageAllowsStart(free: Long, aroundValidation: Boolean): Boolean =
+    free >= if (aroundValidation) MIN_FREE_VALIDATION_BYTES else MIN_FREE_BYTES
+
+/** [read] once more after each of [waitsMs] while it fails: the Keystore may fail for a moment, after a restart of the phone say. */
+fun <T> readAgain(waitsMs: List<Long>, sleep: (Long) -> Unit = Thread::sleep, read: () -> T): T {
+    for (wait in waitsMs) {
+        runCatching(read).onSuccess { return it }
+        sleep(wait)
+    }
+    return read()
+}
+
 /** What the screens say of a start that failed with [error]: a full storage in plain words, else the node's own. */
 fun startErrorText(error: String): String =
     if (listOf("no space left", "ENOSPC", "disk full").any { error.contains(it, ignoreCase = true) }) t(R.string.node_storage_full) else error
