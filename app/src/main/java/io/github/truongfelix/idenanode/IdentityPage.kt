@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -91,8 +92,8 @@ fun IdentityPage(model: NodeModel, social: SocialModel, keep: PageKeep, setSync:
     (state.status?.address ?: state.keyAddress)?.let { IdentityHeader(it, state, displayName(it, social.names), setSync) }
     ready?.let {
         PageCard { ValidationSection(it) }
-        if (it.identityState == "Undefined") PageCard { ActivateCodeSection(it, changed) }
-        if (it.identityState == "Invite") PageCard { AcceptInvitationSection(it, changed) }
+        if (it.identityState == "Undefined") PageCard { key(it.address) { ActivateCodeSection(it, keep.invites(it.address), keep.scope, changed) } }
+        if (it.identityState == "Invite") PageCard { key(it.address) { AcceptInvitationSection(it, keep.invites(it.address), keep.scope, changed) } }
     }
     IdentityLinks(ready, onPage)
     if (!keyFirst) AccountKey(model, keep, setSync)

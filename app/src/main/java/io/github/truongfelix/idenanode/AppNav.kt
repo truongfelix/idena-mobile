@@ -43,7 +43,7 @@ fun appBack(menuOpen: Boolean, page: AppPage): AppBack? = when {
 
 /**
  * What the pages keep while they are not shown: their places, the network's rewards read last and when, the router port,
- * and the mining change and the transaction under way, followed in [scope] (the main screen's) whatever page is shown.
+ * and the mining change, the transaction and the invitations under way, followed in [scope] (the main screen's) whatever page is shown.
  * [keyStart]: what the Key card starts with, once.
  */
 class PageKeep(keyStart: WelcomeChoice?, val routerPort: RouterPortModel, val scope: CoroutineScope) {
@@ -53,6 +53,7 @@ class PageKeep(keyStart: WelcomeChoice?, val routerPort: RouterPortModel, val sc
     var networkAt = 0L
     val mining = StateByAccount { MiningActionState() }
     val wallet = StateByAccount { WalletActionState() }
+    val invites = StateByAccount { InviteActionState() }
 
     fun scroll(page: AppPage): ScrollState = scrolls.getValue(page)
 }

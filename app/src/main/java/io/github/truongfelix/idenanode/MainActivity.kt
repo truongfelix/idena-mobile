@@ -42,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -171,6 +172,11 @@ private fun MainScreen(showActivity: Int, showNode: Int, showIdentity: Int, show
         scope.launch { menu.close() }
     }
 
+    // An app update or a force stop ends the node without switching sync off: start it again, before the first read. The
+    // service ignores the start when the node already runs.
+    LaunchedEffect(Unit) {
+        if (NodeSettings.isSyncEnabled(context)) NodeService.start(context)
+    }
     LaunchedEffect(social) { social.run(lifecycle) }
     LaunchedEffect(node) { node.run(lifecycle) }
     LaunchedEffect(ads) { ads.run(lifecycle) }
@@ -186,8 +192,19 @@ private fun MainScreen(showActivity: Int, showNode: Int, showIdentity: Int, show
             social.showActivity()
         }
     }
-    LaunchedEffect(showNode) { if (showNode > 0) show(AppPage.Node) }
-    LaunchedEffect(showIdentity) { if (showIdentity > 0) show(AppPage.Identity) }
+    // A notification's page from its top, where what it tells of is, not from the place it was left at.
+    LaunchedEffect(showNode) {
+        if (showNode > 0) {
+            show(AppPage.Node)
+            keep.scroll(AppPage.Node).scrollTo(0)
+        }
+    }
+    LaunchedEffect(showIdentity) {
+        if (showIdentity > 0) {
+            show(AppPage.Identity)
+            keep.scroll(AppPage.Identity).scrollTo(0)
+        }
+    }
     LaunchedEffect(showChat) {
         showChat?.let {
             show(AppPage.Social)
@@ -208,12 +225,6 @@ private fun MainScreen(showActivity: Int, showNode: Int, showIdentity: Int, show
                 social.showActivity()
             }
         }
-    }
-
-    // An app update or a force stop ends the node without switching sync off: start it again. The
-    // service ignores the start when the node already runs.
-    LaunchedEffect(Unit) {
-        if (NodeSettings.isSyncEnabled(context)) NodeService.start(context)
     }
 
     // The app's text a bit larger than Material's defaults (the validation screens keep them).
@@ -267,7 +278,7 @@ private fun MainScreen(showActivity: Int, showNode: Int, showIdentity: Int, show
         Box(modifier.fillMaxSize()) {
             SnackbarHost(notices, Modifier.align(Alignment.BottomCenter).padding(bottom = if (page == AppPage.Social) SOCIAL_BAR_HEIGHT else AD_BANNER_HEIGHT))
         }
-        node.state.status?.takeUnless { it.accountPending }?.let { MiningDialog(keep.mining(it.address), scope) { node.refresh() } }
+        node.state.status?.takeUnless { it.accountPending }?.let { key(it.address) { MiningDialog(keep.mining(it.address), scope) { node.refresh() } } }
         if (socialInfo) SocialInfoDialog(social, node.view?.peers) { socialInfo = false }
         ReleaseDialogs(remember { NodeSettings.hasKey(context) })
     }
@@ -360,7 +371,7 @@ private fun AppPageView(
         page.title,
         keep.scroll(page),
         onBack = { page.parent?.let(onPage) },
-        status = { if (page != AppPage.Node) NodeDot(node) { onPage(AppPage.Node) } },
+        status = { if (page != AppPage.Node) NodeDot(node, withWord = !largeFonts() && page != AppPage.Advanced) { onPage(AppPage.Node) } },
         footer = { AdBanner(ads) },
     ) {
         when (page) {
@@ -370,7 +381,7 @@ private fun AppPageView(
             AppPage.Node -> NodePage(node, keep, setSync, onReading, onPage)
             AppPage.Invitations -> PageCard {
                 if (ready == null) Text(t(R.string.menu_after_sync), style = MaterialTheme.typography.bodyMedium)
-                else InvitationsSection(ready, social.people) { keep.scope.launch { node.refresh() } }
+                else key(ready.address) { InvitationsSection(ready, social.people, keep.invites(ready.address), keep.scope) { keep.scope.launch { node.refresh() } } }
             }
             AppPage.Advanced -> AdvancedSettings(
                 node.state,

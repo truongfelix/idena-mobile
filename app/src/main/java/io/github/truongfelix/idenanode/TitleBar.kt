@@ -75,7 +75,7 @@ fun TitleRow(node: NodeModel, onNode: () -> Unit, onMenu: () -> Unit) {
     val missing = node.flipsMissing
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Idena", style = MaterialTheme.typography.headlineSmall)
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { NodeDot(node, onNode) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { NodeDot(node, onClick = onNode) }
         val description = listOfNotNull(t(R.string.menu_open), tp(R.plurals.menu_flips_missing, missing, missing).takeIf { missing > 0 }).joinToString(", ")
         IconButton(onClick = onMenu, Modifier.semantics { contentDescription = description }) {
             BadgedBox(badge = { if (missing > 0) Badge() }) {
@@ -85,12 +85,15 @@ fun TitleRow(node: NodeModel, onNode: () -> Unit, onMenu: () -> Unit) {
     }
 }
 
-/** The node's state as one dot, with a short word beside it as soon as all is not well ([dotWord]); a tap opens the Node page. */
+/**
+ * The node's state as one dot, with a short word beside it as soon as all is not well ([dotWord]), unless [withWord] is
+ * false (where a title needs the room); a tap opens the Node page.
+ */
 @Composable
-fun NodeDot(node: NodeModel, onClick: () -> Unit) {
+fun NodeDot(node: NodeModel, withWord: Boolean = true, onClick: () -> Unit) {
     // Before the node's first read the dot says nothing yet.
     val bar = if (node.state.isRead) node.bar else null
-    val word = if (node.state.isRead) node.dotWord else null
+    val word = if (withWord && node.state.isRead) node.dotWord else null
     val description = listOfNotNull(t(R.string.node_tab_node), bar?.label).joinToString(", ")
     Row(
         Modifier
@@ -104,10 +107,7 @@ fun NodeDot(node: NodeModel, onClick: () -> Unit) {
         StatusDot(bar?.health ?: Health.Off)
         word?.let {
             Spacer(Modifier.width(6.dp))
-            Text(
-                it, Modifier.clearAndSetSemantics {},
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            FitText(it, MaterialTheme.typography.labelLarge, Modifier.clearAndSetSemantics {}, MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

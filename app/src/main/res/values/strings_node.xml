@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Node tab's texts: the title row and its details, the Node card, mining, advanced settings (peers, direct peers, router port, write buffers, node reports), the node's notification. -->
+<!-- The menu's, the title row's and the Node page's texts: the node and its details, mining, advanced settings (peers, direct peers, router port, write buffers, node reports), the node's notification. -->
 <resources>
     <string name="node_tab_node">Node</string>
     <string name="menu_open">Menu</string>
@@ -51,10 +51,8 @@
     <string name="node_battery_saver">Battery saver</string>
     <string name="node_sync_title">Sync</string>
     <string name="node_stopped_could_not_start">Stopped: the node could not start</string>
-    <string name="node_running_syncing">Running, syncing</string>
     <string name="node_running_behind">Running, behind</string>
     <string name="node_running_synced">Running, synced</string>
-    <string name="node_starting">Starting…</string>
     <string name="node_stopped_no_key">Stopped: create or import a key first</string>
     <string name="node_stopped">Stopped</string>
     <string name="node_may_stop_screen_off">The node may stop with the screen off</string>

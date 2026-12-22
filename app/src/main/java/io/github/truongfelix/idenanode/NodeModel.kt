@@ -127,6 +127,10 @@ class NodeModel(private val context: Context) {
     val dotWord: String?
         get() = dotWord(barInput)
 
+    /** The Node page's line under Sync. */
+    val syncLine: String
+        get() = nodeSyncLine(barInput)
+
     /** What the newcomer's guide in Social reads ([syncGuide]). */
     fun guideInput(): GuideInput {
         val node = view
@@ -185,9 +189,10 @@ class NodeModel(private val context: Context) {
             val node = answer.getOrNull()?.takeIf { local.syncEnabled }
             val silent = node == null && isShortGap(missedRead(local, answer.exceptionOrNull(), answeredAt))
             val startPhase = if (node == null && !silent && local.syncEnabled) readStartPhase(context, rpc) else null
-            // The status stays until the next full read, unless the node is off or gone.
+            // The status stays until the next full read, unless the node is off or gone; the account is still known then.
             val status = local.status?.takeIf { node != null || silent }
-            local.copy(status = status, startPhase = startPhase, nodeMessage = message, silent = silent) to node
+            val keyAddress = if (status == null) ownAddress(local) else local.keyAddress
+            local.copy(status = status, keyAddress = keyAddress, startPhase = startPhase, nodeMessage = message, silent = silent) to node
         }
         if (begun != changes) return
         if (local.silent) {
@@ -203,15 +208,18 @@ class NodeModel(private val context: Context) {
     private fun withRates(next: ScreenState, blocks: Pair<Long, Long>?): ScreenState =
         next.copy(blocksPerSecond = blocks?.let { chainRate.update(it.first) }, headersPerSecond = blocks?.let { headerRate.update(it.second) })
 
+    /** The account of the phone's key, as far as [state] and the last import tell. */
+    private fun ownAddress(state: ScreenState): String? = imported ?: state.status?.address ?: state.keyAddress
+
     /** The Sync switch was turned: the screen follows before the next read. */
     fun syncChanged(enabled: Boolean) {
         changes++
         state = if (enabled) {
-            state.copy(syncEnabled = true, startError = null)
+            state.copy(syncEnabled = true, startError = null, runningForMs = 0)
         } else {
             state.copy(
                 syncEnabled = false, startError = null, silent = false, startPhase = null,
-                status = null, keyAddress = imported ?: state.status?.address ?: state.keyAddress,
+                status = null, keyAddress = ownAddress(state),
             )
         }
         if (enabled) return
@@ -248,7 +256,7 @@ class NodeModel(private val context: Context) {
             var lastFull = 0L
             while (true) {
                 val now = SystemClock.elapsedRealtime()
-                if (nodeTabVisible || validationNear || now - lastFull >= 60_000) {
+                if (nodeTabVisible || validationNear || fullReadDue(now - lastFull, unknown = state.status == null && view != null)) {
                     refresh()
                     // A missed read is tried again at the next turn.
                     if (!state.silent) lastFull = now
@@ -261,6 +269,12 @@ class NodeModel(private val context: Context) {
         }
     }
 }
+
+/**
+ * Whether Social's title row needs everything read again, [sinceLast] ms after the last time: every minute, but soon once
+ * the node answers and its account's state is [unknown] (it started, or was silent): a validation may be running.
+ */
+internal fun fullReadDue(sinceLast: Long, unknown: Boolean): Boolean = sinceLast >= if (unknown) 10_000 else 60_000
 
 /** The sync speed over the last minute, from the blocks the screen reads every few seconds. */
 private class SyncRate {

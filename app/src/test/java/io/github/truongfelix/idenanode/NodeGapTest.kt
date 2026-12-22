@@ -50,6 +50,14 @@ class NodeGapTest {
     }
 
     @Test
+    fun anUnknownAccountIsReadSoonOnceTheNodeAnswers() {
+        assertFalse(fullReadDue(5_000, unknown = true))
+        assertTrue(fullReadDue(10_000, unknown = true))
+        assertFalse(fullReadDue(59_000, unknown = false))
+        assertTrue(fullReadDue(60_000, unknown = false))
+    }
+
+    @Test
     fun withSyncOffNothingShowsEvenWhileTheNodeStops() {
         assertNull(shown(read = mine, last = mine, sync = false))
         assertNull(shown(read = null, last = mine, sync = false))

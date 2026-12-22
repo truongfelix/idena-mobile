@@ -117,7 +117,7 @@ class NodeService : Service() {
         NodeSettings.startErrorFile(this).delete()
         trimLog(nodeLogFile(this))
         // The screens count the wait for a first peer from here.
-        runCatching { NodeSettings.startedAtFile(this).writeText(System.currentTimeMillis().toString()) }
+        NodeSettings.markStarting(this)
         // The screen compares them with the user's choices: a change applies from the next start.
         val options = NodeSettings.options(this)
         NodeSettings.setRunningOptions(this, options)
@@ -349,6 +349,8 @@ class NodeService : Service() {
         fun start(context: Context) {
             if (!NodeSettings.hasKey(context)) return
             NodeSettings.apiKey(context)
+            // Else the last start, days ago perhaps, makes the screens say that the node does not answer.
+            if (!NodeSettings.isSyncEnabled(context) || !nodeProcessRuns(context)) NodeSettings.markStarting(context)
             NodeSettings.setSyncEnabled(context, true)
             ContextCompat.startForegroundService(context, Intent(context, NodeService::class.java))
         }
@@ -365,6 +367,7 @@ class NodeService : Service() {
          */
         fun restart(context: Context, done: () -> Unit = {}) {
             val app = context.applicationContext
+            NodeSettings.markStarting(app)
             thread(name = "node-restart") {
                 try {
                     // A stop sent with no node process would start one just to stop nothing.

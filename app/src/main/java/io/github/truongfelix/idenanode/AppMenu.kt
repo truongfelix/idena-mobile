@@ -59,7 +59,7 @@ fun AppMenu(node: NodeModel, social: SocialModel, onPage: (AppPage) -> Unit, onC
         }
         MenuDoor(AppIcons.Wallet, t(R.string.wallet_title), first = true, onClick = { onPage(AppPage.Wallet) }) {
             if (ready == null) {
-                Text(t(if (address == null) R.string.title_no_account else R.string.menu_after_sync), style = MaterialTheme.typography.bodyMedium)
+                Text(t(if (state.hasKey) R.string.menu_after_sync else R.string.title_no_account), style = MaterialTheme.typography.bodyMedium)
             } else {
                 FitText(idna(ready.balance), MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium))
                 Text("${t(R.string.wallet_stake)} ${idna(ready.stake)}", style = MaterialTheme.typography.bodySmall)
@@ -68,11 +68,15 @@ fun AppMenu(node: NodeModel, social: SocialModel, onPage: (AppPage) -> Unit, onC
         MenuDoor(AppIcons.Identity, t(R.string.profile_identity), onClick = { onPage(AppPage.Identity) }) {
             val medium = MaterialTheme.typography.bodyMedium
             when {
-                address == null -> Text(t(R.string.guide_make_account), style = medium, color = colors.primary)
+                !state.hasKey -> Text(t(R.string.guide_make_account), style = medium, color = colors.primary)
                 ready == null -> Text(t(R.string.menu_after_sync), style = medium, color = colors.onSurfaceVariant)
-                periodText(ready.period) != null -> Text(t(R.string.profile_validation_now), style = medium, fontWeight = FontWeight.Medium, color = colors.primary)
-                else -> parseValidationTime(ready.nextValidation)?.let {
-                    Text(t(R.string.menu_validation, timeUntil(Instant.now(), it)), style = medium, color = colors.onSurfaceVariant)
+                // Its last blocks may be of a validation past while the node catches up.
+                periodText(ready.period) != null && !ready.syncing -> Text(t(R.string.profile_validation_now), style = medium, fontWeight = FontWeight.Medium, color = colors.primary)
+                else -> {
+                    val start = parseValidationTime(ready.nextValidation)
+                    val now = Instant.now()
+                    val line = if (start == null || ready.syncing && start <= now) t(R.string.menu_after_sync) else t(R.string.menu_validation, timeUntil(now, start))
+                    Text(line, style = medium, color = colors.onSurfaceVariant)
                 }
             }
             val missing = node.flipsMissing

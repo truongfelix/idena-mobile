@@ -106,6 +106,22 @@ fun dotWord(input: NodeBarInput): String? {
     }
 }
 
+/**
+ * The Node page's line under Sync: running or stopped in plain words, and the status bar's line ([nodeBarState]) for what
+ * these do not tell: a start, a sync, no peers yet or any more, a wrong clock, no answer.
+ */
+fun nodeSyncLine(input: NodeBarInput): String {
+    val bar = nodeBarState(input)
+    val node = input.node
+    return when {
+        input.startError != null -> t(R.string.node_stopped_could_not_start)
+        !input.syncEnabled -> t(if (input.hasKey) R.string.node_stopped else R.string.node_stopped_no_key)
+        input.silent || node == null || node.syncing || node.peers == 0 || bar.health == Health.Bad -> bar.label
+        input.nowSeconds != null && headIsStale(node.headTime, input.nowSeconds) -> t(R.string.node_running_behind)
+        else -> t(R.string.node_running_synced)
+    }
+}
+
 /** "about 1 h 30 min", "about 12 min", "under a minute". */
 fun duration(seconds: Double): String {
     val minutes = (seconds / 60).roundToLong()

@@ -195,7 +195,8 @@ private fun <T> ChoiceRow(
     var showInfo by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
+            // The ⓘ keeps its room beside a long title.
+            Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium)
             Icon(
                 Icons.Outlined.Info,
                 contentDescription = t(R.string.node_about_setting, title),

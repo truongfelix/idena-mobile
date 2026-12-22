@@ -23,8 +23,13 @@ object NodeSettings {
     /** The last error of a node start, written by the node process for the screen. */
     fun startErrorFile(context: Context): File = File(nodeDir(context), "start_error.txt")
 
-    /** When the service last started the node (milliseconds since 1970), written by the service. */
+    /** When the service last started the node (milliseconds since 1970), or was asked to ([markStarting]). */
     fun startedAtFile(context: Context): File = File(nodeDir(context), "started_at")
+
+    /** Counts the node's start from now: until its first answer it is starting, not a node that stopped answering. */
+    fun markStarting(context: Context) {
+        runCatching { startedAtFile(context).writeText(System.currentTimeMillis().toString()) }
+    }
 
     /** How long ago the service started the node; null when unknown. */
     fun runningForMs(context: Context): Long? =

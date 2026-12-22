@@ -173,7 +173,6 @@
     <string name="profile_full_address">Montrer l\'adresse entière</string>
     <string name="profile_short_address">Montrer l\'adresse courte</string>
     <string name="profile_identity">Identité</string>
-    <string name="profile_age">Âge</string>
     <plurals name="profile_n_epochs">
         <item quantity="one">%1$d époque</item>
         <item quantity="other">%1$d époques</item>
