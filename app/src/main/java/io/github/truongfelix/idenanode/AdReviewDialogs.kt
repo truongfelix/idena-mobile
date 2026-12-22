@@ -4,11 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -25,11 +21,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import java.io.IOException
+import java.math.BigDecimal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.math.BigDecimal
 
 /** A review checked with the node: the plan, its costs and the balance; [problems] keep it from going. */
 private class ReviewCheck(val plan: ReviewPlan?, val costs: ReviewCosts?, val balance: BigDecimal, val problems: List<String>)
@@ -50,12 +46,12 @@ fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val title = ad.title.ifBlank { t(R.string.ads_untitled) }
     val ready = check
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (busy == null) onClose() },
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(t(R.string.ads_send_review_title)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {
                     ready?.costs != null && ready.plan != null -> Text(reviewConfirmText(title, ready.costs, ready.balance, ready.plan.form))
                     ready != null -> ready.problems.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -74,7 +70,7 @@ fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
                         )
                     }
                 }
-                busy?.let { Text(it); CircularProgressIndicator() }
+                busy?.let { BusyLine(it) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -174,12 +170,12 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val ready = check
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (busy == null) onClose() },
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(t(R.string.ads_start_review_title)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (ready == null) {
                     Text(t(R.string.ads_start_review_intro, ad.title))
                     OutlinedTextField(
@@ -201,7 +197,7 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String
                         ),
                     )
                 }
-                busy?.let { Text(it); CircularProgressIndicator() }
+                busy?.let { BusyLine(it) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },

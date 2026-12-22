@@ -16,12 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -111,13 +108,13 @@ private fun BannerRow(item: BannerItem, onOpen: () -> Unit) {
     ) {
         when (item) {
             is BannerItem.Ad -> {
-                AdImage(item.ad.content.thumb, maxSide = 160, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)))
+                AdImage(item.ad.content.thumb, maxSide = 160, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
                 BannerText(item.ad.content.title, item.ad.content.desc, Modifier.weight(1f))
                 Label(t(R.string.ads_label_ad))
             }
             BannerItem.DevNote -> {
                 Box(
-                    Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(6.dp)),
+                    Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Outlined.Build, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                 BannerText(DEV_NOTE_TITLE, DEV_NOTE_LINE, Modifier.weight(1f))
@@ -153,7 +150,7 @@ internal fun BannerText(title: String, line: String, modifier: Modifier) {
 
 @Composable
 internal fun Label(text: String) {
-    Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+    Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** An ad's image, decoded off the main thread at most [maxSide] pixels; a plain box while missing. */
@@ -175,11 +172,11 @@ internal fun AdImage(bytes: ByteArray?, maxSide: Int, modifier: Modifier, conten
 internal fun AdDialog(ad: ChainAd, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val link = adLink(ad.content.url)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(ad.content.title) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (ad.content.media != null) {
                     AdImage(
                         ad.content.media, maxSide = 1080,
@@ -229,12 +226,12 @@ private val CREDITS: List<Pair<String, String>>
 @Composable
 private fun DevNoteDialog(onDismiss: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(DEV_NOTE_TITLE) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(t(R.string.ads_dev_note_community), fontWeight = FontWeight.Bold)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(t(R.string.ads_dev_note_community), fontWeight = FontWeight.Medium)
                 Column { PACKAGE.forEach { GitHubLink(it) } }
                 Text(t(R.string.ads_dev_note_thanks), style = MaterialTheme.typography.bodyMedium)
                 CREDITS.forEach { (path, what) -> GitHubLink(path, what) }
@@ -242,7 +239,7 @@ private fun DevNoteDialog(onDismiss: () -> Unit) {
                 Text(t(R.string.ads_dev_note_belief))
                 Text(
                     t(R.string.ads_dev_note_proposal),
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 COMMUNITY.forEach { (name, url) -> Link(name, url) }
                 HorizontalDivider()

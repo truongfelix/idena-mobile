@@ -142,8 +142,7 @@
     <string name="voting_summary_free">free to vote</string>
     <string name="voting_summary_owner_fee">owner fee %1$d%%</string>
     <string name="voting_summary_rewards_fund">rewards fund %1$s</string>
-    <string name="voting_advanced_closed">▸ Advanced settings</string>
-    <string name="voting_advanced_open">▾ Advanced settings</string>
+    <string name="voting_advanced">Advanced settings</string>
     <plurals name="voting_votes_needed">
         <item quantity="one">%1$d vote needed</item>
         <item quantity="other">%1$d votes needed</item>
@@ -168,6 +167,7 @@
     <string name="voting_form_description">Description</string>
     <string name="voting_form_option_n">Option %1$d</string>
     <string name="voting_form_add_option">+ Add option</string>
+    <string name="voting_form_remove_option">Remove option %1$d</string>
     <string name="voting_form_secret_voting">Secret voting</string>
     <string name="voting_open_the_voting">Open the voting</string>
     <string name="voting_problem_numbers">Fix the numbers in red.</string>

@@ -1,12 +1,7 @@
 package io.github.truongfelix.idenanode
 
 import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -17,14 +12,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 /**
  * "Open my vote", while the votes are counted: the node opens only the votes it keeps itself, with the key that sent
@@ -54,10 +47,7 @@ fun OpenVote(voting: OracleVoting, me: String, onDone: () -> Unit) {
     ) { Text(t(R.string.voting_open_vote)) }
     Text(t(R.string.voting_open_vote_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     busy?.let {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CircularProgressIndicator(Modifier.padding(4.dp))
-            Text(it, style = MaterialTheme.typography.bodyMedium)
-        }
+        BusyLine(it)
     }
     message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
 
@@ -84,7 +74,7 @@ fun OpenVote(voting: OracleVoting, me: String, onDone: () -> Unit) {
         }
     }
     plan?.let { ready ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { plan = null },
             title = { Text(t(R.string.voting_open_vote)) },
             text = { Text(t(R.string.voting_open_vote_confirm, optionText(voting, ready.vote.option)) + "\n\n" + feeLine(ready.cost)) },

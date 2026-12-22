@@ -6,15 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,11 +25,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import java.math.BigDecimal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.math.BigDecimal
 
 /** "Show my ad…" (the audience and the burn, [burnOnly] false) and "Burn more…" (the burn for the profile's audience). */
 @Composable
@@ -65,12 +60,12 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
         }
     }
     val ready = plan
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (busy == null) onClose() },
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(if (burnOnly) t(R.string.ads_burn_more) else t(R.string.ads_show_my_ad)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (ready != null) {
                     Text(showConfirmText(ad.title, target, ready.amount, ready.profile != null, ready.fees))
                 } else {
@@ -99,7 +94,7 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                busy?.let { Text(it); CircularProgressIndicator() }
+                busy?.let { BusyLine(it) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -165,7 +160,7 @@ private fun Choice(label: String, value: String, options: List<Pair<String, Stri
     Column {
         Text(label, style = MaterialTheme.typography.bodySmall)
         Box {
-            OutlinedButton(onClick = { open = true }) { Text((options.firstOrNull { it.first == value }?.second ?: value) + " ▾") }
+            MenuButton(options.firstOrNull { it.first == value }?.second ?: value) { open = true }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { (code, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onPick(code) }) }
             }

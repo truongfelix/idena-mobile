@@ -4,23 +4,15 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,14 +28,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.time.Instant
 
 /**
  * The Oracle votings screen, opened from the Identity page: the votings of the identity's committees (to vote in,
@@ -54,7 +45,7 @@ class OracleVotingsActivity : AppActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            AppTheme {
+            PageTheme {
                 Scaffold { padding ->
                     OracleVotingsScreen(onClose = { finish() }, modifier = Modifier.padding(padding))
                 }
@@ -110,10 +101,10 @@ fun OracleVotingsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
         return
     }
     BackHandler(onBack = onClose)
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ScreenTitle(t(R.string.voting_title_list), onClose) {
-            TextButton(onClick = { Publications.seen(NEW_VOTING); creating = true }, enabled = me != null) { Text(t(R.string.voting_new_button)) }
-        }
+    ScreenFrame(
+        t(R.string.voting_title_list), onClose, modifier,
+        actions = { TextButton(onClick = { Publications.seen(NEW_VOTING); creating = true }, enabled = me != null) { Text(t(R.string.voting_new_button), maxLines = 1) } },
+    ) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VotingTab.entries.forEach {
                 FilterChip(selected = tab == it, onClick = { tab = it }, label = { Text(it.title) })
@@ -127,10 +118,9 @@ fun OracleVotingsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
         }
         val current = address
         when {
-            current == null -> CircularProgressIndicator()
+            current == null -> BusyLine()
             me == null -> {
-                Text(t(R.string.voting_node_no_answer, current.exceptionOrNull()?.message.toString()))
-                Button(onClick = { reads++ }) { Text(t(R.string.common_try_again)) }
+                ErrorNote(t(R.string.voting_node_no_answer, current.exceptionOrNull()?.message.toString())) { reads++ }
             }
             else -> VotingList(tab, me, reloads, onOpen = { opened = it }, Modifier.weight(1f))
         }
@@ -142,27 +132,11 @@ fun OracleVotingsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
 private fun PublicationLine(publication: Publication, onOpen: (String) -> Unit) {
     val outcome = publication.outcome
     if (outcome == null) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CircularProgressIndicator(Modifier.padding(4.dp))
-            Text(publication.status, style = MaterialTheme.typography.bodyMedium)
-        }
+        BusyLine(publication.status)
         return
     }
     Text(outcome.message ?: t(R.string.voting_published_one), style = MaterialTheme.typography.bodyMedium)
     outcome.contract?.let { made -> OutlinedButton(onClick = { onOpen(made) }) { Text(t(R.string.voting_open_the_voting)) } }
-}
-
-/** The title row of the votings' screens: Close, the title in the middle, and [action] at the right. */
-@Composable
-internal fun ScreenTitle(title: String, onClose: () -> Unit, action: (@Composable () -> Unit)? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onClose) { Text(t(R.string.common_close)) }
-        Spacer(Modifier.weight(1f))
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.weight(1f))
-        // At least Close's width, so the title stays near the middle; wider for "+ Nouveau" (owner 2026-10-17).
-        Box(Modifier.widthIn(min = 72.dp), contentAlignment = Alignment.CenterEnd) { action?.invoke() }
-    }
 }
 
 /** The pages of a list read so far, and the token of the next one. */
@@ -204,14 +178,11 @@ private fun VotingList(tab: VotingTab, oracle: String, reloads: Int, onOpen: (St
         items(list.votings, key = { it.contract }) { voting -> VotingRow(voting, now) { onOpen(voting.contract) } }
         item {
             when {
-                list.loading -> CircularProgressIndicator()
-                list.error != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(list.error!!)
-                    // The page that failed is read again.
-                    Button(onClick = { list.pages++ }) { Text(t(R.string.common_try_again)) }
-                }
+                list.loading -> BusyLine()
+                // The page that failed is read again.
+                list.error != null -> ErrorNote(list.error!!) { list.pages++ }
                 list.next != null -> OutlinedButton(onClick = { list.pages++ }) { Text(t(R.string.common_more)) }
-                list.votings.isEmpty() -> Text(t(TAB_EMPTY.getValue(tab)), style = MaterialTheme.typography.bodyMedium)
+                list.votings.isEmpty() -> EmptyNote(t(TAB_EMPTY.getValue(tab)))
             }
         }
     }
@@ -219,8 +190,8 @@ private fun VotingList(tab: VotingTab, oracle: String, reloads: Int, onOpen: (St
 
 @Composable
 private fun VotingRow(voting: OracleVoting, now: Instant, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    AppCard(Modifier.fillMaxWidth(), onClick = onClick) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(votingTitle(voting), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(votingSummary(voting, now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -12,7 +12,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,18 +88,18 @@ fun NewVotingAdvanced(form: NewVotingForm, network: Long?, onChange: (NewVotingF
         )
     }
 
-    TextButton(onClick = { open = !open }) { Text(t(if (open) R.string.voting_advanced_open else R.string.voting_advanced_closed)) }
+    FoldButton(t(R.string.voting_advanced), open) { open = !open }
     if (!open) {
         Text(advancedSummary(form), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(t(R.string.voting_field_counting), style = MaterialTheme.typography.titleSmall)
+        SectionTitle(t(R.string.voting_field_counting))
         DurationPills(form.countingDuration) { onChange(form.copy(countingDuration = it)) }
         Number(COMMITTEE)
         val needed = maxOf(1L, (form.committeeSize * form.quorum + 99) / 100)
         Number(QUORUM, help = tp(R.plurals.voting_votes_needed, needed.toInt(), needed))
-        Text(t(R.string.voting_majority), style = MaterialTheme.typography.titleSmall)
+        SectionTitle(t(R.string.voting_majority))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Majority.entries.forEach {
                 FilterChip(selected = form.winnerThreshold == it.percent, onClick = { onChange(form.copy(winnerThreshold = it.percent)) }, label = { Text(it.title) })
@@ -115,7 +114,7 @@ fun NewVotingAdvanced(form: NewVotingForm, network: Long?, onChange: (NewVotingF
         val perOracle = form.rewardsFund.divide(BigDecimal(maxOf(1L, form.committeeSize)), 4, RoundingMode.DOWN)
         Number(FUND, help = t(R.string.voting_help_fund, idna(perOracle.toPlainString())))
         val deposit = network?.let { idna(ownerDeposit(it, form.committeeSize).toPlainString()) } ?: "…"
-        Field(t(R.string.voting_owner_deposit), deposit)
+        PageLine(t(R.string.voting_owner_deposit), deposit)
         LearnMore(t(R.string.voting_owner_deposit_note), t(R.string.voting_owner_deposit_note_more), title = t(R.string.voting_owner_deposit))
         OutlinedTextField(
             form.refundAddress,

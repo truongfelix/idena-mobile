@@ -4,22 +4,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -84,16 +79,13 @@ fun AdEditorScreen(draftId: String?, onClose: () -> Unit, modifier: Modifier = M
         }
     }
     val current = draft
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ScreenFrame(
+        if (draftId == null) t(R.string.ads_new_ad) else t(R.string.ads_edit_ad), onClose, modifier, scroll = rememberScrollState(),
+        actions = { TextButton(onClick = { previewing = true }, enabled = current != null) { Text(t(R.string.ads_preview), maxLines = 1) } },
     ) {
-        ScreenTitle(if (draftId == null) t(R.string.ads_new_ad) else t(R.string.ads_edit_ad), onClose) {
-            TextButton(onClick = { previewing = true }, enabled = current != null) { Text(t(R.string.ads_preview)) }
-        }
         if (current == null) {
-            CircularProgressIndicator()
-            return@Column
+            BusyLine()
+            return@ScreenFrame
         }
         CountedField(t(R.string.ads_field_title), current.title, AD_TITLE_MAX) { draft = current.copy(title = it) }
         CountedField(t(R.string.ads_field_description), current.desc, AD_DESC_MAX, singleLine = false) { draft = current.copy(desc = it) }
@@ -106,10 +98,10 @@ fun AdEditorScreen(draftId: String?, onClose: () -> Unit, modifier: Modifier = M
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
         )
-        Text(t(R.string.ads_picture), style = MaterialTheme.typography.titleSmall)
+        SectionTitle(t(R.string.ads_picture))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AdImage(media, maxSide = AD_MEDIA_SIZE, Modifier.size(96.dp).clip(RoundedCornerShape(8.dp)), ContentScale.Fit)
-            AdImage(thumb, maxSide = 160, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)))
+            AdImage(thumb, maxSide = 160, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
             Text(
                 t(R.string.ads_picture_sizes, AD_THUMB_SIZE, AD_MEDIA_SIZE),
                 style = MaterialTheme.typography.bodySmall,

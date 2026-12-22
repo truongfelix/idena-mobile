@@ -2,8 +2,6 @@ package io.github.truongfelix.idenanode
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,14 +39,14 @@ fun RemoveFromProfileDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (
         planned.onSuccess { plan = it }.onFailure { error = t(R.string.ads_cannot_be_sent, it.message.toString()) }
     }
     val ready = plan
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (busy == null) onClose() },
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(t(R.string.ads_remove_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (ready != null) Text(removeConfirmText(ad.title, ready.fees))
-                busy?.let { Text(it); CircularProgressIndicator() }
+                busy?.let { BusyLine(it) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -72,7 +70,7 @@ fun RemoveFromProfileDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (
                             ),
                         )
                     }
-                }) { Text(t(R.string.common_remove)) }
+                }, colors = dangerText()) { Text(t(R.string.common_remove)) }
             }
         },
         dismissButton = { if (busy == null || ready == null) TextButton(onClick = onClose) { Text(t(R.string.common_cancel)) } },

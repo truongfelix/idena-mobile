@@ -8,16 +8,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -35,14 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
  * The New voting screen: the kind as pills (the desktop's presets), the question, its options, the start and the
@@ -77,11 +76,7 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
         }
     }
 
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ScreenTitle(t(R.string.voting_title_new), onClose)
+    ScreenFrame(t(R.string.voting_title_new), onClose, modifier, scroll = rememberScrollState()) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VotingKind.entries.forEach { kind ->
                 FilterChip(selected = form.kind == kind, onClick = { if (kind != form.kind) form = form.withKind(kind, Instant.now()) }, label = { Text(kind.title) })
@@ -90,7 +85,7 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
         Text(form.kind.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(form.title, { form = form.copy(title = it) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.voting_form_title)) }, singleLine = true)
         OutlinedTextField(form.desc, { form = form.copy(desc = it) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.voting_form_description)) }, minLines = 3)
-        Text(t(R.string.voting_options), style = MaterialTheme.typography.titleSmall)
+        SectionTitle(t(R.string.voting_options))
         form.options.forEachIndexed { i, option ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
@@ -101,13 +96,13 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
                     singleLine = true,
                 )
                 if (form.options.size > 2) {
-                    TextButton(onClick = { form = form.copy(options = form.options.filterIndexed { j, _ -> j != i }) }) { Text("✕") }
+                    IconButton(onClick = { form = form.copy(options = form.options.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Filled.Close, contentDescription = t(R.string.voting_form_remove_option, i + 1), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }
-        TextButton(onClick = { form = form.copy(options = form.options + "") }) { Text(t(R.string.voting_form_add_option)) }
+        LinkButton(t(R.string.voting_form_add_option)) { form = form.copy(options = form.options + "") }
         StartChoice(form) { form = it }
-        Text(t(R.string.voting_form_secret_voting), style = MaterialTheme.typography.titleSmall)
+        SectionTitle(t(R.string.voting_form_secret_voting))
         DurationPills(form.votingDuration) { form = form.copy(votingDuration = it) }
         NewVotingAdvanced(form, network, onChange = { form = it }, onBadNumbers = { badNumbers = it })
 
@@ -115,10 +110,7 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
         (message ?: outcome?.message)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         val step = busy ?: run?.takeIf { outcome == null }?.status
         step?.let {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CircularProgressIndicator(Modifier.padding(4.dp))
-                Text(it, style = MaterialTheme.typography.bodyMedium)
-            }
+            BusyLine(it)
         }
         if (run != null && outcome == null) Text(t(R.string.voting_publish_goes_on), style = MaterialTheme.typography.bodySmall)
         val done = outcome?.contract
@@ -145,10 +137,10 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
     }
 
     plan?.let { ready ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { plan = null },
             title = { Text(t(R.string.voting_publish_title)) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(publishConfirmText(form, ready) { dateText(it) }) } },
+            text = { Column { Text(publishConfirmText(form, ready) { dateText(it) }) } },
             confirmButton = {
                 TextButton(onClick = {
                     // A voting always costs its stake.
@@ -183,7 +175,7 @@ private fun planPublish(context: Context, me: String, form: NewVotingForm): Publ
 @Composable
 private fun StartChoice(form: NewVotingForm, onChange: (NewVotingForm) -> Unit) {
     val context = LocalContext.current
-    Text(t(R.string.voting_form_start), style = MaterialTheme.typography.titleSmall)
+    SectionTitle(t(R.string.voting_form_start))
     Row(verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected = form.startNow, onClick = { onChange(form.copy(startNow = true)) })
         Text(t(R.string.voting_form_now))

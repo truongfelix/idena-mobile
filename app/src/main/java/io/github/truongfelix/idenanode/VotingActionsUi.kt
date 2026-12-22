@@ -1,18 +1,13 @@
 package io.github.truongfelix.idenanode
 
 import android.content.Context
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,18 +18,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import java.math.BigDecimal
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.math.BigDecimal
-import java.time.Instant
 
 /** What the page says when the node refused an action ([actionErrorText]), or could not be reached. */
 private fun refusalText(e: Throwable, voting: OracleVoting): String = when (e) {
@@ -54,6 +47,7 @@ private fun dateText(time: Instant): String = "${dateFormat.format(time)} (${tim
  * cost (Add funds first asks the amount), a confirmation names the amount and the fee, then the action is sent and
  * followed until it is in a block; [onDone] then reads the voting again. [fund]: the rewards fund this phone kept for it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VotingActionPills(voting: OracleVoting, me: String, fund: BigDecimal, onDone: () -> Unit) {
     val context = LocalContext.current
@@ -113,9 +107,9 @@ fun VotingActionPills(voting: OracleVoting, me: String, fund: BigDecimal, onDone
 
     val actions = votingActions(voting, checks)
     if (actions.isNotEmpty()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             actions.forEach { action ->
-                AssistChip(
+                OutlinedButton(
                     onClick = {
                         when (action) {
                             VotingAction.AddFunds -> askAmount = true
@@ -124,16 +118,12 @@ fun VotingActionPills(voting: OracleVoting, me: String, fund: BigDecimal, onDone
                         }
                     },
                     enabled = busy == null,
-                    label = { Text(actionLabel(action, voting, checks)) },
-                )
+                ) { Text(actionLabel(action, voting, checks)) }
             }
         }
     }
     busy?.let {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CircularProgressIndicator(Modifier.padding(4.dp))
-            Text(it, style = MaterialTheme.typography.bodyMedium)
-        }
+        BusyLine(it)
     }
     message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
 
@@ -144,10 +134,10 @@ fun VotingActionPills(voting: OracleVoting, me: String, fund: BigDecimal, onDone
         }
     }
     planned?.let { ready ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { planned = null },
             title = { Text(actionLabel(ready.action, voting, checks)) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(actionConfirmText(ready.action, voting, me, ready.amount, ready.cost, fund)) } },
+            text = { Column { Text(actionConfirmText(ready.action, voting, me, ready.amount, ready.cost, fund)) } },
             confirmButton = {
                 TextButton(onClick = {
                     lock.ask(votingLock(ready.amount)) {
@@ -168,11 +158,11 @@ fun VotingActionPills(voting: OracleVoting, me: String, fund: BigDecimal, onDone
 private fun AddFundsDialog(onDismiss: () -> Unit, onNext: (BigDecimal) -> Unit) {
     var text by remember { mutableStateOf("") }
     val amount = parseIdna(text)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.voting_action_add_funds)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.voting_add_funds_note), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = text,
