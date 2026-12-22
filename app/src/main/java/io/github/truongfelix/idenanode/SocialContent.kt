@@ -218,7 +218,7 @@ private fun IpfsText(
  * A media to show: that of the post or message [hash], as it was sent ([media]: "ipfs://<cid>" or inline base64), its
  * declared [type] and, when it is encrypted on IPFS (a private message's), its key ([password]).
  */
-private class MediaRef(val hash: String, val media: String, val type: String, val password: String = "", val place: Int = 0, val of: Int = 1) {
+private class MediaRef(val hash: String, val media: String, val type: String, val password: String = "", val place: Int = 0, val description: String? = null) {
     /** What names its inline bytes: a post's media after the first have their own names. */
     val key: String
         get() = if (place == 0) hash else "$hash-$place"
@@ -235,10 +235,12 @@ fun pictureRows(kinds: List<MediaKind?>): List<List<Int>> =
  */
 @Composable
 private fun PostMediaList(hash: String, media: List<PostMedia>, maxHeight: Dp, inThread: Boolean) {
-    val refs = media.mapIndexed { i, item -> MediaRef(hash, item.media, item.type, place = i, of = media.size) }
-    val kinds = refs.map { kindOfType(it.type) }
-    val rows = pictureRows(kinds)
-    val grid = rows.sumOf { it.size } > 1
+    val rows = pictureRows(media.map { kindOfType(it.type) })
+    val pictures = rows.flatten()
+    val grid = pictures.size > 1
+    val refs = media.mapIndexed { i, item ->
+        MediaRef(hash, item.media, item.type, place = i, description = if (grid && i in pictures) t(R.string.social_image_of, pictures.indexOf(i) + 1, pictures.size) else null)
+    }
     if (refs.size == 1) {
         MediaContent(refs[0], maxHeight, inThread)
         return
@@ -253,7 +255,7 @@ private fun PostMediaList(hash: String, media: List<PostMedia>, maxHeight: Dp, i
                 }
             }
         }
-        val others = refs.filterIndexed { i, _ -> rows.none { i in it } }
+        val others = refs.filterIndexed { i, _ -> i !in pictures }
         (if (inThread) others else others.distinctBy { kindOfType(it.type) }).forEach { MediaContent(it, maxHeight, inThread) }
     }
 }
@@ -273,7 +275,7 @@ private fun MediaContent(ref: MediaRef, maxHeight: Dp, inThread: Boolean, snug: 
         type == "image/svg+xml" -> Note(t(R.string.social_media_svg))
         playable && !inThread -> Note(if (kind == MediaKind.VIDEO) t(R.string.social_video_open_post) else t(R.string.social_audio_open_post))
         else -> MediaBytes(ref, if (playable) t(R.string.social_loading_media) else t(R.string.social_loading_image)) { key, bytes ->
-            if (playable) PlayableMedia(key, type, bytes, maxHeight) else PostImage(key, bytes, maxHeight, inThread, snug, cell, if (ref.of > 1) t(R.string.social_image_of, ref.place + 1, ref.of) else t(R.string.social_image_description))
+            if (playable) PlayableMedia(key, type, bytes, maxHeight) else PostImage(key, bytes, maxHeight, inThread, snug, cell, ref.description ?: t(R.string.social_image_description))
         }
     }
 }
@@ -348,10 +350,13 @@ private fun PostImage(key: String, bytes: ByteArray, maxHeight: Dp, inThread: Bo
             return
         }
     }
-    val decoded by produceState<Pair<Boolean, ImageBitmap?>>(false to images.get(key), key) {
+    // Side by side, it is kept smaller: several whole ones in each post of a list would fill the memory.
+    val small = cell == 1f
+    val name = if (small) "$key small" else key
+    val decoded by produceState<Pair<Boolean, ImageBitmap?>>(false to images.get(name), name) {
         if (value.second == null) {
-            val bitmap = withContext(Dispatchers.Default) { decodeScaled(bytes) }
-            bitmap?.let { images.put(key, it) }
+            val bitmap = withContext(Dispatchers.Default) { if (small) decodeScaled(bytes, CELL_SIDE) else decodeScaled(bytes) }
+            bitmap?.let { images.put(name, it) }
             value = true to bitmap
         }
     }
@@ -368,8 +373,14 @@ private fun PostImage(key: String, bytes: ByteArray, maxHeight: Dp, inThread: Bo
         decoded.first -> Note(t(R.string.social_image_cannot_show))
         else -> Note(t(R.string.social_image_decoding))
     }
-    if (open && bitmap != null) ImageViewer(key, bitmap, bytes) { open = false }
+    if (open && bitmap != null) {
+        val whole by produceState(bitmap, name) { if (small) withContext(Dispatchers.Default) { decodeScaled(bytes) }?.let { value = it } }
+        ImageViewer(key, whole, bytes) { open = false }
+    }
 }
+
+/** The longer side asked of a picture side by side with another, in pixels ([decodeScaled]). */
+private const val CELL_SIDE = 720
 
 /**
  * [bytes] as an image at most [maxSide] pixels on its longer side (the phone has little memory), or null

@@ -106,8 +106,8 @@ private const val PART_LINES = 400
 
 /**
  * Where the part of [text] starting at [from] ends: at most [limit] characters and [PART_LINES] lines. A cut goes to
- * the last space or line end near it, so that no word and no link ([MAX_ADDRESS]) is cut in two, else between two
- * whole characters.
+ * the last space or line end near it, so that no word and no link ([MAX_ADDRESS]) is cut in two, else before the link
+ * it would cut (its beginning alone could lead elsewhere), else between two whole characters.
  */
 fun textPart(text: String, from: Int, limit: Int = TEXT_PART): Int {
     val most = minOf(text.length.toLong(), from.toLong() + limit).toInt()
@@ -116,6 +116,9 @@ fun textPart(text: String, from: Int, limit: Int = TEXT_PART): Int {
     if (most == text.length) return most
     val nearest = maxOf(from + limit / 2, most - MAX_ADDRESS - 100)
     for (i in most downTo nearest + 1) if (text[i - 1].isWhitespace()) return i
+    ADDRESS.findAll(text.substring(from, minOf(text.length, most + "https://x".length)))
+        .firstOrNull { from + it.range.last >= most }?.let { from + it.range.first }
+        ?.let { if (it in nearest until most) return it }
     return if (text[most - 1].isHighSurrogate() && most - 1 > from) most - 1 else most
 }
 

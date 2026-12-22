@@ -5,8 +5,8 @@ package io.github.truongfelix.idenanode
  * reply ("discuss:<reply id>"), each one naming what it answers (replyTo: the reply or another comment).
  */
 
-/** A comment with the comments that answer it. */
-data class CommentNode(val comment: SocialPost, val children: List<CommentNode>) {
+/** A comment with the comments that answer it. Not a data class: comparing two long chains would recurse. */
+class CommentNode(val comment: SocialPost, val children: List<CommentNode>) {
     /** Every comment under this one, at any depth (counted as the tree is built: no walk down a long chain). */
     val descendants: Int = children.sumOf { 1 + it.descendants }
 }

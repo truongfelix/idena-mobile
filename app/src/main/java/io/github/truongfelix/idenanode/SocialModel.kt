@@ -800,6 +800,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         myAddress = address
         if (switched) {
             chatsRead = false
+            // A conversation of the account left would show, and send, as one with it.
+            stacks.values.forEach { pages -> pages.removeAll { it is SocialPage.Chat } }
             ProfileReads.clear()
             markSeen()
             highlightAfter = seenThrough

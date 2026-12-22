@@ -112,7 +112,7 @@ data class PostCall(
          */
         private fun mediaOf(media: JSONArray, types: JSONArray): List<PostMedia> {
             var room = MAX_INLINE_MEDIA
-            return (0 until media.length()).asSequence()
+            return (0 until media.length()).asSequence().filter { !media.isNull(it) }
                 .map { PostMedia(media.optString(it), types.optString(it)) }
                 .filter { it.media.isNotEmpty() }
                 .take(MAX_POST_MEDIA)

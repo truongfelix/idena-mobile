@@ -95,4 +95,10 @@ class ThreadTreeTest {
         // Another app start picks other posts somewhere.
         assertTrue((0 until 100).any { threadShowsAd(it, 1) != threadShowsAd(it, 2) })
     }
+
+    @Test
+    fun twoLongChainsAreComparedWithoutRecursion() {
+        val trees = List(2) { replyTrees(thread((1..50_000L).map { comment(10 + it, 9 + it) })) }
+        assertFalse(trees[0] == trees[1])
+    }
 }

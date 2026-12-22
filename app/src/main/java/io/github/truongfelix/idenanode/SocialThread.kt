@@ -32,6 +32,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.buildAnnotatedString
@@ -90,7 +91,7 @@ fun ThreadView(
         val fold = { id: Long, folded: Boolean ->
             pageState.collapsed[id] = folded
             // Folded by its rail from far under it: the list goes back to its line.
-            val place = rows.indexOfFirst { it.item.id == id } + 1
+            val place = rows.indexOfFirst { it.item.id == id && it.folded } + 1
             if (folded && place in 1 until pageState.list.firstVisibleItemIndex) scope.launch { pageState.list.scrollToItem(place) }
         }
         LaunchedEffect(post.id) {
@@ -168,6 +169,8 @@ fun maxIndent(screenWidthDp: Int): Int = if (screenWidthDp < 400) 4 else 6
  */
 @Composable
 private fun ThreadLine(row: ThreadRow, thread: ThreadContext) {
+    // The rails' taps outlive a change of the thread: its lines may have moved since.
+    val fold by rememberUpdatedState(thread.fold)
     val item = row.item
     val isReply = row.depth == 0
     val line = MaterialTheme.colorScheme.outlineVariant
@@ -183,7 +186,7 @@ private fun ThreadLine(row: ThreadRow, thread: ThreadContext) {
                 }
             }
             .pointerInput(row.rails, row.folded) {
-                detectTapGestures { tap -> row.rails.getOrNull((tap.x / railPx).toInt())?.let { thread.fold(it, it != item.id || !row.folded) } }
+                detectTapGestures { tap -> row.rails.getOrNull((tap.x / railPx).toInt())?.let { fold(it, it != item.id || !row.folded) } }
             }
             .padding(start = RAIL * row.rails.size, top = gap),
     ) {

@@ -62,6 +62,8 @@ class SocialTest {
         assertEquals(post, PostCall.fromJson(JSONObject(post.toJson().toString())))
         assertEquals("the pictures, two by two", listOf(listOf(0, 2), listOf(4)), pictureRows(expected.map { kindOfType(it.type) }))
         assertTrue("without media", post.copy(hasMedia = false).allMedia.isEmpty())
+        val withNull = PostCall.parse("0x02", 7, 1000, 0, a, hex("""{"message":"hi","media":[null,"ipfs://bafkreiabc1"],"mediaType":["","image/png"]}"""))!!
+        assertEquals("null is no media", listOf(PostMedia("ipfs://bafkreiabc1", "image/png")), withNull.allMedia)
     }
 
     @Test

@@ -90,4 +90,18 @@ class LinksTest {
         assertEquals(300, previewLine("x".repeat(100_000)).length)
         assertEquals("", previewLine(" \n "))
     }
+
+    @Test
+    fun aPartNeverEndsInsideALink() {
+        val link = "https://example.community/web/https://other.site/page"
+        for (before in TEXT_PART - 70..TEXT_PART + 1) {
+            // No space: the cut can only go before the link.
+            val text = "x".repeat(before - 1) + "(" + link + ")" + "é".repeat(50)
+            val shown = parts(text)
+            assertEquals(text, shown.joinToString(""))
+            assertEquals("a link at $before", webLinks(text).map { it.address }, shown.flatMap(::webLinks).map { it.address })
+        }
+        val long = "https://a.example/" + "b".repeat(30_000)
+        assertTrue("longer than a link: text in every part", parts(long).flatMap(::webLinks).isEmpty())
+    }
 }

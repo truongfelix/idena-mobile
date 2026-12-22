@@ -385,14 +385,14 @@ class SocialChats(private val context: Context) {
      */
     fun load(address: String) {
         if (account == address) return
-        account = address
-        readThrough = 0L
         val f = file(address)
-        if (!f.exists()) {
-            synchronized(lock) { save(address, firstStore(System.currentTimeMillis() / 1000)) }
-            return
+        val saved = if (f.exists()) runCatching { ChatStore.fromJson(JSONObject(f.readText())) }.getOrDefault(ChatStore()) else null
+        // The account and its messages change together: a change meanwhile would write one's messages in the other's file.
+        synchronized(lock) {
+            account = address
+            readThrough = 0L
+            if (saved == null) save(address, firstStore(System.currentTimeMillis() / 1000)) else store = saved
         }
-        store = runCatching { ChatStore.fromJson(JSONObject(f.readText())) }.getOrDefault(ChatStore())
     }
 
     /**
