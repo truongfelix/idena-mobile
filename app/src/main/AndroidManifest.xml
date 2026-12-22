@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Voice notes in Social posts (B-223): asked on the first tap on Record only. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Android's own prompt for the fingerprint, the face or the PIN (PhoneLock.kt). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- allowBackup=false: the node key must not be copied to a cloud or device-transfer backup. -->

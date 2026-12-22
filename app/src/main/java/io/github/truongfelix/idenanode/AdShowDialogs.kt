@@ -47,6 +47,7 @@ fun BurnMoreDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String?) 
 private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> Unit, onDone: (String?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     val shownTo = remember(ad) { ad.entry?.target?.takeIf { it.isNotEmpty() }?.let { runCatching { decodeTarget(hexToBytes(it)) }.getOrNull() } ?: AdTarget() }
     var target by remember { mutableStateOf(shownTo) }
     var ageText by remember { mutableStateOf(shownTo.age.takeIf { it > 0 }?.toString().orEmpty()) }
@@ -120,26 +121,29 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
                     }
                 }) { Text(if (burnOnly) t(R.string.ads_check) else t(R.string.ads_show_it_ellipsis)) }
                 else -> TextButton(onClick = {
-                    busy = if (ready.profile != null) t(R.string.ads_burning_with_profile) else t(R.string.ads_burning)
-                    scope.launch {
-                        val sent = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val rpc = rpc(context)
-                                waitForBlock(NodeTxLookup(rpc), myAdsNode(context).sendShow(me, ready))
+                    lock.ask(LockedAction.PayAd) {
+                        if (busy != null) return@ask
+                        busy = if (ready.profile != null) t(R.string.ads_burning_with_profile) else t(R.string.ads_burning)
+                        scope.launch {
+                            val sent = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val rpc = rpc(context)
+                                    waitForBlock(NodeTxLookup(rpc), myAdsNode(context).sendShow(me, ready))
+                                }
                             }
+                            busy = null
+                            onDone(
+                                sent.fold(
+                                    onSuccess = { block ->
+                                        when {
+                                            block == null -> t(R.string.ads_not_burnt, NOT_SENT)
+                                            else -> t(R.string.ads_shown_for_day, ad.title, idna(ready.amount.toPlainString()))
+                                        }
+                                    },
+                                    onFailure = { t(R.string.ads_not_sent, it.message.toString()) },
+                                ),
+                            )
                         }
-                        busy = null
-                        onDone(
-                            sent.fold(
-                                onSuccess = { block ->
-                                    when {
-                                        block == null -> t(R.string.ads_not_burnt, NOT_SENT)
-                                        else -> t(R.string.ads_shown_for_day, ad.title, idna(ready.amount.toPlainString()))
-                                    }
-                                },
-                                onFailure = { t(R.string.ads_not_sent, it.message.toString()) },
-                            ),
-                        )
                     }
                 }) { Text(if (burnOnly) t(R.string.ads_burn) else t(R.string.ads_show_it)) }
             }

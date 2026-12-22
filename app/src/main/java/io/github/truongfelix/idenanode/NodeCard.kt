@@ -158,6 +158,7 @@ private fun miningActions(status: NodeStatus) = MiningActions.of(
 fun MiningSection(status: NodeStatus, mining: MiningActionState, onChanged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     val actions = miningActions(status)
 
     fun send(change: MiningChange) {
@@ -228,7 +229,14 @@ fun MiningSection(status: NodeStatus, mining: MiningActionState, onChanged: () -
             },
             confirmButton = {
                 TextButton(
-                    onClick = { mining.change = null; send(selected) },
+                    onClick = {
+                        lock.ask(miningLock(selected)) {
+                            if (mining.change == selected) {
+                                mining.change = null
+                                send(selected)
+                            }
+                        }
+                    },
                     enabled = selected != MiningChange.Delegate || poolValid,
                 ) { Text(t(R.string.common_send)) }
             },

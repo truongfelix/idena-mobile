@@ -83,6 +83,7 @@ private sealed interface InviteDialog {
 fun InvitationsSection(status: NodeStatus, people: Map<String, Person>, onChanged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     var rows by remember { mutableStateOf<List<InviteRow>>(emptyList()) }
     var reads by remember { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf<InviteDialog?>(null) }
@@ -214,7 +215,9 @@ fun InvitationsSection(status: NodeStatus, people: Map<String, Person>, onChange
                     ),
                 )
             },
-            confirmButton = { TextButton(onClick = { cancel(current.row) }) { Text(t(R.string.wallet_invite_cancel_it)) } },
+            confirmButton = {
+                TextButton(onClick = { lock.ask(walletLock(KILL_INVITEE_TX)) { if (dialog === current) cancel(current.row) } }) { Text(t(R.string.wallet_invite_cancel_it)) }
+            },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text(t(R.string.wallet_invite_keep_it)) } },
         )
         InviteDialog.Spoil -> SpoilDialog(onDismiss = { dialog = null }, onSpoil = ::spoil)

@@ -97,6 +97,7 @@ fun ActivateCodeSection(status: NodeStatus, onChanged: () -> Unit) {
     var busy by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     val code = parseInvitationCode(text)
+    if (text.isNotBlank()) SecretScreen()
 
     fun activate(code: String) {
         message = null

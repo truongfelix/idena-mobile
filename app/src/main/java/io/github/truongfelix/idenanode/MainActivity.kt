@@ -545,6 +545,7 @@ private fun NodeScreen(model: NodeModel, people: Map<String, Person>, names: Map
                 refresh()
             }
         }
+        if (state.hasKey) PhoneLockRow()
     }
 }
 

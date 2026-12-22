@@ -64,6 +64,22 @@
     <string name="wallet_key_imported_restart_risk">Key imported. The node restarts with it: a few minutes to open its databases and find peers. %1$s</string>
     <string name="wallet_key_keeps_node_note">This phone\'s node code and Direct peers stay: they belong to the phone, not the account.</string>
     <string name="wallet_key_mining_warning">This identity mines on this phone. Switch \"Mine on this phone\" off first and wait until it is done: an identity left mining with no node is taken offline by the network, with an 8-hour mining penalty.</string>
+    <!-- The phone's lock, asked before iDNA leaves the wallet and before the key is backed up (PhoneLock.kt). -->
+    <string name="wallet_lock_title">Confirm it is you</string>
+    <string name="wallet_lock_send">To send iDNA</string>
+    <string name="wallet_lock_stake">To add stake</string>
+    <string name="wallet_lock_tip">To send a tip</string>
+    <string name="wallet_lock_voting">To pay for a voting</string>
+    <string name="wallet_lock_ad">To pay for an ad</string>
+    <string name="wallet_lock_end_invitation">To cancel an invitation</string>
+    <string name="wallet_lock_delegate">To delegate to a pool</string>
+    <string name="wallet_lock_back_up">To back up your key</string>
+    <string name="wallet_lock_turn_off">To stop asking for the phone\'s lock</string>
+    <string name="wallet_lock_error">Nothing was done: %1$s</string>
+    <string name="wallet_lock_error_plain">Nothing was done: the phone\'s lock could not be checked.</string>
+    <string name="wallet_lock_setting">Ask for the phone\'s lock</string>
+    <string name="wallet_lock_setting_text">Fingerprint, face or code, before iDNA leaves the wallet and before the key is backed up.</string>
+    <string name="wallet_lock_none">No screen lock is set on this phone. Set one in the phone\'s settings to protect your iDNA and your key.</string>
     <string name="wallet_key_account_created">Account created: the node starts with it. Your address will be in Wallet › Receive; an invitation code goes in the Profile.</string>
     <string name="wallet_tx_contract_refused">the contract refused it</string>
     <string name="wallet_tx_not_sent_reason">the node no longer has the transaction. Try again.</string>

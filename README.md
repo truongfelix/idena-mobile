@@ -21,7 +21,8 @@ at your own risk.
   of new likes, comments, tips and messages while the app is closed.
 - **Oracle votings and ads**: vote, create and run votings, make ads and send them to review.
 - **Your key**: create an account, or import the key exported from the Idena app or app.idena.io, and back it up
-  encrypted with a password. The app keeps it encrypted on the phone (Android Keystore) and out of Android backups.
+  encrypted with a password. The app keeps it encrypted on the phone (Android Keystore) and out of Android backups. It
+  asks for the phone's lock (fingerprint, face or PIN) before iDNA leaves the wallet and before the key is backed up.
 - **Node settings** (Node card > Advanced settings): the peer level, the connections, the database write buffers,
   direct peers, and opening the node's port on your router (Wi-Fi).
 

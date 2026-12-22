@@ -58,6 +58,7 @@ private fun dateText(time: Instant): String = "${dateFormat.format(time)} (${tim
 fun VotingActionPills(voting: OracleVoting, me: String, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     var checks by remember(voting) { mutableStateOf<ActionChecks?>(null) }
     var askAmount by remember { mutableStateOf(false) }
     var planned by remember { mutableStateOf<PlannedAction?>(null) }
@@ -143,8 +144,12 @@ fun VotingActionPills(voting: OracleVoting, me: String, onDone: () -> Unit) {
             text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(actionConfirmText(ready.action, voting, me, ready.amount, ready.cost)) } },
             confirmButton = {
                 TextButton(onClick = {
-                    planned = null
-                    send(ready)
+                    lock.ask(votingLock(ready.amount)) {
+                        if (planned === ready) {
+                            planned = null
+                            send(ready)
+                        }
+                    }
                 }) { Text(actionLabel(ready.action, voting, checks)) }
             },
             dismissButton = { TextButton(onClick = { planned = null }) { Text(t(R.string.common_cancel)) } },
