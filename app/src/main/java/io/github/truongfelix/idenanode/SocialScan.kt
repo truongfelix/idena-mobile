@@ -156,25 +156,46 @@ data class SocialCache(
         return (messages + more.filter { it.hash !in known }).sortedWith(compareBy({ it.height }, { it.index }))
     }
 
-    fun toJson(): JSONObject {
-        val postArray = JSONArray()
-        posts.forEach { postArray.put(it.toJson()) }
-        val tipArray = JSONArray()
-        tips.forEach { tipArray.put(it.toJson()) }
-        val olderObject = JSONObject()
-        olderAuthors.forEach { (name, map) -> olderObject.put(name, authorsJson(map)) }
-        val messageArray = JSONArray()
-        messages.forEach { messageArray.put(it.toJson()) }
-        val keyObject = JSONObject()
-        keys.forEach { (address, key) -> keyObject.put(address, key) }
-        return JSONObject().put("contract", SOCIAL_CONTRACT).put("version", VERSION).put("low", low).put("high", high)
-            .put("posts", postArray).put("tips", tipArray).put("authors", authorsJson(authors)).put("authorsHeight", authorsHeight)
-            .put("olderAuthors", olderObject).put("messages", messageArray).put("messagesLow", messagesLow)
-            .put("messagesFloor", messagesFloor).put("messagesResume", messagesResume).put("keys", keyObject)
-            .put("likes", JSONArray(likes.map { it.toJson() })).put("deletes", JSONArray(deletes.map { it.toJson() }))
-            .put("messages17", JSONArray(messages17.map { it.toJson() }))
-            .put("v12High", v12High).put("v12AuthorsHeight", v12AuthorsHeight).put("mediaToRead", JSONArray(mediaToRead))
+    /**
+     * Writes the scan as JSON, one post, tip or message at a time: the whole text of a long scan does not fit twice in a
+     * phone's memory.
+     */
+    fun writeTo(out: Appendable) {
+        fun name(key: String) { out.append(if (key == "contract") "{" else ",").append(jsonString(key)).append(':') }
+        fun number(key: String, value: Long) { name(key); out.append(value.toString()) }
+        fun array(key: String, items: Sequence<Any>) {
+            name(key)
+            out.append('[')
+            items.forEachIndexed { i, item ->
+                if (i > 0) out.append(',')
+                out.append(item.toString())
+            }
+            out.append(']')
+        }
+        name("contract"); out.append(jsonString(SOCIAL_CONTRACT))
+        number("version", VERSION.toLong())
+        number("low", low)
+        number("high", high)
+        array("posts", posts.asSequence().map { it.toJson() })
+        array("tips", tips.asSequence().map { it.toJson() })
+        name("authors"); out.append(authorsJson(authors).toString())
+        number("authorsHeight", authorsHeight)
+        name("olderAuthors"); out.append(JSONObject().apply { olderAuthors.forEach { (name, map) -> put(name, authorsJson(map)) } }.toString())
+        array("messages", messages.asSequence().map { it.toJson() })
+        number("messagesLow", messagesLow)
+        number("messagesFloor", messagesFloor)
+        number("messagesResume", messagesResume)
+        name("keys"); out.append(JSONObject(keys).toString())
+        array("likes", likes.asSequence().map { it.toJson() })
+        array("deletes", deletes.asSequence().map { it.toJson() })
+        array("messages17", messages17.asSequence().map { it.toJson() })
+        number("v12High", v12High)
+        number("v12AuthorsHeight", v12AuthorsHeight)
+        array("mediaToRead", mediaToRead.asSequence())
+        out.append('}')
     }
+
+    fun toJson(): JSONObject = JSONObject(StringBuilder().also(::writeTo).toString())
 
     companion object {
         /**
@@ -285,6 +306,61 @@ data class SocialCache(
                 mediaToRead = mediaToRead,
             )
         }
+    }
+}
+
+/**
+ * What a scan holds that would cost something to read again: how much was found, and how far it went, by thousands of
+ * blocks (a block or a few more are read again in a moment).
+ */
+private fun SocialCache.progress(): List<Any> = listOf(
+    posts.size, tips.size, messages.size, messages17.size, likes.size, deletes.size, keys.size, olderAuthors.size, mediaToRead.size,
+    (high - low) / 1_000, messagesLow / 1_000, v12High / 1_000, v12AuthorsHeight >= 0,
+)
+
+/**
+ * Writes the scan to the phone now and then, not at each block: the file is rewritten whole. [offer] keeps the newest scan
+ * in memory and writes it at most once a minute when it found something or went far ([progress]), every ten minutes
+ * otherwise; [flush] writes what waits, when the app leaves the screen. A write that fails (no room, no memory) keeps the
+ * file as it was and is tried again a minute later. What a sudden stop loses is read again from the blocks. [now]: ms.
+ */
+class ScanSaver(private val now: () -> Long = { System.nanoTime() / 1_000_000 }, private val write: (SocialCache) -> Unit) {
+    private var saved: List<Any>? = null
+    private var triedAt: Long? = null
+    private var waiting: SocialCache? = null
+
+    /** The scan just read back from the phone. */
+    @Synchronized
+    fun loaded(cache: SocialCache) {
+        saved = cache.progress()
+        triedAt = now()
+    }
+
+    @Synchronized
+    fun offer(cache: SocialCache) {
+        waiting = cache
+        val since = triedAt?.let { now() - it }
+        if (since == null || since >= (if (cache.progress() != saved) SAVE_EVERY_MS else SAVE_HEIGHTS_EVERY_MS)) flush()
+    }
+
+    @Synchronized
+    fun flush() {
+        val cache = waiting ?: return
+        triedAt = now()
+        try {
+            write(cache)
+            saved = cache.progress()
+            waiting = null
+        } catch (e: Exception) {
+            System.err.println("social scan not saved: $e")
+        } catch (e: OutOfMemoryError) {
+            System.err.println("social scan not saved: $e")
+        }
+    }
+
+    private companion object {
+        const val SAVE_EVERY_MS = 60_000L
+        const val SAVE_HEIGHTS_EVERY_MS = 600_000L
     }
 }
 

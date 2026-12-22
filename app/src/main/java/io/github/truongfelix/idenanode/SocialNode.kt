@@ -278,8 +278,12 @@ object SocialStore {
     fun save(context: Context, cache: SocialCache) {
         val file = cacheFile(context)
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(cache.toJson().toString())
-        if (!tmp.renameTo(file)) throw IOException(t(R.string.social_error_save_scan))
+        try {
+            tmp.bufferedWriter().use(cache::writeTo)
+            if (!tmp.renameTo(file)) throw IOException(t(R.string.social_error_save_scan))
+        } finally {
+            tmp.delete()
+        }
     }
 
     /** "Scan blocks": on until unselected. */

@@ -17,6 +17,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -227,6 +228,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         refresh()
         profileWrites++
     }
+
+    private val saver = ScanSaver { SocialStore.save(context, it) }
 
     // The scan runs on an IO thread and reads these between two batches.
     private val scanningFlag = AtomicBoolean(scanning)
@@ -845,25 +848,30 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
 
     /** Scans while the app is shown (see the class); returns when [lifecycle] ends. */
     suspend fun run(lifecycle: Lifecycle) {
-        withContext(Dispatchers.IO) { SocialStore.load(context) }?.let { show(it) }
+        withContext(Dispatchers.IO) { SocialStore.load(context)?.also(saver::loaded) }?.let { show(it) }
         restored = true
         // New Community moderation decisions (or its first read ended): the notifications follow the feed shown.
         scope.launch { snapshotFlow { moderated }.drop(1).collect { if (cache != null) updateActivity() } }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                // The Social tab on screen shows the news: the icon's notification goes ([SocialBadge]).
-                if (visible) SocialBadge.clear(context)
-                val pull = pullsAsked
-                val wait = try {
-                    step(pull).also { stepFailed = false }
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    stepFailed = true
-                    scanStatus = t(R.string.social_scan_no_answer, "${e.message}")
-                    10_000L
+            try {
+                while (true) {
+                    // The Social tab on screen shows the news: the icon's notification goes ([SocialBadge]).
+                    if (visible) SocialBadge.clear(context)
+                    val pull = pullsAsked
+                    val wait = try {
+                        step(pull).also { stepFailed = false }
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        stepFailed = true
+                        scanStatus = t(R.string.social_scan_no_answer, "${e.message}")
+                        10_000L
+                    }
+                    pullsRead = pull
+                    if (wait > 0) pause(wait)
                 }
-                pullsRead = pull
-                if (wait > 0) pause(wait)
+            } finally {
+                // The app leaves the screen, and may be stopped there: the scan's last blocks are written.
+                withContext(NonCancellable + Dispatchers.IO) { saver.flush() }
             }
         }
     }
@@ -916,7 +924,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
             // The first time, the scan starts at the head: nothing to read yet.
             current == null && wantsNew -> {
                 scanStatus = t(R.string.social_scan_starting)
-                show(withContext(Dispatchers.IO) { checkNewBlocks(null, source) { SocialStore.save(context, it) } })
+                show(withContext(Dispatchers.IO) { checkNewBlocks(null, source) { saver.offer(it) } })
             }
             current == null -> {
                 scanStatus = t(R.string.social_scan_select)
@@ -926,7 +934,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
                 scanStatus = t(R.string.social_scan_new_blocks)
                 val next = withContext(Dispatchers.IO) {
                     // Hidden meanwhile, the app reads no further batch.
-                    checkNewBlocks(current, source, keepGoing = { isActive && (scanningFlag.get() || scanNewOnce.get() || pulledAlone) }) { SocialStore.save(context, it) }
+                    checkNewBlocks(current, source, keepGoing = { isActive && (scanningFlag.get() || scanNewOnce.get() || pulledAlone) }) { saver.offer(it) }
                 }
                 if (next.authorsHeight >= next.high) scanNewOnce.set(false)
                 show(next)
@@ -934,21 +942,21 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
             // Once, for a scan made before the app read messages: those of the blocks already read.
             visible && current.messagesPending && scanningFlag.get() -> {
                 scanStatus = t(R.string.social_scan_messages)
-                show(withContext(Dispatchers.IO) { scanOlderMessages(current, source) { SocialStore.save(context, it) } })
+                show(withContext(Dispatchers.IO) { scanOlderMessages(current, source) { saver.offer(it) } })
             }
             // Once, for the posts read by a build that kept their first media only.
             visible && current.mediaToRead.isNotEmpty() && scanningFlag.get() -> {
                 scanStatus = t(R.string.social_scan_media)
-                show(withContext(Dispatchers.IO) { readPostMedia(current, source) { SocialStore.save(context, it) } })
+                show(withContext(Dispatchers.IO) { readPostMedia(current, source) { saver.offer(it) } })
             }
             // Once, beside the history: v12's calls since v7 came, so its ids count from its newest post.
             visible && current.v12TailPending && scanningFlag.get() -> {
                 scanStatus = t(R.string.social_scan_history)
-                show(withContext(Dispatchers.IO) { readV12Tail(current, source) { SocialStore.save(context, it) } })
+                show(withContext(Dispatchers.IO) { readV12Tail(current, source) { saver.offer(it) } })
             }
             visible && !current.historyDone && scanningFlag.get() -> {
                 scanStatus = t(R.string.social_scan_history)
-                show(withContext(Dispatchers.IO) { scanOlderBlocks(current, source) { SocialStore.save(context, it) } })
+                show(withContext(Dispatchers.IO) { scanOlderBlocks(current, source) { saver.offer(it) } })
             }
             else -> {
                 scanNewOnce.set(false)

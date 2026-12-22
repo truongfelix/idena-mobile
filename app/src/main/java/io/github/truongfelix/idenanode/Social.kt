@@ -80,8 +80,11 @@ data class PostCall(
         .also { json -> if (moreMedia.isNotEmpty()) json.put("moreMedia", JSONArray(moreMedia.map { JSONArray().put(it.media).put(it.type) })) }
 
     companion object {
-        /** Inline media larger than this (base64 characters, about 1 MB) is not kept in the scan. */
-        const val MAX_INLINE_MEDIA = 1_400_000
+        /**
+         * The inline media of a post kept in the scan at most, all together (base64 characters, about 75 KB): the website
+         * puts at most 5 KB in a post and larger ones on IPFS.
+         */
+        const val MAX_INLINE_MEDIA = 100_000
 
         fun fromJson(json: JSONObject) = PostCall(
             hash = json.getString("hash"),
@@ -93,7 +96,8 @@ data class PostCall(
             replyTo = json.optString("replyTo"),
             channel = json.optString("channel"),
             hasMedia = json.optBoolean("hasMedia"),
-            media = json.optString("media"),
+            // A build before kept larger ones.
+            media = json.optString("media").takeIf { it.startsWith("ipfs://") || it.length <= MAX_INLINE_MEDIA }.orEmpty(),
             mediaType = json.optString("mediaType"),
             version = json.optString("version"),
             id = json.optLong("id"),
@@ -104,15 +108,23 @@ data class PostCall(
 
         /**
          * The media of a post, from its two lists: the first [MAX_POST_MEDIA], those without content left out (as the
-         * website's splitPostMedia). An inline one that is too large ([MAX_INLINE_MEDIA]) keeps its place, without its content.
+         * website's splitPostMedia). An inline one past [MAX_INLINE_MEDIA] keeps its place, without its content.
          */
-        private fun mediaOf(media: JSONArray, types: JSONArray): List<PostMedia> =
-            (0 until media.length()).asSequence()
+        private fun mediaOf(media: JSONArray, types: JSONArray): List<PostMedia> {
+            var room = MAX_INLINE_MEDIA
+            return (0 until media.length()).asSequence()
                 .map { PostMedia(media.optString(it), types.optString(it)) }
                 .filter { it.media.isNotEmpty() }
                 .take(MAX_POST_MEDIA)
-                .map { if (it.media.startsWith("ipfs://") || it.media.length <= MAX_INLINE_MEDIA) it else it.copy(media = "") }
+                .map {
+                    when {
+                        it.media.startsWith("ipfs://") -> it
+                        it.media.length > room -> it.copy(media = "")
+                        else -> it.also { room -= it.media.length }
+                    }
+                }
                 .toList()
+        }
 
         /**
          * The post of a makePost call of contract [version], from its first argument (hex of the JSON text
