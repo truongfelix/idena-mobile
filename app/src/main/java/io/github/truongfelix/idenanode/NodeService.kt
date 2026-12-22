@@ -210,6 +210,9 @@ class NodeService : Service() {
                 freezeHandled = true
                 thread(name = "node-freeze") { handleFreeze(silentFor) }
             }
+            if (status != null) {
+                runCatching { ValidationReminders.update(this@NodeService, status) }.onFailure { Log.w(TAG, "Validation reminder: $it") }
+            }
             val text = if (restarting) t(R.string.node_restarting_frozen) else notificationText(status, startPhase, NodeSettings.runningForMs(this@NodeService))
             handler.post {
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))

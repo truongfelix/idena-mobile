@@ -275,6 +275,8 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
     val noKey = if (!needsKeys) emptyList() else others.filter { model.messageKeys[it] == "" }
     val looking = needsKeys && others.any { it !in model.messageKeys }
     val reply = model.chatReplies[key]
+    val media = model.chatMedia[key]
+    val picker = rememberImagePicker { model.chatMedia[key] = ChatMedia(it) }
     val canWrite = canSend && noKey.isEmpty() && !looking && !isGroupKey(key)
     val pendingLikes = model.sending.sent.messageLikes
     // The message whose likes are shown by name.
@@ -375,6 +377,8 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                 }
                 looking -> Text(t(R.string.socialb_looking_up_keys), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (media != null && !isGroupKey(key)) ChatMediaBar(media, kind, picker) { if (it == null) model.chatMedia.remove(key) else model.chatMedia[key] = it }
+            picker.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (reply != null && !isGroupKey(key)) ReplyingTo(reply, names) { model.chatReplies.remove(key) }
             if (!isGroupKey(key)) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
@@ -382,6 +386,11 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                     onValueChange = { setDraft(it.take(MAX_MESSAGE)) },
                     modifier = Modifier.weight(1f).focusRequester(focus),
                     placeholder = { Text(t(R.string.socialb_message_placeholder)) },
+                    trailingIcon = {
+                        IconButton(onClick = picker::pick, enabled = !picker.preparing) {
+                            Icon(painterResource(R.drawable.ic_attach), contentDescription = t(R.string.chat_attach))
+                        }
+                    },
                     maxLines = 5,
                     shape = RoundedCornerShape(24.dp),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -390,7 +399,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                 // account's and leaves Requests ([conversations]); a send that fails leaves it there.
                 FilledIconButton(
                     onClick = { model.sendMessage(others, draft.trim(), key) },
-                    enabled = canWrite && draft.isNotBlank(),
+                    enabled = canWrite && (draft.isNotBlank() || media != null) && !picker.preparing,
                     modifier = Modifier.padding(bottom = 4.dp).size(SEND_BUTTON),
                 ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = t(R.string.common_send)) }
             }

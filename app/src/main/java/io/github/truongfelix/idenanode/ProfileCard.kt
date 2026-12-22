@@ -1,6 +1,10 @@
 package io.github.truongfelix.idenanode
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
@@ -16,6 +21,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -159,7 +166,7 @@ fun ProfileCard(state: ScreenState, people: Map<String, Person>, onChanged: () -
 /**
  * The validation: its date once, with the time left (to the minute within a day of it or while it runs,
  * [validationIsClose]), the period and the button that opens it while it runs, the identity's task, and the flips,
- * with "Make a flip" while some are missing.
+ * with "Make a flip" while some are missing; then the reminders' switch.
  */
 @Composable
 fun ValidationSection(status: NodeStatus) {
@@ -204,6 +211,36 @@ fun ValidationSection(status: NodeStatus) {
                 ) { Text(t(R.string.profile_make_flip)) }
             }
         }
+    }
+    if (running == null && start != null && ReminderPlan.of(status)?.takesPart == true) ReminderSwitch()
+}
+
+/** "Remind me": the notifications before the validation ([ValidationReminders]); says it when Android blocks them. */
+@Composable
+private fun ReminderSwitch() {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var on by remember { mutableStateOf(ValidationReminders.isOn(context)) }
+    var allowed by remember { mutableStateOf(true) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = ValidationReminders.allowed(context) }
+    // Read again when the user comes back from the phone's settings.
+    LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { allowed = ValidationReminders.allowed(context) } }
+    fun set(value: Boolean) {
+        on = value
+        ValidationReminders.setOn(context, value)
+        if (value && !allowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    Row(
+        Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = ::set),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(t(R.string.reminder_switch), style = MaterialTheme.typography.bodyMedium)
+            Text(t(R.string.reminder_switch_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (on && !allowed) Text(t(R.string.reminder_blocked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        Switch(checked = on, onCheckedChange = null)
     }
 }
 

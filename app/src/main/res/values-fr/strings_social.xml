@@ -172,7 +172,7 @@
     <string name="social_remove_image_button">✕ Le retirer</string>
     <string name="social_image_cost">environ %1$s iDNA</string>
     <string name="social_image_cost_unknown">des frais qui augmentent avec sa taille</string>
-    <string name="social_image_note">L\'image est stockée sur IPFS (une transaction storeToIpfs) : %1$s, en plus des frais de la publication. Elle est envoyée en WebP, sans les détails de la photo (lieu, appareil).</string>
+    <string name="social_image_note">L\'image est stockée sur IPFS (une transaction storeToIpfs) : %1$s, en plus des frais de la publication ou du message. Elle est envoyée en WebP, sans les détails de la photo (lieu, appareil).</string>
     <string name="social_text_on_ipfs_note">Le texte est stocké sur IPFS (une transaction storeToIpfs, moins chère que la publication pour les textes longs) et la publication contient son adresse. Il reste lisible tant que des nœuds IPFS le gardent.</string>
     <string name="social_preparing_image">Préparation de l\'image…</string>
     <string name="social_image_unusable">Ce fichier ne peut pas être utilisé : %1$s</string>
@@ -204,7 +204,7 @@
     <string name="social_record_limit_size">L\'enregistrement s\'est arrêté à sa limite : les %1$d Ko qu\'une note vocale peut contenir.</string>
     <string name="social_record_limit_time">L\'enregistrement s\'est arrêté à sa limite : %1$d minutes.</string>
     <string name="social_error_not_sound">ce fichier n\'est pas un son</string>
-    <string name="social_media_as_is_note">Il est stocké sur IPFS (une transaction storeToIpfs) : %1$s, en plus des frais de la publication. Le fichier est envoyé tel quel (%2$s) ; un fichier MP4 ou M4A est envoyé sans ses détails (lieu, appareil, titre), un autre garde les siens.</string>
+    <string name="social_media_as_is_note">Il est stocké sur IPFS (une transaction storeToIpfs) : %1$s, en plus des frais de la publication ou du message. Le fichier est envoyé tel quel (%2$s) ; un fichier MP4 ou M4A est envoyé sans ses détails (lieu, appareil, titre), un autre garde les siens.</string>
     <string name="social_media_still_instead">Trop volumineux pour être envoyé animé (%1$d Ko, au plus %2$d Ko) : il est envoyé en image fixe.</string>
     <string name="social_error_video_unreadable">ses parties ne peuvent pas être lues, donc le lieu où elle a été prise ne peut pas être retiré</string>
     <string name="social_error_media_format">seules les vidéos MP4 et WebM, et les sons MP3, M4A, Ogg et WebM, peuvent être envoyés</string>
@@ -374,4 +374,12 @@
     <string name="chat_message_actions">Aimer, répondre ou copier</string>
     <string name="chat_liked_already">Déjà aimé</string>
     <string name="chat_copy">Copier</string>
+    <string name="chat_attach">Ajouter une image ou une vidéo</string>
+    <string name="chat_media_private">Le fichier est chiffré : seules les personnes de la discussion peuvent l\'ouvrir.</string>
+    <string name="chat_media_public">Cette discussion est publique : tout le monde peut ouvrir le fichier.</string>
+    <string name="social_confirm_the_message">Le message</string>
+    <!-- A web address tapped in a post or a message (Links.kt). -->
+    <string name="link_title">Ouvrir ce lien ?</string>
+    <string name="link_warning">N\'importe qui peut publier un lien. Ne saisissez jamais votre clé ou votre mot de passe sur un site ouvert ainsi.</string>
+    <string name="link_open">Ouvrir</string>
 </resources>

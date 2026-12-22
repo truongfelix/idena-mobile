@@ -31,7 +31,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -175,8 +174,7 @@ fun MessageMedia(message: ChatMessage, ask: Boolean) {
 
 @Composable
 private fun PostText(text: String, style: TextStyle, maxLines: Int, selectable: Boolean) {
-    if (selectable) SelectionContainer { Text(text, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
-    else Text(text, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    if (selectable) SelectionContainer { LinkedText(text, style, maxLines) } else LinkedText(text, style, maxLines)
 }
 
 @Composable
@@ -342,7 +340,7 @@ fun MessageText(text: String, password: String, style: TextStyle, onText: (Strin
     if (cid == null) {
         if (text.startsWith("ipfs://")) Note(t(R.string.social_text_invalid_address)) else {
             SideEffect { onText(text) }
-            Text(text, style = style)
+            LinkedText(text, style)
         }
         return
     }
@@ -353,7 +351,7 @@ fun MessageText(text: String, password: String, style: TextStyle, onText: (Strin
             val opened = remember(state, password) { if (password.isEmpty()) String(state.bytes, Charsets.UTF_8) else decryptIpfsText(state.bytes, password) }
             if (opened == null) Note(t(R.string.social_text_locked)) else {
                 SideEffect { onText(opened) }
-                Text(opened, style = style)
+                LinkedText(opened, style)
             }
         }
         Fetched.Unavailable -> Unavailable(retry)

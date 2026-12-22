@@ -162,8 +162,8 @@ fun ReplyBar(model: SocialModel, post: SocialPost, canPost: Boolean) {
     }
 }
 
-/** The reply bar's line for its media: a picture's size, or a file's kind and weight. */
-private fun draftLabel(image: ImageDraft): String = if (!image.isAsIs) t(R.string.social_reply_image, image.chosen) else {
+/** A reply's or message's line for its media: a picture's size, or a file's kind and weight. */
+fun draftLabel(image: ImageDraft): String = if (!image.isAsIs) t(R.string.social_reply_image, image.chosen) else {
     val weight = kilobytes(image.bytes.size)
     when (kindOfType(image.type)) {
         MediaKind.VIDEO -> t(R.string.social_reply_video, weight)
@@ -191,7 +191,7 @@ private fun ReplyOptionsSheet(model: SocialModel, picker: ImagePicker, onDismiss
             Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (image != null) DraftImageChoice(model, image, picker.feePerGas)
+            if (image != null) DraftImageChoice(image, picker.feePerGas) { sending.draftImage = it }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t(R.string.social_long_text_on_ipfs), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = sending.textOnIpfs, onCheckedChange = { sending.textOnIpfs = it })

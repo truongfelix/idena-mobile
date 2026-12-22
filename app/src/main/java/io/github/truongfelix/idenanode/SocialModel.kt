@@ -342,6 +342,9 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
 
     /** By conversation key: the message the text being written answers (contract v7). */
     val chatReplies = mutableStateMapOf<String, ChatMessage>()
+
+    /** By conversation key: the picture or video the message being written carries. */
+    val chatMedia = mutableStateMapOf<String, ChatMedia>()
     private val pageStates = HashMap<SocialPage, PageState>()
     val profileTabs = mutableStateMapOf<String, ProfileTab>()
     val feedState = LazyListState()
@@ -624,16 +627,21 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         messageKeys[lower] = publicKey
     }
 
-    /** Sends [text] to [others] (lowercase) once each one's public key is known, answering the message picked ([chatReplies]). */
+    /**
+     * Sends [text] to [others] (lowercase) once each one's public key is known, with the media chosen ([chatMedia]) and
+     * answering the message picked ([chatReplies]).
+     */
     fun sendMessage(others: List<String>, text: String, conversation: String) {
         // The conversation's kind (contract v7): a public message is not encrypted and needs no key.
         val kind = kindOfConversation(conversation)
         val keys = others.map { messageKeys[it].orEmpty() }
         if (kind != KIND_PUBLIC && keys.any { it.isEmpty() }) return
         val answered = chatReplies[conversation]
-        sending.prepareMessage(others, keys, MessageBody(text, replyToMessageId = answered?.messageId?.toString().orEmpty()), kind) {
+        val media = chatMedia[conversation]
+        sending.prepareMessage(others, keys, MessageBody(text, replyToMessageId = answered?.messageId?.toString().orEmpty()), kind, media = media) {
             chatDrafts.remove(conversation)
             if (chatReplies[conversation] == answered) chatReplies.remove(conversation)
+            if (chatMedia[conversation] === media) chatMedia.remove(conversation)
         }
     }
 

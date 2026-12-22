@@ -125,7 +125,7 @@ fun Editor(model: SocialModel, draft: Draft, canPost: Boolean) {
         imageNote?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         voice.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         if (image != null) {
-            DraftImageChoice(model, image, feePerGas)
+            DraftImageChoice(image, feePerGas) { model.sending.draftImage = it }
             Pill(t(R.string.social_remove_image_button), enabled = true) { model.sending.draftImage = null }
         }
         if (model.sending.textOnIpfs) TextOnIpfsNote()
@@ -140,9 +140,9 @@ fun Editor(model: SocialModel, draft: Draft, canPost: Boolean) {
     }
 }
 
-/** The draft's picture as it will be posted, its sizes (each with its weight) and what storing it costs. */
+/** The draft's picture as it will be sent, its sizes (each with its weight; [onChange] takes the one chosen) and what storing it costs. */
 @Composable
-fun DraftImageChoice(model: SocialModel, image: ImageDraft, feePerGas: BigDecimal?) {
+fun DraftImageChoice(image: ImageDraft, feePerGas: BigDecimal?, onChange: (ImageDraft) -> Unit) {
     val cost = feePerGas?.let { t(R.string.social_image_cost, fee(storeToIpfsFeeEstimate(it, image.bytes.size))) } ?: t(R.string.social_image_cost_unknown)
     if (image.isAsIs) {
         DraftFile(image)
@@ -156,7 +156,7 @@ fun DraftImageChoice(model: SocialModel, image: ImageDraft, feePerGas: BigDecima
         image.sizes.forEach { (side, bytes) ->
             FilterChip(
                 selected = side == image.chosen,
-                onClick = { model.sending.draftImage = image.copy(chosen = side) },
+                onClick = { onChange(image.copy(chosen = side)) },
                 label = { Text("$side px · ${kilobytes(bytes.size)}") },
             )
         }
@@ -209,7 +209,11 @@ private val PREPARING_IMAGE: String
     get() = t(R.string.social_preparing_image)
 
 @Composable
-fun rememberImagePicker(model: SocialModel): ImagePicker {
+fun rememberImagePicker(model: SocialModel): ImagePicker = rememberImagePicker { model.sending.draftImage = it }
+
+/** An [ImagePicker] giving what was chosen to [onPicked] (a message's media, [ChatMedia]). */
+@Composable
+fun rememberImagePicker(onPicked: (ImageDraft) -> Unit): ImagePicker {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     lateinit var picker: ImagePicker
@@ -219,7 +223,7 @@ fun rememberImagePicker(model: SocialModel): ImagePicker {
         scope.launch {
             withContext(Dispatchers.Default) { runCatching { pickMedia(context, uri, audio) } }
                 .onSuccess {
-                    model.sending.draftImage = it
+                    onPicked(it)
                     picker.note = null
                 }
                 .onFailure { picker.note = t(R.string.social_image_unusable, "${it.message}") }
