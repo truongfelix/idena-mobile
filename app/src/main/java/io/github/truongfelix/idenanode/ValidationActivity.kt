@@ -389,7 +389,7 @@ private fun RealSession(
             onNoticeShown = { if (sentBeforeNotice) scope.launch(Dispatchers.IO) { runCatching { NodeSettings.sentBeforeNoticeSeenFile(context, epoch).createNewFile() } } },
             warning = when (warning) {
                 null -> null
-                CeremonyWarning.WrongClock -> t(R.string.status_wrong_clock)
+                CeremonyWarning.WrongClock -> t(R.string.validation_wrong_clock)
                 CeremonyWarning.NoPeers -> t(R.string.status_no_peers)
                 CeremonyWarning.Syncing -> t(R.string.status_syncing)
             },

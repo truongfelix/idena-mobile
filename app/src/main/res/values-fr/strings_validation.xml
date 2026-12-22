@@ -102,6 +102,7 @@
     <string name="validation_title">Validation</string>
     <string name="validation_short_starts_at">La session courte commence le %1$s (%2$s).</string>
     <string name="validation_keep_open">Gardez cet écran ouvert : la session s\'ouvre d\'elle-même. Les flips se chargent en attendant.</string>
+    <string name="validation_wrong_clock">Heure du téléphone fausse</string>
     <string name="validation_no_peers">Votre nœud n\'a aucune connexion : vérifiez la connexion internet du téléphone.</string>
     <string name="validation_flips_ready">Flips prêts : %1$d sur %2$d</string>
     <string name="validation_sending">Envoi des réponses…</string>
