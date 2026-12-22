@@ -159,9 +159,10 @@
     <string name="socialb_liked_line">"%1$s Liked %2$s  ·  %3$s"</string>
     <string name="socialb_tipped_line">"🪙 Tipped %1$s iDNA to %2$s  ·  %3$s"</string>
     <string name="profile_title">Profile</string>
-    <string name="profile_no_key">No key yet: create or import one in the Key card, further down.</string>
     <string name="profile_switch_sync_on">Switch sync on to read the identity from the node.</string>
     <string name="profile_identity_after_sync">Identity and age: after sync</string>
+    <string name="profile_full_address">Show the whole address</string>
+    <string name="profile_short_address">Show the short address</string>
     <string name="profile_identity">Identity</string>
     <string name="profile_age">Age</string>
     <plurals name="profile_n_epochs">
@@ -171,7 +172,7 @@
     <string name="profile_values_synced_block">Values are those of the synced block; they are current once the sync is done.</string>
     <string name="profile_my_flips">My flips</string>
     <string name="profile_practice_validation">Practice validation</string>
-    <string name="profile_history">History</string>
+    <string name="profile_history">Past validations</string>
     <string name="profile_my_ads">My ads</string>
     <string name="profile_validation_now">Validation · now</string>
     <string name="profile_next_validation">Next validation</string>

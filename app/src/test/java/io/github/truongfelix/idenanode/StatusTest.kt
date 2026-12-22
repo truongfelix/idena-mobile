@@ -116,4 +116,28 @@ class StatusTest {
         assertTrue(validationIsClose(ceremony + Duration.ofMinutes(5), Instant.parse("2026-10-09T15:00:00Z"), "LongSession"))
         assertFalse("the period is not known yet", validationIsClose(ceremony - Duration.ofDays(2), null, ""))
     }
+
+    @Test
+    fun theDotHasAWordAsSoonAsAllIsNotWell() {
+        assertNull(dotWord(running))
+        assertEquals("Off", dotWord(running.copy(syncEnabled = false)))
+        assertEquals("Off", dotWord(running.copy(syncEnabled = false, hasKey = false)))
+        assertEquals("Problem", dotWord(running.copy(startError = "no space")))
+        assertEquals("Problem", dotWord(running.copy(node = null)))
+        assertEquals("Starting", dotWord(running.copy(node = null, runningForMs = 30_000)))
+        assertEquals("Connecting", dotWord(running.copy(node = synced.copy(peers = 0), runningForMs = 60_000)))
+        assertEquals("Sync 82%", dotWord(running.copy(node = synced.copy(syncing = true, currentBlock = 8_200, highestBlock = 10_000))))
+        assertEquals("Sync", dotWord(running.copy(node = synced.copy(syncing = true, currentBlock = 0, highestBlock = 0))))
+        // The headers are all there, the state is not.
+        assertEquals("Sync", dotWord(running.copy(node = synced.copy(syncing = true, chainBlock = 100, currentBlock = 9_900, highestBlock = 10_000))))
+        assertEquals("Behind", dotWord(running.copy(node = synced.copy(headTime = 1_000), nowSeconds = 1_000 + STALE_HEAD_SECONDS + 1)))
+        assertEquals("To fix", dotWord(running.copy(backgroundIssue = "battery saver on")))
+    }
+
+    @Test
+    fun aSilentNodeIsSlowNotSyncedNorGone() {
+        assertEquals(BarState(Health.Warn, "The node is slow to answer"), nodeBarState(running.copy(silent = true)))
+        assertEquals("Slow", dotWord(running.copy(silent = true)))
+        assertEquals("Off", dotWord(running.copy(silent = true, syncEnabled = false)))
+    }
 }

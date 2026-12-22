@@ -62,10 +62,11 @@ fun SocialSettingsView(model: SocialModel, modifier: Modifier = Modifier) {
 
 /**
  * ⚙ on the account's own profile (B-79): Edit your public profile ([onEdit], the profiles contract), Name on this
- * phone ([onName]) and Social settings.
+ * phone ([onName]), the Identity page ([LocalOpenIdentity]) and Social settings.
  */
 @Composable
 fun OwnProfileMenu(onEdit: (() -> Unit)?, onName: () -> Unit, onSettings: () -> Unit) {
+    val openIdentity = LocalOpenIdentity.current
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, Modifier.size(40.dp)) {
@@ -76,6 +77,7 @@ fun OwnProfileMenu(onEdit: (() -> Unit)?, onName: () -> Unit, onSettings: () -> 
                 DropdownMenuItem(text = { Text(t(R.string.social_edit_public_profile)) }, onClick = { open = false; it() })
             }
             DropdownMenuItem(text = { Text(t(R.string.social_name_on_phone)) }, onClick = { open = false; onName() })
+            openIdentity?.let { DropdownMenuItem(text = { Text(t(R.string.social_open_identity)) }, onClick = { open = false; it() }) }
             DropdownMenuItem(text = { Text(t(R.string.social_settings_title)) }, onClick = { open = false; onSettings() })
         }
     }

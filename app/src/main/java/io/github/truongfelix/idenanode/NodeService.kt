@@ -316,7 +316,7 @@ class NodeService : Service() {
     }
 
     companion object {
-        /** The extra of the notification's tap: [MainActivity] opens the node panel. */
+        /** The extra of the notification's tap: [MainActivity] opens the Node page. */
         const val EXTRA_SHOW_NODE = "showNode"
         private const val TAG = "IdenaNode"
         private const val CHANNEL_ID = "node_status"
@@ -377,7 +377,7 @@ class NodeService : Service() {
                         Thread.sleep(1_000)
                     }
                     // From the background, Android lets the app start the node only while its battery
-                    // optimization is off (the Node card says so otherwise).
+                    // optimization is off (the Node page says so otherwise).
                     runCatching { start(app) }.onFailure { Log.w(TAG, "Node restart: $it") }
                 } finally {
                     done()

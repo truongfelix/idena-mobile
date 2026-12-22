@@ -47,7 +47,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * My ads, opened from the Profile card: the ads this identity makes, each with its stage and its one next step
+ * My ads, opened from the Identity page: the ads this identity makes, each with its stage and its one next step
  * (MyAds.kt): a draft goes to review, an approved ad is shown, a shown ad gets more burns. + New opens the form.
  */
 class MyAdsActivity : AppActivity() {

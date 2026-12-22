@@ -66,11 +66,11 @@ sealed interface RouterPortState {
 
 /**
  * Runs the Router port row in the app's process: reads the forwarding of the node's port on a router found
- * before, else asks the node process to look for the router ([RouterSearch]: up to ~16 min, on the Node tab when
+ * before, else asks the node process to look for the router ([RouterSearch]: up to ~16 min, on the Node page when
  * none was looked for in the last hours, and on request) and follows that search; opens or closes the forwarding
  * at the user's request. The node process keeps the opening afterwards ([RouterPortUpkeep]).
  */
-/** How long after a search the Node tab starts another by itself; "Search again" starts one at any time. */
+/** How long after a search the Node page starts another by itself; "Search again" starts one at any time. */
 const val SEARCH_AGAIN_MS = 6 * 3_600_000L
 
 class RouterPortModel(private val context: Context) {

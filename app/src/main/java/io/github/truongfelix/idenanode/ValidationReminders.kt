@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
  * The reminders of the validation: a day, an hour and ten minutes before it, saying what is not ready (the node off or
  * syncing, flips missing). The node's service keeps what it last read ([ReminderPlan]); an alarm of Android then rings
  * whether the node runs or not, wakes the phone and asks the node again. A restart of the phone, which forgets alarms,
- * sets them again. On unless switched off in the identity's panel; only for an identity that can take part.
+ * sets them again. On unless switched off on the Identity page; only for an identity that can take part.
  */
 
 /** When a reminder shows, [before] the validation; in their order in time. */
@@ -98,6 +98,9 @@ object ValidationReminders {
     private const val CHANNEL_ID = "validation"
     private const val NOTIFICATION_ID = 5
     const val ACTION_REMIND = "io.github.truongfelix.idenanode.REMIND_VALIDATION"
+
+    /** The extra of the notification's tap: [MainActivity] opens the Identity page, with the validation and the flips. */
+    const val EXTRA_SHOW_IDENTITY = "showIdentity"
 
     /** How long the node may take to answer: Android gives an alarm's receiver about ten seconds. */
     private const val NODE_ANSWER_MS = 6_000L
@@ -211,7 +214,7 @@ object ValidationReminders {
         channel.setShowBadge(false)
         manager.createNotificationChannel(channel)
         val open = PendingIntent.getActivity(
-            context, 5, Intent(context, MainActivity::class.java).putExtra(NodeService.EXTRA_SHOW_NODE, true),
+            context, 5, Intent(context, MainActivity::class.java).putExtra(EXTRA_SHOW_IDENTITY, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val at = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(plan.start)

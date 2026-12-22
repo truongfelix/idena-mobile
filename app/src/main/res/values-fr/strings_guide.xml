@@ -8,9 +8,11 @@
     <string name="guide_row_download">Téléchargement du réseau</string>
     <string name="guide_row_blocks">Rattrapage des derniers blocs</string>
     <string name="guide_download_why">Votre téléphone ne télécharge pas chaque bloc depuis le début : il télécharge les en-têtes des blocs, puis le dernier état du réseau (un instantané) depuis un autre nœud.</string>
-    <string name="guide_account">Pour utiliser Idena, créez ou importez un compte dans l\'onglet du nœud. Ne perdez jamais votre clé privée : personne d\'autre que vous ne la détient, et personne ne peut la retrouver pour vous.</string>
-    <string name="guide_start">La synchronisation est coupée : le nœud ne tourne pas, rien n\'est lu. Activez Sync en haut de l\'écran.</string>
-    <string name="guide_open_panel">Ouvrir l\'onglet du nœud</string>
+    <string name="guide_account">Pour utiliser Idena, créez ou importez un compte. Ne perdez jamais votre clé privée : personne d\'autre que vous ne la détient, et personne ne peut la retrouver pour vous.</string>
+    <string name="guide_start">La synchronisation est coupée : le nœud ne tourne pas, rien n\'est lu.</string>
+    <string name="guide_make_account">Créer ou importer un compte</string>
+    <string name="guide_turn_on">Activer la synchronisation</string>
+    <string name="guide_open_node">Ouvrir la page Nœud</string>
     <string name="guide_sync_off">Synchronisation coupée</string>
     <string name="guide_could_not_start">Le nœud n\'a pas pu démarrer : %1$s</string>
     <string name="guide_reading">À jour. Votre fil se remplit à mesure que le réseau est lu : les publications les plus récentes d\'abord.</string>
@@ -20,7 +22,7 @@
     <string name="guide_snapshot_long">Il attend depuis %1$d minutes : vos connexions ne proposent pas encore l\'état. Il continue tout seul ; plus de connexions aident (Wi-Fi, appli ouverte).</string>
     <string name="guide_catches_up">Le nœud s\'arrête quand le téléphone dort ou quand Android arrête l\'appli : il rattrape les blocs faits entre-temps dès qu\'il tourne à nouveau.</string>
     <string name="guide_background">Gardez l\'appli ouverte pendant la première synchronisation : Android peut arrêter le nœud écran éteint. Ces réglages le laissent tourner en arrière-plan.</string>
-    <string name="guide_priority_peers">Pour un accès prioritaire, ajoutez des nœuds de confiance dans Connexions directes (Paramètres avancés, dans l\'onglet du nœud) et échangez vos codes de nœud : votre propre nœud qui tourne à la maison 24 h/24 (l\'appli Idena pour ordinateur, son port de routeur ouvert), ou un validateur du réseau en qui vous avez confiance.</string>
+    <string name="guide_priority_peers">Pour un accès prioritaire, ajoutez des nœuds de confiance dans Connexions directes (Paramètres avancés du nœud) et échangez vos codes de nœud : votre propre nœud qui tourne à la maison 24 h/24 (l\'appli Idena pour ordinateur, son port de routeur ouvert), ou un validateur du réseau en qui vous avez confiance.</string>
     <string name="guide_good_to_know">Bon à savoir</string>
     <string name="guide_tip_first_start">Le premier démarrage prend du temps.</string>
     <string name="guide_tip_wifi_home">Une bonne habitude : synchronisez à la maison en Wi-Fi. Dehors, le nœud n\'a alors que les derniers blocs à rattraper.</string>
@@ -38,7 +40,7 @@
     <string name="validator_how_open">Comment devenir validateur</string>
     <string name="validator_identity">Les validateurs ont une identité Idena : une par personne, et anonyme : ni nom réel, ni pièce d\'identité. Elle prouve seulement qu\'un humain unique la détient.</string>
     <string name="validator_step_invite">1. Obtenez une invitation d\'un membre validé : demandez à quelqu\'un que vous connaissez, ou dans les discussions de la communauté.</string>
-    <string name="validator_step_activate">2. Activez-la dans l\'onglet du nœud (Activer un code d\'invitation) : votre compte devient candidat.</string>
+    <string name="validator_step_activate">2. Activez-la sur la page Identité (Activer un code d\'invitation) : votre compte devient candidat.</string>
     <string name="validator_step_validation">3. Participez à la prochaine validation : à une date fixée, tout le monde résout en même temps de courtes énigmes en images, pendant quelques minutes. La réussir valide votre identité.</string>
     <string name="validator_step_earn">4. Une identité validée gagne des iDNA à chaque validation, et tant que son nœud est en ligne (minage).</string>
     <string name="sync_switch_description">Sync</string>

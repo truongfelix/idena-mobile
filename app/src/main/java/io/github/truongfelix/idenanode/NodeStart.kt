@@ -13,7 +13,7 @@ import java.io.RandomAccessFile
  * node's log tells (output.log in its folder).
  */
 
-/** The step of a start, as the status bar, the Node card and the notification name it. */
+/** The step of a start, as the Node page, the menu and the notification name it. */
 enum class StartPhase(@StringRes private val labelId: Int) {
     Starting(R.string.node_phase_starting),
     Opening(R.string.node_phase_opening),

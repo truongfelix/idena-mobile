@@ -1,10 +1,11 @@
 package io.github.truongfelix.idenanode
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
 import androidx.activity.compose.setContent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,37 +44,47 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * The History screen, opened from the Profile card: the ceremonies (with each recorded validation report), the
+ * The History screen, opened from the Identity (its ceremonies), Wallet (its transactions) and Node (its mining) pages: the ceremonies (with each recorded validation report), the
  * transactions and the mining rewards of the account, all from the app's own node.
  */
 class HistoryActivity : AppActivity() {
+    companion object {
+        private const val EXTRA_TAB = "tab"
+
+        /** Opens the History on [tab]. */
+        fun open(context: Context, tab: HistoryTab) =
+            context.startActivity(Intent(context, HistoryActivity::class.java).putExtra(EXTRA_TAB, tab.name))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val first = HistoryTab.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_TAB) } ?: HistoryTab.Ceremonies
         setContent {
             AppTheme {
                 Scaffold { padding ->
-                    HistoryScreen(onClose = { finish() }, modifier = Modifier.padding(padding))
+                    HistoryScreen(first, onClose = { finish() }, modifier = Modifier.padding(padding))
                 }
             }
         }
     }
 }
 
-private enum class HistoryTab(@StringRes val title: Int) {
+/** The History's lists. */
+enum class HistoryTab(@StringRes val title: Int) {
     Ceremonies(R.string.wallet_history_tab_ceremonies),
     Transactions(R.string.wallet_history_tab_transactions),
     Mining(R.string.wallet_history_tab_mining),
@@ -84,8 +95,9 @@ private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.
 private fun readHistory(context: Context): IdentityHistory =
     parseIdentityHistory(rpc(context).call("dna_identityHistory", readTimeoutMs = 30_000) as JSONObject)
 
-private fun readTransactions(context: Context, address: String, token: String?): Pair<List<HistoryTx>, String?> {
-    val args = JSONObject().put("address", address).put("count", 30)
+/** [count] transactions of [address], the newest first, from [token] on; and the next page's token. */
+internal fun readTransactions(context: Context, address: String, token: String?, count: Int = 30): Pair<List<HistoryTx>, String?> {
+    val args = JSONObject().put("address", address).put("count", count)
     if (token != null) args.put("token", token)
     return parseTransactions(rpc(context).call("bcn_transactions", JSONArray().put(args), readTimeoutMs = 30_000) as? JSONObject)
 }
@@ -99,9 +111,9 @@ private fun amount(value: BigDecimal): String = value.setScale(4, RoundingMode.D
 private fun points(value: Double): String = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
 
 @Composable
-fun HistoryScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun HistoryScreen(first: HistoryTab, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var tab by rememberSaveable { mutableStateOf(HistoryTab.Ceremonies) }
+    var tab by rememberSaveable { mutableStateOf(first) }
     var state by remember { mutableStateOf<Result<IdentityHistory>?>(null) }
     var reads by remember { mutableIntStateOf(0) }
     LaunchedEffect(reads) { state = withContext(Dispatchers.IO) { runCatching { readHistory(context) } } }

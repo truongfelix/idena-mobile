@@ -46,7 +46,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 
 /**
- * The Oracle votings screen, opened from the Profile card: the votings of the identity's committees (to vote in,
+ * The Oracle votings screen, opened from the Identity page: the votings of the identity's committees (to vote in,
  * ongoing, closed), every voting, and the identity's own (created or voted in), from the app's own node; a voting
  * opens on its own screen, where the identity votes, and + New opens the New voting form.
  */

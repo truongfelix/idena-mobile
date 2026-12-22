@@ -62,9 +62,6 @@ enum class WelcomeChoice { CreateAccount, ImportKey, LookAround }
 /** Whether the welcome shows: only without a key on the phone, and until it was [finished] once. */
 fun welcomeDue(hasKey: Boolean, finished: Boolean): Boolean = !hasKey && !finished
 
-/** Whether the node panel is open when the main screen first shows: without a key, unless the person looks around. */
-fun panelOpenAtStart(hasKey: Boolean, choice: WelcomeChoice?): Boolean = !hasKey && choice != WelcomeChoice.LookAround
-
 /** Remembers that the welcome was finished, in a small file as [NodeSettings]. */
 object Welcome {
     private fun finishedFile(context: Context) = File(context.filesDir, "welcome_finished")

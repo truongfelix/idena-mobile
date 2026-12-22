@@ -161,12 +161,12 @@ fun GuideHint.text(stepMinutes: Long): String = when (this) {
 
 /**
  * The guide as a card: its four rows (done ✓, the current one with its progress, the next ones), the explanations
- * of the current step, the way to act (the node panel for the account, the Sync switch and Direct peers, the
- * background settings, [BackgroundSettings], when Android may stop the node), then what is good to know: sync at home
+ * of the current step, the way to act (the Identity page for the account, [onSync], the Node page when it could not
+ * start, the advanced settings for Direct peers, the background settings, [BackgroundSettings], when Android may stop the node), then what is good to know: sync at home
  * on Wi-Fi, the network grows faster with more people, and validators earn iDNA.
  */
 @Composable
-fun SyncGuideCard(guide: SyncGuide, state: ScreenState, stepMinutes: Long, onOpenPanel: () -> Unit, modifier: Modifier = Modifier) {
+fun SyncGuideCard(guide: SyncGuide, state: ScreenState, stepMinutes: Long, onSync: () -> Unit, onPage: (AppPage) -> Unit, modifier: Modifier = Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(t(R.string.guide_title), style = MaterialTheme.typography.titleMedium)
@@ -194,17 +194,19 @@ fun SyncGuideCard(guide: SyncGuide, state: ScreenState, stepMinutes: Long, onOpe
         when (guide.step) {
             GuideStep.Account -> {
                 Text(t(R.string.guide_account), style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = onOpenPanel) { Text(t(R.string.guide_open_panel)) }
+                Button(onClick = { onPage(AppPage.Identity) }) { Text(t(R.string.guide_make_account)) }
             }
-            GuideStep.Start -> {
+            GuideStep.Start -> if (state.startError == null) {
                 Text(t(R.string.guide_start), style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = onOpenPanel) { Text(t(R.string.guide_open_panel)) }
+                Button(onClick = onSync) { Text(t(R.string.guide_turn_on)) }
+            } else {
+                Button(onClick = { onPage(AppPage.Node) }) { Text(t(R.string.guide_open_node)) }
             }
             GuideStep.Reading -> Text(t(R.string.guide_reading), style = MaterialTheme.typography.bodyMedium)
             else -> Unit
         }
         guide.hints.filter { it != GuideHint.Background }.forEach { Text(it.text(stepMinutes), style = MaterialTheme.typography.bodyMedium) }
-        if (GuideHint.PriorityPeers in guide.hints) OutlinedButton(onClick = onOpenPanel) { Text(t(R.string.guide_open_panel)) }
+        if (GuideHint.PriorityPeers in guide.hints) OutlinedButton(onClick = { onPage(AppPage.Advanced) }) { Text(t(R.string.node_advanced_open)) }
         if (GuideHint.Background in guide.hints) {
             Text(GuideHint.Background.text(stepMinutes), style = MaterialTheme.typography.bodyMedium)
             BackgroundSettings(state)

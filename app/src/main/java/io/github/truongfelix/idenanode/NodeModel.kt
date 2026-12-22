@@ -5,21 +5,22 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.PowerManager
 import android.os.SystemClock
-import java.time.Duration
-import java.time.Instant
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.truongfelix.idenanode.go.mobile.Mobile
+import java.net.ConnectException
+import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** What the Node tab shows, refreshed every few seconds while the app is shown. */
+/** What the menu and its pages show, refreshed every few seconds while the app is shown. */
 data class ScreenState(
     val syncEnabled: Boolean = false,
     val hasKey: Boolean = false,
@@ -38,6 +39,8 @@ data class ScreenState(
     val startPhase: StartPhase? = null,
     /** What the node says it does while it syncs (bcn_syncing's message); empty for nothing. */
     val nodeMessage: String = "",
+    /** The node missed the last read or two ([isShortGap]): [status] is the one before. */
+    val silent: Boolean = false,
     /** The Advanced settings chosen by the user, and those of the node's last start. */
     val options: NodeOptions = NodeOptions(),
     val runningOptions: RunningOptions = RunningOptions(),
@@ -48,20 +51,28 @@ data class ScreenState(
 }
 
 /**
- * The node as the app shows it, for the Node tab and the title row's status bar (both tabs): on the Node
- * tab everything it shows every 3 s; on the Social tab only the title row's sync, peers and head block (three
- * calls) every 5 s. Nothing while the app is hidden.
+ * The node as the app shows it, for the menu, its pages and the title row's dot: while the menu or a page shows,
+ * everything every 3 s; on Social only the title row's sync, peers and head block (three calls) every 5 s. Nothing while the app is hidden.
  */
 class NodeModel(private val context: Context) {
-    var state by mutableStateOf(ScreenState())
+    // The key and the switch from the start: the screen never says "no account" to someone who has one.
+    var state by mutableStateOf(ScreenState(syncEnabled = NodeSettings.isSyncEnabled(context), hasKey = NodeSettings.hasKey(context)))
         private set
 
     /** The node at the last read; null when it did not answer. */
     var view by mutableStateOf<NodeView?>(null)
         private set
 
-    /** Whether the Node tab is shown: then everything is read. */
+    /** Whether the menu or one of its pages is shown: then everything is read. */
     var nodeTabVisible by mutableStateOf(true)
+
+    // When the node last answered a read ([SystemClock.elapsedRealtime]); null: never since its start or another key.
+    private var answeredAt: Long? = null
+    // The account imported last ([keyReplaced]), and the one the node must answer for: another's answer is not shown.
+    private var imported: String? = null
+    private var expected: String? = null
+    // Grows when the person changes something: a read begun before does not undo it.
+    private var changes = 0
 
     private val chainRate = SyncRate()
     private val headerRate = SyncRate()
@@ -92,23 +103,29 @@ class NodeModel(private val context: Context) {
                 parseValidationTime(it.nextValidation)?.let { start -> Duration.between(Instant.now(), start) < Duration.ofMinutes(10) } == true
         } == true
 
-    /** The title row's status bar. */
-    val bar: BarState
-        get() = nodeBarState(
-            NodeBarInput(
-                syncEnabled = state.syncEnabled,
-                hasKey = state.hasKey,
-                startError = state.startError,
-                node = view,
-                runningForMs = state.runningForMs,
-                speed = view?.let { stepSpeed(it.syncStep(chainMoving)) },
-                backgroundIssue = backgroundIssue(state.ignoringBatteryOptimizations),
-                chainMoving = chainMoving,
-                nowSeconds = System.currentTimeMillis() / 1000,
-                startPhase = state.startPhase,
-                nodeMessage = state.nodeMessage,
-            ),
+    private val barInput: NodeBarInput
+        get() = NodeBarInput(
+            syncEnabled = state.syncEnabled,
+            hasKey = state.hasKey,
+            startError = state.startError,
+            node = view,
+            runningForMs = state.runningForMs,
+            speed = view?.let { stepSpeed(it.syncStep(chainMoving)) },
+            backgroundIssue = backgroundIssue(state.ignoringBatteryOptimizations),
+            chainMoving = chainMoving,
+            nowSeconds = System.currentTimeMillis() / 1000,
+            startPhase = state.startPhase,
+            nodeMessage = state.nodeMessage,
+            silent = state.silent,
         )
+
+    /** The node's state in one line. */
+    val bar: BarState
+        get() = nodeBarState(barInput)
+
+    /** The word beside the title row's dot; null when all is well. */
+    val dotWord: String?
+        get() = dotWord(barInput)
 
     /** What the newcomer's guide in Social reads ([syncGuide]). */
     fun guideInput(): GuideInput {
@@ -128,9 +145,16 @@ class NodeModel(private val context: Context) {
         )
     }
 
-    /** Reads everything the Node tab shows. */
+    /** Reads everything the menu and its pages show. */
     suspend fun refresh() {
-        val next = withContext(Dispatchers.IO) { readState(context) }
+        val begun = changes
+        val next = withContext(Dispatchers.IO) { readState(context, state.status, answeredAt, expected) }
+        if (begun != changes) return
+        if (next.silent) {
+            state = next.copy(blocksPerSecond = state.blocksPerSecond, headersPerSecond = state.headersPerSecond)
+            return
+        }
+        if (next.status != null) answeredAt = SystemClock.elapsedRealtime()
         state = withRates(next, next.status?.takeIf { it.syncing }?.let { it.stateBlock to it.currentBlock })
         view = next.status?.let {
             NodeView(
@@ -142,11 +166,12 @@ class NodeModel(private val context: Context) {
 
     /** Reads what the title row shows: the app's files, then the node's sync and peers. */
     private suspend fun refreshBar() {
+        val begun = changes
         val (local, node) = withContext(Dispatchers.IO) {
             val local = readLocal(context, state)
             val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
             var message = ""
-            val node = runCatching {
+            val answer = runCatching {
                 val sync = rpc.call("bcn_syncing") as JSONObject
                 message = sync.optString("message")
                 val peers = (rpc.call("net_peers") as? JSONArray)?.length() ?: 0
@@ -156,10 +181,20 @@ class NodeModel(private val context: Context) {
                     validation = false, wrongTime = sync.optBoolean("wrongTime"),
                     chainBlock = head.optLong("height"), headTime = head.optLong("timestamp").takeIf { it > 0 },
                 )
-            }.getOrNull()
-            val startPhase = if (node == null && local.syncEnabled) readStartPhase(context, rpc) else null
-            local.copy(startPhase = startPhase, nodeMessage = message) to node
+            }
+            val node = answer.getOrNull()?.takeIf { local.syncEnabled }
+            val silent = node == null && isShortGap(missedRead(local, answer.exceptionOrNull(), answeredAt))
+            val startPhase = if (node == null && !silent && local.syncEnabled) readStartPhase(context, rpc) else null
+            // The status stays until the next full read, unless the node is off or gone.
+            val status = local.status?.takeIf { node != null || silent }
+            local.copy(status = status, startPhase = startPhase, nodeMessage = message, silent = silent) to node
         }
+        if (begun != changes) return
+        if (local.silent) {
+            state = local
+            return
+        }
+        if (node != null) answeredAt = SystemClock.elapsedRealtime()
         state = withRates(local, node?.takeIf { it.syncing }?.let { (it.chainBlock ?: it.currentBlock) to it.currentBlock })
         view = node
     }
@@ -170,7 +205,35 @@ class NodeModel(private val context: Context) {
 
     /** The Sync switch was turned: the screen follows before the next read. */
     fun syncChanged(enabled: Boolean) {
-        state = state.copy(syncEnabled = enabled, startError = null)
+        changes++
+        state = if (enabled) {
+            state.copy(syncEnabled = true, startError = null)
+        } else {
+            state.copy(
+                syncEnabled = false, startError = null, silent = false, startPhase = null,
+                status = null, keyAddress = imported ?: state.status?.address ?: state.keyAddress,
+            )
+        }
+        if (enabled) return
+        view = null
+        answeredAt = null
+        // Its next start reads the phone's key.
+        expected = imported
+    }
+
+    /**
+     * The node's key is now that of [address] (null when it could not be read): nothing of the account before shows any
+     * more, unless the node [keeps] running with it until its next start (during a validation).
+     */
+    fun keyReplaced(address: String?, keeps: Boolean) {
+        changes++
+        imported = address
+        expected = address.takeUnless { keeps }
+        if (!keeps) {
+            state = state.copy(hasKey = true, status = null, silent = false, keyAddress = address)
+            view = null
+            answeredAt = null
+        }
     }
 
     /** Another Advanced setting was chosen: the screen follows before the next read. */
@@ -180,14 +243,15 @@ class NodeModel(private val context: Context) {
 
     suspend fun run(lifecycle: Lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            // Closed, the panel still reads everything once a minute, every 5 s from 10 minutes before the
+            // On Social, still reads everything once a minute, every 5 s from 10 minutes before the
             // validation to its end: the title row tells of the flips to make and opens the validation.
             var lastFull = 0L
             while (true) {
                 val now = SystemClock.elapsedRealtime()
                 if (nodeTabVisible || validationNear || now - lastFull >= 60_000) {
                     refresh()
-                    lastFull = now
+                    // A missed read is tried again at the next turn.
+                    if (!state.silent) lastFull = now
                     delay(if (nodeTabVisible) 3_000 else 5_000)
                 } else {
                     refreshBar()
@@ -215,32 +279,50 @@ private class SyncRate {
     }
 }
 
-private fun readState(context: Context): ScreenState {
-    val hasKey = NodeSettings.hasKey(context)
+/** Everything, with [last], the status before, through a short gap ([shownStatus]). */
+private fun readState(context: Context, last: NodeStatus?, lastAt: Long?, expected: String?): ScreenState {
     val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
-    val status = try {
-        rpc.status()
-    } catch (e: Exception) {
-        null
-    }
-    val local = readLocal(context, ScreenState(status = status, nodeMessage = status?.message.orEmpty()))
+    val answer = runCatching { rpc.status() }
+    val read = answer.getOrNull()
+    val local = readLocal(context, ScreenState(nodeMessage = read?.message.orEmpty()))
+    val gap = read == null && isShortGap(missedRead(local, answer.exceptionOrNull(), lastAt))
+    // Reading the key needs the Keystore and the node library; only when the node does not answer for it.
+    val other = read != null && expected != null && !read.address.equals(expected, ignoreCase = true)
+    val keyAddress = if (read == null || other || !local.syncEnabled) nodeKeyAddress(context) else null
+    val status = shownStatus(read, last, gap, local.syncEnabled, keyAddress, expected)
+    val silent = gap && status != null
     return local.copy(
-        hasKey = hasKey,
-        startPhase = if (status == null && local.syncEnabled) readStartPhase(context, rpc) else null,
-        // Reading the key needs the Keystore and the node library; only when the node does not answer.
-        keyAddress = if (status == null && hasKey) {
-            runCatching { NodeKeys.files(context).read() }.getOrNull()?.let { key ->
-                try {
-                    Mobile.privateKeyAddress(key)
-                } finally {
-                    key.fill(0)
-                }
-            }?.ifEmpty { null }
-        } else {
-            null
+        status = status,
+        silent = silent,
+        startPhase = when {
+            status != null || !local.syncEnabled -> null
+            // The node with the key before is about to stop.
+            other -> StartPhase.Starting
+            else -> readStartPhase(context, rpc)
         },
+        keyAddress = keyAddress,
     )
 }
+
+/** The read of the node that failed with [error], answered last at [lastAt]. */
+private fun missedRead(local: ScreenState, error: Throwable?, lastAt: Long?) = MissedRead(
+    syncEnabled = local.syncEnabled,
+    startError = local.startError,
+    refused = error is ConnectException,
+    answeredAgoMs = lastAt?.let { SystemClock.elapsedRealtime() - it },
+    runningForMs = local.runningForMs,
+)
+
+/** The address of the phone's key; null without one, or when it cannot be read. Off the main thread. */
+internal fun nodeKeyAddress(context: Context): String? =
+    if (!NodeSettings.hasKey(context)) null
+    else runCatching { NodeKeys.files(context).read() }.getOrNull()?.let { key ->
+        try {
+            Mobile.privateKeyAddress(key)
+        } finally {
+            key.fill(0)
+        }
+    }?.ifEmpty { null }
 
 /**
  * [state] with what the app reads without the node: the switch, the start error, the network, the background,

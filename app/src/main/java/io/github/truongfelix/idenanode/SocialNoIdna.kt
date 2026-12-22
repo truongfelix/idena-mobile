@@ -64,7 +64,7 @@ fun NoIdnaDialog(address: String?, onDismiss: () -> Unit) {
 
 /**
  * How to become a validator (owner 2026-10-19): what an Idena identity is (one per person, anonymous, no name nor
- * document), then the way there: an invitation, its activation in the node panel, the next validation, and what a
+ * document), then the way there: an invitation, its activation on the Identity page, the next validation, and what a
  * validated identity earns.
  */
 @Composable

@@ -28,12 +28,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/* Receiving an invitation, in the Profile card: accepting one sent to the address, or activating a code. */
+/* Receiving an invitation, on the Identity page: accepting one sent to the address, or activating a code. */
 
 private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
 
 /**
- * In the Profile card, an invitation sent to the identity's address, waiting to be accepted: the activation
+ * In the Identity page, an invitation sent to the identity's address, waiting to be accepted: the activation
  * transaction makes the identity a candidate for the next validation. Only outside the ceremony.
  */
 @Composable
@@ -86,7 +86,7 @@ fun AcceptInvitationSection(status: NodeStatus, onChanged: () -> Unit) {
 }
 
 /**
- * In the Profile card, for an address without an identity: the invitation code field. Activating makes
+ * In the Identity page, for an address without an identity: the invitation code field. Activating makes
  * the identity a Candidate for the next validation.
  */
 @Composable

@@ -2,12 +2,23 @@
 <!-- The Node tab's texts: the title row and its details, the Node card, mining, advanced settings (peers, direct peers, router port, write buffers, node reports), the node's notification. -->
 <resources>
     <string name="node_tab_node">Nœud</string>
-    <plurals name="node_button_peers">
-        <item quantity="one">%1$d connexion</item>
-        <item quantity="other">%1$d connexions</item>
-        <item quantity="many">%1$d connexions</item>
+    <string name="menu_open">Menu</string>
+    <string name="menu_app">Application</string>
+    <string name="menu_after_sync">Après la synchronisation</string>
+    <string name="menu_validation">Validation %1$s</string>
+    <plurals name="menu_flips_missing">
+        <item quantity="one">%1$d flip à faire</item>
+        <item quantity="other">%1$d flips à faire</item>
+        <item quantity="many">%1$d flips à faire</item>
     </plurals>
-    <string name="node_button_flips">flips à faire</string>
+    <string name="title_open">Ouvrir</string>
+    <string name="title_node_problem">Le nœud a un problème</string>
+    <string name="title_no_account">Pas encore de compte</string>
+    <string name="title_no_account_line">Créez-en un, ou importez votre clé.</string>
+    <string name="title_start">Commencer</string>
+    <string name="title_node_off">Le nœud est arrêté</string>
+    <string name="title_node_off_line">Rien n\'est lu ni envoyé tant qu\'il ne tourne pas.</string>
+    <string name="title_turn_on">Activer</string>
     <string name="node_notice_view">Voir</string>
     <string name="node_no_key">Il n\'y a pas de clé du nœud.</string>
     <string name="node_account_not_created">Le compte n\'a pas été créé : %1$s</string>
@@ -49,6 +60,9 @@
     <string name="node_stopped">Arrêté</string>
     <string name="node_may_stop_screen_off">Le nœud peut s\'arrêter écran éteint</string>
     <string name="node_fix">Corriger</string>
+    <string name="node_all_details">Tous les détails</string>
+    <string name="node_reading_social">Lecture d\'Idena Social</string>
+    <string name="node_mining_rewards">Récompenses de minage</string>
     <string name="node_mine_on_phone">Miner sur ce téléphone</string>
     <string name="node_mining_start_text">Votre identité mine avec le nœud de ce téléphone, qui doit alors rester en marche. S\'il reste hors ligne environ une heure, d\'autres nœuds peuvent mettre votre identité hors ligne avec une pénalité de minage.</string>
     <string name="node_stop_mining">Arrêter le minage</string>
@@ -109,7 +123,6 @@
     <string name="node_report_save_last">Enregistrer le dernier rapport</string>
     <string name="node_reports_title">Rapports du nœud</string>
     <string name="node_advanced_settings">Paramètres avancés</string>
-    <string name="node_advanced_fold">Replier les paramètres avancés</string>
     <string name="node_advanced_open">Ouvrir les paramètres avancés</string>
     <string name="node_restart_to_apply">Redémarrer pour appliquer : %1$s</string>
     <string name="node_restart">Redémarrer</string>

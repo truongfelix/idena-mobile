@@ -726,7 +726,8 @@ private fun RowScope.BarItem(label: String, icon: ImageVector, selected: Boolean
         BadgedBox(badge = { if (badge > 0) Badge { Text(if (badge > 99) "99+" else "$badge") } }) {
             if (picture != null) picture() else Icon(icon, contentDescription = null, tint = color)
         }
-        // "Notifications" is wider than a quarter of a small phone's screen.
-        FitText(label, MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium), color = color)
+        // "Notifications" is wider than a quarter of a small phone's screen: the four labels shrink together.
+        val labels = listOf(R.string.social_tab_feed, R.string.social_tab_messages, R.string.social_tab_notifications, R.string.social_tab_profile).map { t(it) }
+        FitText(label, MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium), color = color, beside = labels)
     }
 }

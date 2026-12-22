@@ -168,9 +168,10 @@
     <string name="socialb_liked_line">"%1$s A aimé %2$s  ·  %3$s"</string>
     <string name="socialb_tipped_line">"🪙 Pourboire de %1$s iDNA à %2$s  ·  %3$s"</string>
     <string name="profile_title">Profil</string>
-    <string name="profile_no_key">Pas encore de clé : créez-en une ou importez-en une dans la carte « Clé », plus bas.</string>
     <string name="profile_switch_sync_on">Activez la synchronisation pour lire l\'identité depuis le nœud.</string>
     <string name="profile_identity_after_sync">Identité et âge : après la synchronisation</string>
+    <string name="profile_full_address">Montrer l\'adresse entière</string>
+    <string name="profile_short_address">Montrer l\'adresse courte</string>
     <string name="profile_identity">Identité</string>
     <string name="profile_age">Âge</string>
     <plurals name="profile_n_epochs">
@@ -181,7 +182,7 @@
     <string name="profile_values_synced_block">Les valeurs sont celles du bloc synchronisé ; elles sont à jour une fois la synchronisation terminée.</string>
     <string name="profile_my_flips">Mes flips</string>
     <string name="profile_practice_validation">Validation d\'entraînement</string>
-    <string name="profile_history">Historique</string>
+    <string name="profile_history">Validations passées</string>
     <string name="profile_my_ads">Mes annonces</string>
     <string name="profile_validation_now">Validation · en cours</string>
     <string name="profile_next_validation">Prochaine validation</string>

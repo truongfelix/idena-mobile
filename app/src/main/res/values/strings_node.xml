@@ -2,11 +2,22 @@
 <!-- The Node tab's texts: the title row and its details, the Node card, mining, advanced settings (peers, direct peers, router port, write buffers, node reports), the node's notification. -->
 <resources>
     <string name="node_tab_node">Node</string>
-    <plurals name="node_button_peers">
-        <item quantity="one">%1$d peer</item>
-        <item quantity="other">%1$d peers</item>
+    <string name="menu_open">Menu</string>
+    <string name="menu_app">App</string>
+    <string name="menu_after_sync">After the sync</string>
+    <string name="menu_validation">Validation %1$s</string>
+    <plurals name="menu_flips_missing">
+        <item quantity="one">%1$d flip to make</item>
+        <item quantity="other">%1$d flips to make</item>
     </plurals>
-    <string name="node_button_flips">flips to make</string>
+    <string name="title_open">Open</string>
+    <string name="title_node_problem">The node has a problem</string>
+    <string name="title_no_account">No account yet</string>
+    <string name="title_no_account_line">Create one, or import your key.</string>
+    <string name="title_start">Start</string>
+    <string name="title_node_off">The node is off</string>
+    <string name="title_node_off_line">Nothing is read or sent until it runs.</string>
+    <string name="title_turn_on">Turn on</string>
     <string name="node_notice_view">View</string>
     <string name="node_no_key">There is no node key.</string>
     <string name="node_account_not_created">The account was not created: %1$s</string>
@@ -48,6 +59,9 @@
     <string name="node_stopped">Stopped</string>
     <string name="node_may_stop_screen_off">The node may stop with the screen off</string>
     <string name="node_fix">Fix</string>
+    <string name="node_all_details">All details</string>
+    <string name="node_reading_social">Reading Idena Social</string>
+    <string name="node_mining_rewards">Mining rewards</string>
     <string name="node_mine_on_phone">Mine on this phone</string>
     <string name="node_mining_start_text">Your identity mines with this phone\'s node, which must then keep running. If it stays offline for about an hour, other nodes can switch your identity offline with a mining penalty.</string>
     <string name="node_stop_mining">Stop mining</string>
@@ -107,7 +121,6 @@
     <string name="node_report_save_last">Save the last report</string>
     <string name="node_reports_title">Node reports</string>
     <string name="node_advanced_settings">Advanced settings</string>
-    <string name="node_advanced_fold">Fold the advanced settings</string>
     <string name="node_advanced_open">Open the advanced settings</string>
     <string name="node_restart_to_apply">Restart to apply: %1$s</string>
     <string name="node_restart">Restart</string>

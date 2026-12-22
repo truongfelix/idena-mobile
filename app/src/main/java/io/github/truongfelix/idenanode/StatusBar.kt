@@ -73,7 +73,7 @@ fun DotLegend(vararg rows: Pair<Health, String>) {
 fun NodeInfoDialog(model: NodeModel, onDismiss: () -> Unit) {
     val bar = model.bar
     val state = model.state
-    val node = model.view
+    val node = model.view.takeUnless { state.silent }
     val format = NumberFormat.getIntegerInstance()
     AlertDialog(
         onDismissRequest = onDismiss,

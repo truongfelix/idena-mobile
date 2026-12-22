@@ -34,7 +34,7 @@ import java.io.File
 import java.math.BigDecimal
 
 /*
- * The invitations to send, in the Profile card ([Invitations.kt] has the rules): send, the invitations sent with their
+ * The invitations to send, on their page behind Identity ([Invitations.kt] has the rules): send, the invitations sent with their
  * status and code, cancel, spoil a public code. Receiving one: [InvitationReceive.kt]; the dialogs:
  * [InvitationDialogs.kt].
  */
@@ -75,7 +75,7 @@ private sealed interface InviteDialog {
 }
 
 /**
- * The Profile card's Invitations: invites left, "Invite someone", the invitations sent this epoch (from this phone,
+ * The Invitations page: invites left, "Invite someone", the invitations sent this epoch (from this phone,
  * then from another app) with their status, the code to give (copy or QR) and Cancel, and "Spoil a public
  * code".
  */
@@ -176,10 +176,7 @@ fun InvitationsSection(status: NodeStatus, people: Map<String, Person>, onChange
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t(R.string.wallet_invite_invitations), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text(tp(R.plurals.wallet_invite_left, status.invites, status.invites), style = MaterialTheme.typography.bodyMedium)
-        }
+        Text(tp(R.plurals.wallet_invite_left, status.invites, status.invites), style = MaterialTheme.typography.titleMedium)
         when {
             canSendInvite(status.invites, status.period) ->
                 Button(onClick = { message = null; dialog = InviteDialog.New }, enabled = busy == null) { Text(t(R.string.wallet_invite_someone)) }

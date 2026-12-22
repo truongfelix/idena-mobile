@@ -10,12 +10,14 @@ at your own risk.
 
 ## What you can do
 
-- **Run your own node** in the app while Sync is on. A dot in the title row shows its state, and ⓘ gives the
-  details. Mine on the phone, or delegate mining to a pool such as a desktop node.
+- **Run your own node** in the app while Sync is on. A dot at the top shows its state, and a tap on it opens
+  the Node page, with the Sync switch and the details. Mine on the phone, or delegate mining to a pool such as a
+  desktop node.
 - **Validate** on the phone: the short and long sessions and the keyword check, plus a practice validation with
   sample flips. Reminders come the day before, an hour before and 10 minutes before.
 - **Make flips** from the camera, the gallery or an optional picture search, and see your flips as validators will.
-- **Wallet and identity**: receive (with a QR code), send, add stake, activate an invitation code, and invite others.
+- **Wallet and identity**, from the menu at the top right (or a swipe to the left): receive (with a QR code),
+  send, add stake, activate an invitation code, and invite others.
 - **Idena Social**: [idena.social](https://idena.social) read from your own node, with the feed, threads, profiles,
   contacts and follows, likes, replies, tips and posts. Private messages and group chats too. You get notifications
   of new likes, comments, tips and messages while the app is closed.
@@ -23,7 +25,7 @@ at your own risk.
 - **Your key**: create an account, or import the key exported from the Idena app or app.idena.io, and back it up
   encrypted with a password. The app keeps it encrypted on the phone (Android Keystore) and out of Android backups. It
   asks for the phone's lock (fingerprint, face or PIN) before iDNA leaves the wallet and before the key is backed up.
-- **Node settings** (Node card > Advanced settings): the peer level, the connections, the database write buffers,
+- **Node settings** (Node page > Advanced settings): the peer level, the connections, the database write buffers,
   direct peers, and opening the node's port on your router (Wi-Fi).
 
 The app talks only to its own node. The only exceptions are the picture search for flips (Openverse and

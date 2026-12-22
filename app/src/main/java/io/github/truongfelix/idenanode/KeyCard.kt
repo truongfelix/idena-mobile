@@ -8,12 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
- * The Node tab's Key card: create a new account or import a key; with a key, back it up or import another one.
+ * The Identity page's Key card: create a new account or import a key; with a key, back it up or import another one.
  * A new account's key goes to the node only once its backup is checked (KeyBackup.kt).
  */
 
@@ -99,15 +99,17 @@ fun KeyCard(
     }
     if (backingUp) KeyBackupDialog(newAccount = false, makeBackup = exportKey, onUse = { _, _ -> }, onClose = { backingUp = false })
     if (state.hasKey && !open) {
-        Row {
-            TextButton(onClick = { backingUp = true; message = null }) { Text(t(R.string.wallet_key_back_up)) }
-            TextButton(onClick = { open = true; message = null }) { Text(t(R.string.wallet_key_import_another)) }
-        }
         message?.let { Text(it) }
+        PageLinks(
+            listOf(
+                { PageLink(Icons.Outlined.Lock, t(R.string.wallet_key_back_up)) { backingUp = true; message = null } },
+                { PageLink(AppIcons.Receive, t(R.string.wallet_key_import_another)) { open = true; message = null } },
+            ),
+        )
         return
     }
-    Card(Modifier.fillMaxWidth().bringIntoViewRequester(place)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    PageCard(Modifier.bringIntoViewRequester(place)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t(R.string.wallet_key_title), style = MaterialTheme.typography.titleMedium)
             if (!open) {
                 Text(t(R.string.wallet_key_no_account))

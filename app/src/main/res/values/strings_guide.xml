@@ -8,9 +8,11 @@
     <string name="guide_row_download">Downloading the network</string>
     <string name="guide_row_blocks">Catching up with the latest blocks</string>
     <string name="guide_download_why">Your phone does not download every block since the start: it downloads the block headers, then the network\'s latest state (a snapshot) from another node.</string>
-    <string name="guide_account">To use Idena, create or import an account in the node tab. Never lose your private key: no one holds it but you, and no one can recover it for you.</string>
-    <string name="guide_start">Sync is off: the node does not run, so nothing is read. Turn Sync on at the top of the screen.</string>
-    <string name="guide_open_panel">Open the node tab</string>
+    <string name="guide_account">To use Idena, create or import an account. Never lose your private key: no one holds it but you, and no one can recover it for you.</string>
+    <string name="guide_start">Sync is off: the node does not run, so nothing is read.</string>
+    <string name="guide_make_account">Create or import an account</string>
+    <string name="guide_turn_on">Turn sync on</string>
+    <string name="guide_open_node">Open the Node page</string>
     <string name="guide_sync_off">Sync is off</string>
     <string name="guide_could_not_start">The node could not start: %1$s</string>
     <string name="guide_reading">Up to date. Your feed fills in as the network is read: the newest posts first.</string>
@@ -20,7 +22,7 @@
     <string name="guide_snapshot_long">It has waited %1$d minutes: your connections do not offer the state yet. It still goes on by itself; more connections help (Wi-Fi, keeping the app open).</string>
     <string name="guide_catches_up">The node stops while the phone sleeps or when Android stops the app: it catches up with the blocks made meanwhile when it runs again.</string>
     <string name="guide_background">Keep the app open during the first sync: Android may stop the node with the screen off. These settings let it run in the background.</string>
-    <string name="guide_priority_peers">For priority access, add nodes you trust in Direct connections (Advanced settings, in the node tab), and exchange your node codes: your own node running at home all day and night (the Idena desktop app, its router port open), or a validator of the network you trust.</string>
+    <string name="guide_priority_peers">For priority access, add nodes you trust in Direct connections (Advanced settings of the node), and exchange your node codes: your own node running at home all day and night (the Idena desktop app, its router port open), or a validator of the network you trust.</string>
     <string name="guide_good_to_know">Good to know</string>
     <string name="guide_tip_first_start">The first start takes a while.</string>
     <string name="guide_tip_wifi_home">A good habit: sync at home on Wi-Fi. Outside, the node then only has the last blocks to catch up with.</string>
@@ -38,7 +40,7 @@
     <string name="validator_how_open">How to become a validator</string>
     <string name="validator_identity">Validators hold an Idena identity: one per person, and anonymous: no real name, no ID document. It only proves that a unique human holds it.</string>
     <string name="validator_step_invite">1. Get an invitation from a validated member: ask someone you know, or in the community chats.</string>
-    <string name="validator_step_activate">2. Activate it in the node tab (Activate an invitation code): your account becomes a candidate.</string>
+    <string name="validator_step_activate">2. Activate it on the Identity page (Activate an invitation code): your account becomes a candidate.</string>
     <string name="validator_step_validation">3. Take part in the next validation: at a set date, everyone solves short picture puzzles at the same time, for a few minutes. Passing it validates your identity.</string>
     <string name="validator_step_earn">4. A validated identity earns iDNA at each validation, and while its node is online (mining).</string>
     <string name="sync_switch_description">Sync</string>

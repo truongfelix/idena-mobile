@@ -83,7 +83,7 @@
     <string name="social_confirm_title">%1$s %2$s</string>
     <string name="social_tip_detail">Tip %1$s iDNA to %2$s for this post</string>
     <string name="social_post_wait_title">Not yet</string>
-    <string name="social_post_wait_sync">Your node is not synced yet: you can post once it is. The node panel (top right) shows how far it is.</string>
+    <string name="social_post_wait_sync">Your node is not synced yet: you can post once it is. The dot at the top right shows how far it is.</string>
     <string name="social_post_wait_validation">A validation is running: you can post again once it ends.</string>
     <string name="social_post_wait_sending">A transaction is being sent: you can post once it is done.</string>
     <string name="social_tab_feed">Home</string>
@@ -162,6 +162,7 @@
     <string name="social_profile_and_settings">Profile and settings</string>
     <string name="social_edit_public_profile">Edit your public profile</string>
     <string name="social_name_on_phone">Name on this phone</string>
+    <string name="social_open_identity">My Idena identity</string>
     <string name="social_channel_description">New likes, replies and tips on your posts, also counted on the app\'s icon</string>
     <string name="social_post_button">Post</string>
     <string name="social_editor_whats_new">What\'s new?</string>

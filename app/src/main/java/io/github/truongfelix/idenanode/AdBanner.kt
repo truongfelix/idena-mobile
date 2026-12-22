@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -64,7 +63,7 @@ private sealed interface BannerItem {
 }
 
 /**
- * The banner at the bottom of the Node tab: the approved Idena ads for this identity in turn, and the
+ * The banner at the foot of the pages (Identity, Wallet, Node): the approved Idena ads for this identity in turn, and the
  * developer's note. A tap opens the item.
  */
 @Composable
@@ -78,7 +77,8 @@ fun AdBanner(ads: List<ChainAd>, modifier: Modifier = Modifier) {
             index = (index + 1) % items.size
         }
     }
-    Surface(modifier.fillMaxWidth().height(AD_BANNER_HEIGHT), color = MaterialTheme.colorScheme.surfaceVariant) {
+    // Taller with large fonts, so that its two lines stay whole.
+    Surface(modifier.fillMaxWidth().heightIn(min = AD_BANNER_HEIGHT), color = MaterialTheme.colorScheme.surfaceVariant) {
         Crossfade(items[index % items.size], label = "ad") { item -> BannerRow(item) { open = item } }
     }
     ItemDialog(open) { open = null }
@@ -106,7 +106,7 @@ private fun bannerItems(ads: List<ChainAd>): List<BannerItem> = ads.map { Banner
 @Composable
 private fun BannerRow(item: BannerItem, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxSize().clickable(onClick = onOpen).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().heightIn(min = AD_BANNER_HEIGHT).clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (item) {

@@ -10,7 +10,7 @@ import java.util.Locale
 
 /**
  * The app's language: the phone's (French when the phone is set to French, English otherwise), or the one chosen in
- * the Node card. The choice is a small file, as [NodeSettings], so that the node process reads it too. Only the texts
+ * the menu. The choice is a small file, as [NodeSettings], so that the node process reads it too. Only the texts
  * change: numbers and dates keep the phone's own format, so [Locale.setDefault] is left alone.
  */
 object Lang {

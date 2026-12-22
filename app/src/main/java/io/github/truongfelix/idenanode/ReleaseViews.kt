@@ -7,9 +7,12 @@ import android.net.Uri
 import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -23,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,14 +48,17 @@ object ReleaseUi {
     }
 }
 
-/** The New versions line of the Node card: the switch, and the release ready, which opens its page. */
+/** The New versions line of the menu: the switch, and the release ready, which opens its page. */
 @Composable
 fun ReleaseRow() {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(t(R.string.release_title), style = MaterialTheme.typography.bodyMedium)
+    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // With large fonts the words take the icon's place.
+        val icon = !largeFonts()
+        if (icon) Icon(AppIcons.Phone, contentDescription = null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(start = if (icon) 14.dp else 0.dp, end = 8.dp)) {
+            Text(t(R.string.release_title), style = MaterialTheme.typography.bodyLarge)
             Text(t(R.string.release_line), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = ReleaseUi.on == true, onCheckedChange = { on ->
@@ -60,7 +67,7 @@ fun ReleaseRow() {
         })
     }
     ReleaseUi.ready?.let {
-        TextButton(onClick = { ReleaseUi.shown = true }) { Text(t(R.string.release_ready_link, it.version)) }
+        TextButton(onClick = { ReleaseUi.shown = true }, Modifier.padding(start = 40.dp, bottom = 4.dp)) { Text(t(R.string.release_ready_link, it.version)) }
     }
 }
 

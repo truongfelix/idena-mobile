@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 
 /**
- * The details behind the Social status (title row): the node, the blocks read, the history, the last action, "Scan
- * blocks". [peers]: the node's, as the title row reads them ([SocialModel.status]).
+ * The details of what Social reads, from the Node page: the node, the blocks read, the history, the last action, "Scan
+ * blocks". [peers]: the node's, as the node was read last ([SocialModel.status]).
  */
 @Composable
 fun SocialInfoDialog(model: SocialModel, peers: Int?, onDismiss: () -> Unit) {

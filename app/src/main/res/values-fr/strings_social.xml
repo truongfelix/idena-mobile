@@ -83,7 +83,7 @@
     <string name="social_confirm_title">%1$s %2$s</string>
     <string name="social_tip_detail">Pourboire de %1$s iDNA à %2$s pour cette publication</string>
     <string name="social_post_wait_title">Pas encore</string>
-    <string name="social_post_wait_sync">Votre nœud n\'est pas encore synchronisé : vous pourrez publier une fois qu\'il le sera. L\'onglet du nœud (en haut à droite) montre où il en est.</string>
+    <string name="social_post_wait_sync">Votre nœud n\'est pas encore synchronisé : vous pourrez publier une fois qu\'il le sera. Le point en haut à droite montre où il en est.</string>
     <string name="social_post_wait_validation">Une validation est en cours : vous pourrez publier de nouveau une fois qu\'elle sera terminée.</string>
     <string name="social_post_wait_sending">Une transaction est en cours d\'envoi : vous pourrez publier une fois qu\'elle sera partie.</string>
     <string name="social_tab_feed">Accueil</string>
@@ -162,6 +162,7 @@
     <string name="social_profile_and_settings">Profil et paramètres</string>
     <string name="social_edit_public_profile">Modifier votre profil public</string>
     <string name="social_name_on_phone">Nom sur ce téléphone</string>
+    <string name="social_open_identity">Mon identité Idena</string>
     <string name="social_channel_description">Nouveaux j\'aime, réponses et pourboires sur vos publications, comptés aussi sur l\'icône de l\'app</string>
     <string name="social_post_button">Publier</string>
     <string name="social_editor_whats_new">Quoi de neuf ?</string>

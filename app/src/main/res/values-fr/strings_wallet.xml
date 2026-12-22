@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The wallet, key backup and import, identity task, history and invitations (Profile and Node tabs). -->
+<!-- The wallet, key backup and import, identity task, history and invitations (Identity and Wallet pages). -->
 <resources>
     <string name="wallet_node_refused">Le nœud a refusé : %1$s</string>
     <string name="wallet_node_no_answer">Le nœud n\'a pas répondu : %1$s</string>
@@ -80,7 +80,7 @@
     <string name="wallet_lock_setting">Demander le verrouillage du téléphone</string>
     <string name="wallet_lock_setting_text">Empreinte, visage ou code, avant d\'envoyer des iDNA, de déléguer ou d\'annuler une invitation, et avant la sauvegarde de la clé. Les publications, les j\'aime et leurs frais ne le demandent pas.</string>
     <string name="wallet_lock_none">Aucun verrouillage de l\'écran sur ce téléphone. Activez-en un dans les réglages du téléphone pour protéger vos iDNA et votre clé.</string>
-    <string name="wallet_key_account_created">Compte créé : le nœud démarre avec lui. Votre adresse sera dans Portefeuille › Recevoir ; un code d\'invitation se saisit dans le Profil.</string>
+    <string name="wallet_key_account_created">Compte créé : le nœud démarre avec lui. Votre adresse sera dans Portefeuille › Recevoir ; un code d\'invitation se saisit dans Identité.</string>
     <string name="wallet_tx_contract_refused">le contrat l\'a refusée</string>
     <string name="wallet_tx_not_sent_reason">le nœud n\'a plus la transaction. Réessayez.</string>
     <string name="wallet_tx_done">%1$s : effectué.</string>
@@ -98,6 +98,9 @@
     <string name="wallet_add_stake">Ajouter du stake</string>
     <string name="wallet_wait_validation">L\'envoi et le stake attendent la fin de la validation.</string>
     <string name="wallet_wait_sync">L\'envoi et le stake attendent que le nœud soit synchronisé.</string>
+    <string name="wallet_after_sync">Le solde s\'affiche une fois le nœud synchronisé.</string>
+    <string name="wallet_last_transactions">Dernières transactions</string>
+    <string name="wallet_all_transactions">Toutes les transactions</string>
     <string name="wallet_send_summary">Envoyer %1$s à %2$s.</string>
     <string name="wallet_stake_summary">Transférer %1$s de votre solde vers le stake de votre identité. Il ne peut pas être retiré.</string>
     <string name="wallet_confirm_fee">%1$s\n\nFrais : environ %2$s iDNA (au plus %3$s iDNA).</string>
