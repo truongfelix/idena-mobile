@@ -54,6 +54,14 @@ class TxSendTest {
             sendFailureText(SendUnsure(), refused),
         )
         assertEquals("The node did not confirm: it may have been sent.", sendFailureText(SendUnsure(listed = false), refused))
+        // A read before the send that dropped is no refusal either, as Java's client says it and as Android's.
+        for (lost in listOf(SocketException("Connection reset"), java.net.ProtocolException("unexpected end of stream"),
+            IOException("unexpected end of stream on Connection{127.0.0.1:9009}"), java.io.EOFException(), org.json.JSONException("End of input"))) {
+            assertEquals("No answer from the node: not sent.", sendFailureText(lost, refused))
+        }
+        // The node's own words are its refusal, whatever they are; and the app's reasons stay.
+        assertEquals("The node refused: unexpected end of stream", sendFailureText(RpcError("unexpected end of stream"), refused))
+        assertEquals("The node refused: not enough iDNA", sendFailureText(IOException("not enough iDNA"), refused))
         assertFalse(SendNotMade().maySend)
         assertTrue(SendUnsure().maySend)
     }
@@ -212,6 +220,21 @@ class TxSendTest {
     }
 
     @Test
+    fun whatASendNeedsFirstIsNotPaidForASendThatWouldNotGo() {
+        val node = FakeNode(SendUnsure(), "0xBB")
+        val first = { node.sender.firstTry { txTrace(payment) } }
+        assertNull(first())
+        failsWith<SendUnsure> { node.pay() }
+        failsWith<SendHeld> { first() }
+        node.lists = { listOf(tx("0xAA", 8)) }
+        // Asked, not told yet: the send still says it, and sends nothing.
+        assertEquals("0xAA", first())
+        assertEquals("0xAA", failsWith<SendRepeated> { node.pay() }.hash)
+        assertEquals(1, node.written)
+        assertNull(first())
+    }
+
+    @Test
     fun anAnswerWithoutAHashIsUnknown() {
         failsWith<SendUnsure> { FakeNode("").pay() }
         assertEquals("0xCC", FakeNode(JSONObject().put("hash", "0xCC")).pay().hash)
@@ -221,7 +244,10 @@ class TxSendTest {
      * The app's client against a node on a socket: it answers the reads and, for the transaction, does [onSend] (the
      * answer's body, or null to drop the connection). Gives the methods asked, in order.
      */
-    private fun withNode(listed: String, onSend: () -> String?, test: (NodeRpc) -> Unit): List<String> {
+    private fun withNode(listed: String, onSend: () -> String?, epoch: () -> Int = { 200 }, test: (NodeRpc) -> Unit): List<String> =
+        withNode({ listed }, onSend, epoch, test)
+
+    private fun withNode(listed: () -> String, onSend: () -> String?, epoch: () -> Int = { 200 }, test: (NodeRpc) -> Unit): List<String> {
         val methods = Collections.synchronizedList(ArrayList<String>())
         ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { server ->
             thread(isDaemon = true) {
@@ -241,11 +267,13 @@ class TxSendTest {
                         val method = JSONObject(String(body)).getString("method")
                         methods += method
                         val answer = when (method) {
-                            "dna_epoch" -> """{"result":{"epoch":200}}"""
+                            "dna_epoch" -> """{"result":{"epoch":${epoch()}}}"""
+                            "dna_getCoinbaseAddr" -> """{"result":"$me"}"""
+                            "bcn_syncing" -> """{"result":{"syncing":false}}"""
                             "dna_getBalance" -> """{"result":{"nonce":7,"mempoolNonce":7}}"""
-                            "bcn_pendingTransactions" -> """{"result":{"transactions":$listed}}"""
+                            "bcn_pendingTransactions" -> """{"result":{"transactions":${listed()}}}"""
                             "bcn_transactions" -> """{"result":{"transactions":null}}"""
-                            "dna_sendTransaction" -> onSend()
+                            "dna_sendTransaction", "dna_sendInvite" -> onSend()
                             else -> """{"error":{"message":"unexpected $method"}}"""
                         } ?: return@use
                         val bytes = answer.toByteArray()
@@ -258,7 +286,7 @@ class TxSendTest {
         return methods
     }
 
-    /** A payment no other test makes: the client's memory is shared. */
+    /** A payment no other test makes, listed with a hash of its own: the client's memory is shared. */
     private fun NodeRpc.pay(amount: String) = sendTx(SEND_TX, me, you, BigDecimal(amount))
 
     @Test
@@ -274,6 +302,33 @@ class TxSendTest {
         }
         val closed = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         failsWith<SendNotMade> { NodeRpc(closed, "key").pay("33.5") }
+    }
+
+    @Test
+    fun theMarkIsOfOneEpoch() {
+        // The epoch changes between the two reads, the nonces with it: the same payment of the last epoch is not this one.
+        val epochs = ArrayDeque(listOf(199, 200, 200, 200))
+        val old = tx("0xD0", 5, amount = "34.5", epoch = 199)
+        withNode({ "[$old,${tx("0xD1", 8, amount = "34.5")}]" }, onSend = { null }, epoch = { epochs.removeFirstOrNull() ?: 200 }) {
+            assertEquals("0xD1", it.pay("34.5"))
+        }
+        assertTrue(epochs.isEmpty())
+    }
+
+    @Test
+    fun anInvitationFoundAtTheSecondTryShowsItsLostCode() {
+        val key = SendTrace("${me.lowercase()}:dna_sendInvite:" + JSONObject().put("amount", "0"), me, "invite")
+        SendMemory.shared.keep(SendMemory.Unsure(key, SendMark(200, 7), System.nanoTime() / 1_000_000))
+        val methods = withNode("[${tx("0xD2", 8, amount = "0", type = "invite")}]", onSend = { null }) {
+            assertEquals(SentInviteTx("0xd2", you, null, codeLost = true), it.sendInvite(null))
+        }
+        assertFalse("dna_sendInvite" in methods)
+    }
+
+    @Test
+    fun aVotingsLaunchIsOneWhateverItsAmount() {
+        val launch = { amount: String -> callTrace(callParams(me, you, "startVoting", BigDecimal(amount), null), "$you:startVoting").key }
+        assertEquals(launch("10"), launch("10.1"))
     }
 
     private companion object {
