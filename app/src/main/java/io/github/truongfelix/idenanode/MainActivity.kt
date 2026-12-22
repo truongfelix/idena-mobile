@@ -68,6 +68,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,6 +103,8 @@ class MainActivity : AppActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The opening screen stays until the first frame; the screen itself has the theme of the others.
+        setTheme(R.style.Theme_IdenaNode)
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null && intent.getBooleanExtra(SocialBadge.EXTRA_SHOW_ACTIVITY, false)) showActivity++
         if (savedInstanceState == null && intent.getBooleanExtra(ReleaseCheck.EXTRA_SHOW_RELEASE, false)) ReleaseUi.shown = true
@@ -112,7 +115,17 @@ class MainActivity : AppActivity() {
         setContent {
             AppTheme {
                 Scaffold { padding ->
-                    MainScreen(showActivity, showNode, showChat, Modifier.padding(padding))
+                    var welcome by rememberSaveable { mutableStateOf(Welcome.due(this)) }
+                    var choice by remember { mutableStateOf<WelcomeChoice?>(null) }
+                    if (welcome) {
+                        WelcomeScreen(Modifier.padding(padding)) {
+                            Welcome.finish(this)
+                            choice = it
+                            welcome = false
+                        }
+                    } else {
+                        MainScreen(showActivity, showNode, showChat, choice, Modifier.padding(padding))
+                    }
                 }
             }
         }
@@ -129,12 +142,12 @@ class MainActivity : AppActivity() {
 }
 
 @Composable
-private fun MainScreen(showActivity: Int, showNode: Int, showChat: Pair<Int, String>?, modifier: Modifier = Modifier) {
+private fun MainScreen(showActivity: Int, showNode: Int, showChat: Pair<Int, String>?, welcomeChoice: WelcomeChoice?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     // Social is the app; the node (identity, validation, wallet, settings) is a panel from the right side, open at
-    // the start while the phone has no key yet (B-101).
+    // the start while the phone has no key yet (B-101), on the Key card for who comes from the welcome to it.
     val hasKey = remember { NodeSettings.hasKey(context) }
-    val panel = rememberDrawerState(if (hasKey) DrawerValue.Closed else DrawerValue.Open)
+    val panel = rememberDrawerState(if (panelOpenAtStart(hasKey, welcomeChoice)) DrawerValue.Open else DrawerValue.Closed)
     // The Social state lives while the app runs, so that its notifications work while the panel is open.
     val scope = rememberCoroutineScope()
     val social = remember { SocialModel(context.applicationContext, scope) }
@@ -146,7 +159,7 @@ private fun MainScreen(showActivity: Int, showNode: Int, showChat: Pair<Int, Str
     val setSync = rememberSetSync(node)
     // The Idena ads, in the Social feed.
     val ads = remember { AdsModel.of(context) }
-    val keep = remember { PanelKeep() }
+    val keep = remember { PanelKeep(welcomeChoice) }
     var nodeInfo by remember { mutableStateOf(false) }
     var socialInfo by remember { mutableStateOf(false) }
     val panelOpen = panel.targetValue == DrawerValue.Open
@@ -354,9 +367,10 @@ private fun FlipsDueCard(quota: FlipQuota) {
 
 /**
  * What the node panel keeps while it is closed (its body leaves the screen then): its place, the network's rewards
- * read last and when, and a mining action under way.
+ * read last and when, and a mining action under way. [keyStart]: what the Key card starts with, once.
  */
-private class PanelKeep {
+private class PanelKeep(keyStart: WelcomeChoice?) {
+    var keyStart by mutableStateOf(keyStart)
     val scroll = ScrollState(0)
     var network by mutableStateOf<NetworkRewards?>(null)
     var networkAt = 0L
@@ -531,6 +545,8 @@ private fun NodeScreen(model: NodeModel, people: Map<String, Person>, names: Map
                     refresh()
                 }
             },
+            start = keep.keyStart,
+            onStarted = { keep.keyStart = null },
         ) { key, password, done ->
             scope.launch {
                 val error = importKey(key, password)

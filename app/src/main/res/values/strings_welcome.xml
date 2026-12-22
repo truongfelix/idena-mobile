@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The welcome, before the main screen while the phone has no key (Welcome.kt). -->
+<resources>
+    <string name="welcome_page">Page %1$d of %2$d</string>
+    <string name="welcome_next">Next</string>
+    <string name="welcome_look_around">Look around first</string>
+    <string name="welcome_idena_title">One person, one identity</string>
+    <string name="welcome_idena_text">Idena is a blockchain where each person can hold one identity, and only one.</string>
+    <string name="welcome_anonymous_title">Anonymous</string>
+    <string name="welcome_anonymous_text">No real name, no ID document.</string>
+    <string name="welcome_human_title">Proof that you are human</string>
+    <string name="welcome_human_text">At a set date, everyone solves short picture puzzles at the same time.</string>
+    <string name="welcome_app_title">What this app does</string>
+    <string name="welcome_node_title">Your own node</string>
+    <string name="welcome_node_text">Your phone takes part in the network itself: no company\'s server in between.</string>
+    <string name="welcome_social_title">A social network</string>
+    <string name="welcome_social_text">Posts, contacts and encrypted private chats. What you post is public and cannot be erased.</string>
+    <string name="welcome_validation_title">The validation</string>
+    <string name="welcome_validation_text">Take it on this phone, once a member has invited you. You can practice before.</string>
+    <string name="welcome_start_title">Before you start</string>
+    <string name="welcome_storage_title">About 4 GB of storage</string>
+    <string name="welcome_storage_text">Then about 1 GB more a year.</string>
+    <string name="welcome_time_title">A few hours the first time</string>
+    <string name="welcome_time_text">Keep the phone on Wi-Fi and charging while it downloads the network.</string>
+    <string name="welcome_key_title">A key to keep safe</string>
+    <string name="welcome_key_text">It is your account. No one else holds it, and no one can recover it for you.</string>
+    <string name="welcome_create">Create an account</string>
+    <string name="welcome_have_key">I have a key</string>
+    <string name="welcome_look_around_note">Without an account the node does not start, and Idena Social stays empty.</string>
+</resources>

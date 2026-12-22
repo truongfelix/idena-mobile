@@ -2,6 +2,7 @@ package io.github.truongfelix.idenanode
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -17,11 +20,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -37,14 +42,18 @@ import kotlinx.coroutines.withContext
 
 /**
  * [newKey] and [exportKey] make a backup with a password (Mobile.newKey, Mobile.exportKey; run off the main thread);
- * [onCreate] gives the node a new account's checked backup, [onImport] a key typed or chosen in a file.
+ * [onCreate] gives the node a new account's checked backup, [onImport] a key typed or chosen in a file. [start]: the
+ * welcome's choice, whose form opens at once, the card scrolled into view; [onStarted] tells that it did.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun KeyCard(
     state: ScreenState,
     newKey: (String) -> String,
     exportKey: (String) -> String,
     onCreate: (String, String, (Boolean, String) -> Unit) -> Unit,
+    start: WelcomeChoice? = null,
+    onStarted: () -> Unit = {},
     onImport: (String, String, (Boolean, String) -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
@@ -56,6 +65,18 @@ fun KeyCard(
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val place = remember { BringIntoViewRequester() }
+    LaunchedEffect(start) {
+        when (start) {
+            WelcomeChoice.CreateAccount -> creating = true
+            WelcomeChoice.ImportKey -> open = true
+            WelcomeChoice.LookAround, null -> return@LaunchedEffect
+        }
+        // Once the form is laid out.
+        repeat(2) { withFrameNanos {} }
+        place.bringIntoView()
+        onStarted()
+    }
     val keyFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -85,7 +106,7 @@ fun KeyCard(
         message?.let { Text(it) }
         return
     }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().bringIntoViewRequester(place)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t(R.string.wallet_key_title), style = MaterialTheme.typography.titleMedium)
             if (!open) {

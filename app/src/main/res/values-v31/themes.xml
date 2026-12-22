@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The opening screen from Android 12, which Android draws itself; see values/themes.xml. -->
+    <style name="Theme.IdenaNode.Opening">
+        <item name="android:windowSplashScreenBackground">@color/idena_blue</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/opening_mark</item>
+    </style>
+</resources>

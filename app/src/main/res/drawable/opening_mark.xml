@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Idena logo for Android's opening screen, which draws it 288 dp wide and shows only a circle of 192 dp in its
+     middle: with these margins the logo's disc is 174 dp wide. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_idena"
+    android:inset="17%" />

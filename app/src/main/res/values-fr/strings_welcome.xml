@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_page">Page %1$d sur %2$d</string>
+    <string name="welcome_next">Suivant</string>
+    <string name="welcome_look_around">Explorer d\'abord</string>
+    <string name="welcome_idena_title">Une personne, une identité</string>
+    <string name="welcome_idena_text">Idena est une blockchain où chaque personne peut avoir une identité, et une seule.</string>
+    <string name="welcome_anonymous_title">Anonyme</string>
+    <string name="welcome_anonymous_text">Ni nom réel, ni pièce d\'identité.</string>
+    <string name="welcome_human_title">La preuve que vous êtes humain</string>
+    <string name="welcome_human_text">À une date fixée, tout le monde résout en même temps de courtes énigmes en images.</string>
+    <string name="welcome_app_title">Ce que fait cette appli</string>
+    <string name="welcome_node_title">Votre propre nœud</string>
+    <string name="welcome_node_text">Votre téléphone participe lui-même au réseau, sans passer par le serveur d\'une entreprise.</string>
+    <string name="welcome_social_title">Un réseau social</string>
+    <string name="welcome_social_text">Des publications, des contacts et des discussions privées chiffrées. Ce que vous publiez est public et ne peut pas être effacé.</string>
+    <string name="welcome_validation_title">La validation</string>
+    <string name="welcome_validation_text">Passez-la sur ce téléphone, une fois invité par un membre. Vous pouvez vous entraîner avant.</string>
+    <string name="welcome_start_title">Avant de commencer</string>
+    <string name="welcome_storage_title">Environ 4 Go de stockage</string>
+    <string name="welcome_storage_text">Puis environ 1 Go de plus par an.</string>
+    <string name="welcome_time_title">Quelques heures la première fois</string>
+    <string name="welcome_time_text">Gardez le téléphone en Wi-Fi et en charge pendant qu\'il télécharge le réseau.</string>
+    <string name="welcome_key_title">Une clé à garder en lieu sûr</string>
+    <string name="welcome_key_text">C\'est votre compte. Personne d\'autre ne la détient, et personne ne peut la retrouver pour vous.</string>
+    <string name="welcome_create">Créer un compte</string>
+    <string name="welcome_have_key">J\'ai une clé</string>
+    <string name="welcome_look_around_note">Sans compte, le nœud ne démarre pas et Idena Social reste vide.</string>
+</resources>
