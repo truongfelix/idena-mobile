@@ -40,6 +40,9 @@
     <string name="validation_change_best_text">Le flip %1$d est le meilleur pour l\'instant. Ce flip devient le meilleur, et le flip %1$d reste approuvé.</string>
     <string name="validation_change">Changer</string>
     <string name="validation_flip_of">Flip %1$d sur %2$d</string>
+    <string name="validation_blank_soon">Vous n\'avez répondu à aucun flip. Sans choix de votre part, rien ne sera envoyé.</string>
+    <string name="validation_blank_soon_sent">Vous n\'avez répondu à aucun flip. Sans choix de votre part, des réponses vides seront envoyées.</string>
+    <string name="validation_blank_held">Non envoyé : vous n\'avez répondu à aucun flip. Vous pouvez encore répondre et envoyer.</string>
     <string name="validation_flips_loading">Les flips se chargent.</string>
     <string name="validation_wait_solve">« Vérifier les mots-clés » apparaît une fois chaque flip résolu : %1$d sur %2$d.</string>
     <string name="validation_wait_answer">« Envoyer les réponses » apparaît une fois que chaque flip a une réponse : %1$d sur %2$d.</string>
@@ -86,6 +89,10 @@
     <string name="validation_no_short_sent">Ce téléphone n\'a pas de trace d\'un envoi des réponses de la session courte.</string>
     <string name="validation_no_long_sent">Ce téléphone n\'a pas de trace d\'un envoi des réponses de la session longue.</string>
     <string name="validation_none_sent">Ce téléphone n\'a pas de trace d\'un envoi de réponses pour cette validation.</string>
+    <string name="validation_blank_both">Non envoyé : vous n\'avez répondu à aucun flip.</string>
+    <string name="validation_blank_short">Session courte non envoyée : vous n\'avez répondu à aucun flip.</string>
+    <string name="validation_blank_long">Session longue non envoyée : vous n\'avez répondu à aucun flip.</string>
+    <string name="validation_blank_short_notice">Session courte non envoyée : vous n\'avez répondu à aucun flip. Sauf si une autre application avec la même clé y a répondu, cette validation compte comme manquée, quelles que soient vos réponses maintenant.</string>
     <string name="validation_maybe_other_app">Si une autre application avec la même clé les a envoyées, elles comptent. Sinon, cette validation compte comme manquée.</string>
     <string name="validation_keep_sync_to_end">Laissez la synchronisation activée jusqu\'à la fin de la validation : le nœud a peut-être encore des réponses à envoyer.</string>
     <string name="validation_no_short_notice">Ce téléphone n\'a pas de trace de l\'envoi de vos réponses courtes. Sauf si une autre application avec la même clé les a envoyées, cette validation compte comme manquée.</string>

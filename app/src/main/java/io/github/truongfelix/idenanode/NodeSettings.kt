@@ -97,6 +97,21 @@ object NodeSettings {
         if (before) runCatching { answersSentBeforeFile(context, epoch, short).createNewFile() }
     }
 
+    /** Whether a session of [epoch] was not sent because nobody answered it ([holdsBack]); [answersSent] wins over it. */
+    fun leftBlank(context: Context, epoch: Int, short: Boolean): Boolean =
+        leftBlankFile(context, epoch, short).let { it.name in blankNow || it.exists() }
+
+    fun markLeftBlank(context: Context, epoch: Int, short: Boolean) {
+        val file = leftBlankFile(context, epoch, short)
+        blankNow += file.name
+        runCatching { file.createNewFile() }
+    }
+
+    private val blankNow = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private fun leftBlankFile(context: Context, epoch: Int, short: Boolean): File =
+        File(nodeDir(context), "answers_blank_${epoch}_${if (short) "short" else "long"}")
+
     /** Written once the long session's notice of [answersSentBeforeFile] (short) was dismissed: said once. */
     fun sentBeforeNoticeSeenFile(context: Context, epoch: Int): File =
         File(nodeDir(context), "answers_sent_before_${epoch}_seen")

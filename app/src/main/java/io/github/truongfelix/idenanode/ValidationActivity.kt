@@ -134,16 +134,16 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
         }
     }
     // The answers kept for this epoch and this account ([SessionKeeper]), read beside the rest: a session never waits for them.
-    val account by produceState<String?>(null) {
+    val identity by produceState<Pair<String, String>?>(null) {
         while (true) {
-            withContext(Dispatchers.IO) { runCatching { rpc.call("dna_getCoinbaseAddr") as String }.getOrNull() }?.let { value = it }
+            withContext(Dispatchers.IO) { runCatching { rpc.identity().let { it.getString("address") to it.getString("state") } }.getOrNull() }?.let { value = it }
             delay(if (value == null) 1_000 else 10_000)
         }
     }
+    val account = identity?.first
     val keepers by produceState(emptyList<SessionKeeper>(), epoch, account) {
-        val address = account
-        value = if (epoch < 0 || address == null) emptyList()
-        else withContext(Dispatchers.IO) { runCatching { SessionKeeper.open(context, epoch, address) }.getOrDefault(emptyList()) }
+        value = if (epoch < 0 || account == null) emptyList()
+        else withContext(Dispatchers.IO) { runCatching { SessionKeeper.open(context, epoch, account) }.getOrDefault(emptyList()) }
     }
     fun keeper(short: Boolean) = keepers.find { it.key == SessionKey(epoch, short, account.orEmpty().lowercase()) }
 
@@ -187,8 +187,8 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
             CeremonyStep.Checking -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             is CeremonyStep.Message -> Info(current.title, current.text, warning, onClose)
             is CeremonyStep.Waiting -> Waiting(current.times, shortFlips, ads.ads, warning)
-            is CeremonyStep.ShortSession -> RealSession(current.times, epoch, short = true, shortFlips, keeper(true), warning) { checks++ }
-            is CeremonyStep.LongSession -> RealSession(current.times, epoch, short = false, longFlips, keeper(false), warning) { checks++ }
+            is CeremonyStep.ShortSession -> RealSession(current.times, epoch, short = true, shortFlips, keeper(true), warning, blankRule(short = true, identity?.second)) { checks++ }
+            is CeremonyStep.LongSession -> RealSession(current.times, epoch, short = false, longFlips, keeper(false), warning, blankRule(short = false, identity?.second)) { checks++ }
             is CeremonyStep.Done -> Done(current.times, epoch, ads.ads, warning, onClose)
         }
     }
@@ -246,12 +246,10 @@ private fun Done(times: CeremonyTimes, epoch: Int, ads: List<ChainAd>, warning: 
         if (inBlocks) {
             Text(t(R.string.validation_in_blocks))
         } else if (report != SentReport.All) {
-            val missing = when (report) {
-                SentReport.ShortMissing -> R.string.validation_no_short_sent
-                SentReport.LongMissing -> R.string.validation_no_long_sent
-                else -> R.string.validation_none_sent
+            val lines = remember(epoch, report) {
+                notSentLines(report, NodeSettings.leftBlank(context, epoch, short = true), NodeSettings.leftBlank(context, epoch, short = false))
             }
-            Text(t(missing), color = MaterialTheme.colorScheme.error)
+            lines.forEach { Text(t(it), color = MaterialTheme.colorScheme.error) }
             Text(t(R.string.validation_maybe_other_app))
             if (report != SentReport.NoneSent) Text(t(R.string.validation_keep_sync_to_end))
         } else {
@@ -298,7 +296,7 @@ private fun Waiting(times: CeremonyTimes, flips: SessionFlips, ads: List<ChainAd
 
 /**
  * A session with the node's flips: the timer ends with the session, the answers go 10 s before, or when
- * the validator taps Submit. [onSent] runs once the node has them. [keeper] keeps
+ * the validator taps Submit; a session nobody answered is left unsent under [BlankRule.Hold]. [onSent] runs once the node has them. [keeper] keeps
  * the answers through a closed app; null until it is read.
  */
 @Composable
@@ -309,6 +307,7 @@ private fun RealSession(
     flips: SessionFlips,
     keeper: SessionKeeper?,
     warning: CeremonyWarning?,
+    blankRule: BlankRule,
     onSent: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -324,6 +323,7 @@ private fun RealSession(
     }
     // The long session opens although this phone sent no short answers: said for the whole session.
     val noShortSent = remember { !short && !NodeSettings.answersSent(context, epoch, short = true) }
+    val shortLeftBlank = remember { noShortSent && NodeSettings.leftBlank(context, epoch, short = true) }
     val sessionStart = if (short) times.start else times.shortEnd
     val sessionEnd = if (short) times.shortEnd else times.longEnd
     val endsAt = remember(sessionEnd) { elapsedAt(sessionEnd) }
@@ -381,6 +381,7 @@ private fun RealSession(
             withKeywords = !short,
             notice = when {
                 sentBeforeNotice -> t(R.string.validation_sent_before)
+                shortLeftBlank -> t(R.string.validation_blank_short_notice)
                 noShortSent -> t(R.string.validation_no_short_notice)
                 else -> null
             },
@@ -392,6 +393,8 @@ private fun RealSession(
                 CeremonyWarning.NoPeers -> t(R.string.status_no_peers)
                 CeremonyWarning.Syncing -> t(R.string.status_syncing)
             },
+            blankRule = blankRule,
+            onHeldBack = { scope.launch(Dispatchers.IO) { NodeSettings.markLeftBlank(context, epoch, short) } },
             keeper = keeper,
             sessionHashes = state.hashes.map { it.hash }.toSet(),
         ) { answers ->

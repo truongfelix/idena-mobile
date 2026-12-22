@@ -77,6 +77,36 @@ fun isAlreadySent(error: String?): Boolean = error?.contains("already exists") =
 fun isSentBefore(error: String?): Boolean =
     error != null && ("duplicated tx" in error || "multiple ceremony transaction" in error)
 
+/**
+ * What becomes of a session nobody answered when its time is up: nothing is sent ([Hold]), or the blank answers go
+ * ([Send]). The screen says which before it happens.
+ */
+enum class BlankRule { Hold, Send }
+
+/**
+ * The rule for an identity in [state] (dna_identity), from what the network makes of blank answers and of none
+ * (determineNewIdentityState of core/ceremony/ceremony.go, missed: no short or no long answers in a block):
+ * - Verified and Suspended: blank answers kill the identity, a missed validation makes it Suspended or Zombie.
+ * - Human: Suspended either way; a blank short session also lowers the score for ten validations. After good short
+ *   answers, a blank long session still counts them and pays the flips, which a missed validation does not.
+ * - Zombie: blank long answers after good short ones make it Verified, a missed validation kills it.
+ * - Candidate and Newbie: killed either way, but for the rare session with hardly a qualified flip, which only answers
+ *   sent can pass; a Newbie's flips are not paid when it missed the validation.
+ * Blank answers go as ever wherever holding them back cannot help, and while the state is not known.
+ */
+fun blankRule(short: Boolean, state: String?): BlankRule = when (state) {
+    "Verified", "Suspended" -> BlankRule.Hold
+    "Human" -> if (short) BlankRule.Hold else BlankRule.Send
+    else -> BlankRule.Send
+}
+
+/** Whether nobody answered the session: flips are here, and none has a story or a mark. Without a flip nobody could. */
+fun isBlank(flips: List<Flip>, answers: Answers): Boolean =
+    flips.any { it.loaded } && answers.choiceByHash.none { it.value != Choice.None } && answers.relevanceByHash.none { it.value != Relevance.None }
+
+/** Whether the automatic submit is held back: only for a session nobody answered, under [BlankRule.Hold]. */
+fun holdsBack(rule: BlankRule?, flips: List<Flip>, answers: Answers): Boolean = rule == BlankRule.Hold && isBlank(flips, answers)
+
 /** What may keep the ceremony from working on this phone: the worst one is said ([ceremonyWarning]). */
 enum class CeremonyWarning { WrongClock, NoPeers, Syncing }
 
@@ -100,6 +130,22 @@ fun sentReport(shortSent: Boolean, longSent: Boolean, inBlocks: Boolean): SentRe
     longSent -> SentReport.ShortMissing
     shortSent -> SentReport.LongMissing
     else -> SentReport.NoneSent
+}
+
+/** What the end says of the sessions not sent: nobody answered them ([shortBlank], [longBlank]), or this phone has no record. */
+fun notSentLines(report: SentReport, shortBlank: Boolean, longBlank: Boolean): List<Int> {
+    val short = if (shortBlank) R.string.validation_blank_short else R.string.validation_no_short_sent
+    val long = if (longBlank) R.string.validation_blank_long else R.string.validation_no_long_sent
+    return when (report) {
+        SentReport.All -> emptyList()
+        SentReport.ShortMissing -> listOf(short)
+        SentReport.LongMissing -> listOf(long)
+        SentReport.NoneSent -> when {
+            shortBlank && longBlank -> listOf(R.string.validation_blank_both)
+            shortBlank || longBlank -> listOf(short, long)
+            else -> listOf(R.string.validation_none_sent)
+        }
+    }
 }
 
 /**
