@@ -184,7 +184,7 @@ fun MiningDialog(mining: MiningActionState, scope: CoroutineScope, onChanged: su
                 }
             }
             val hash = result.getOrElse {
-                mining.message = t(R.string.node_refused, "${it.message}")
+                mining.message = sendFailureText(it) { reason -> t(R.string.node_refused, reason) }
                 return@launch
             }
             mining.pendingTx = hash

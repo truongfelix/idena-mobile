@@ -4,8 +4,8 @@
     <string name="mod_setting_title">Community moderation</string>
     <string name="mod_setting_off">Off: show everything</string>
     <string name="mod_setting_on">On: follow the community moderators</string>
-    <string name="mod_setting_note_who">The community moderators record on the blockchain which accounts are banned and which posts are hidden, as on the Idena Social website. A moderator is an identity with at least 1,000,000 iDNA staked, or an account such an identity vouched for.</string>
-    <string name="mod_setting_note_what">With it on, a post made while its author is banned is not shown. An older post of theirs, or a post hidden by the moderators, shows as a line while replies under it are shown, and goes otherwise; its text and pictures are not downloaded. Likes, tips and messages still count. Your node reads the moderators\' decisions: nothing is sent.</string>
+    <string name="mod_setting_note">With it on, posts hidden by the community moderators, and posts made by an account while it is banned, are not shown.</string>
+    <string name="mod_setting_note_more">A moderator is an identity with at least 1,000,000 iDNA staked, or an account such an identity vouched for. Their decisions are recorded on the blockchain, as on the Idena Social website. Your node reads them: nothing is sent.\n\nA hidden post, or an older post of a banned account, shows as a line while replies under it are shown, and goes otherwise; its text and pictures are not downloaded. Likes, tips and messages still count.</string>
     <string name="mod_setting_error">Cannot read the moderation decisions: %1$s</string>
     <string name="mod_setting_read_through">Decisions read through block %1$s.</string>
     <string name="mod_open_page">Open the moderation page</string>
@@ -34,7 +34,7 @@
     <string name="mod_report_note">Reports are public on the blockchain: anyone can see your address and this reason. A report bans nothing: the community moderators read it.</string>
     <string name="mod_waits_block">It waits for its block.</string>
     <string name="mod_continue">Continue</string>
-    <string name="mod_transaction_note">A transaction of the moderation contract: public on the blockchain, with your address. Its fee shows next.</string>
+    <string name="mod_transaction_note">This is public on the blockchain, with your address. Its fee shows next.</string>
     <string name="mod_refused_no_account">No account: the node has no key.</string>
     <string name="mod_refused_banned">Your account is banned by the community moderators.</string>
     <string name="mod_refused_self">Not your own account.</string>
@@ -55,7 +55,7 @@
     <string name="mod_vouch_title">Vouch for %1$s as moderator</string>
     <string name="mod_withdraw_title">Withdraw your vouch for %1$s</string>
     <string name="mod_revoke_title">Revoke the moderator status of %1$s</string>
-    <string name="mod_ban_note">Their posts made during the ban are not shown; older ones show as a line while answers under them are shown. Any moderator can unban.</string>
+    <string name="mod_ban_note">Posts they make during the ban are not shown; older ones show as a line while answers under them are shown. Any moderator can unban.</string>
     <string name="mod_hide_note">It stays hidden until a moderator restores it, even if its author is never banned.</string>
     <string name="mod_hide_many_note">Each stays hidden until a moderator restores it. Posts hidden already are skipped.</string>
     <string name="mod_vouch_note">They can then ban and hide, as long as one vouch for them remains. You can have 5 vouches at a time.</string>
@@ -97,7 +97,7 @@
     <string name="mod_none_vouched">No account is vouched for yet.</string>
     <string name="mod_nothing_yet">Nothing yet.</string>
     <string name="mod_vouch_nobody">You vouch for nobody.</string>
-    <string name="mod_stakers_note">Identities with 1,000,000 iDNA staked are moderators too: the contract checks their stake.</string>
+    <string name="mod_stakers_note">Identities with 1,000,000 iDNA staked are moderators too.</string>
     <string name="mod_vouches_note">A staker vouches for up to 5 moderators. A vouch stays until withdrawn, or revoked by any staker.</string>
     <string name="mod_resolved_account">Account banned</string>
     <string name="mod_resolved_post">Post hidden</string>

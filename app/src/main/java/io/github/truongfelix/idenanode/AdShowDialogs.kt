@@ -127,8 +127,7 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
                         scope.launch {
                             val sent = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    val rpc = rpc(context)
-                                    waitForBlock(NodeTxLookup(rpc), myAdsNode(context).sendShow(me, ready))
+                                    waitForBlock(NodeTxLookup(context), myAdsNode(context).sendShow(me, ready))
                                 }
                             }
                             busy = null
@@ -140,7 +139,7 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
                                             else -> t(R.string.ads_shown_for_day, ad.title, idna(ready.amount.toPlainString()))
                                         }
                                     },
-                                    onFailure = { t(R.string.ads_not_sent, it.message.toString()) },
+                                    onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_sent, it) } },
                                 ),
                             )
                         }
@@ -185,5 +184,3 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
         modifier = Modifier.fillMaxWidth(),
     )
 }
-
-private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))

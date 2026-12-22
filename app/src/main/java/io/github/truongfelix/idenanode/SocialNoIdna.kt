@@ -38,7 +38,7 @@ fun NoIdnaDialog(address: String?, onDismiss: () -> Unit) {
         title = { Text(t(R.string.no_idna_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(t(R.string.no_idna_why), style = MaterialTheme.typography.bodyMedium)
+                LearnMore(t(R.string.no_idna_why), t(R.string.no_idna_why_more), title = t(R.string.no_idna_title), style = MaterialTheme.typography.bodyMedium)
                 Text(t(R.string.no_idna_how), style = MaterialTheme.typography.titleSmall)
                 Text(t(R.string.no_idna_send), style = MaterialTheme.typography.bodyMedium)
                 if (address != null) {
