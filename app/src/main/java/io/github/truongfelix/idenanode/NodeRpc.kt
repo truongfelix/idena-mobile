@@ -10,6 +10,15 @@ import java.net.URL
 /** The mainnet god address (config.DefaultGodAddress); it takes part in the staking reward. */
 private const val GOD_ADDRESS = "0x4d60dc6a2cba8c3ef1ba5e1eba5c12c54cee6b61"
 
+/** The most pages of an account's transactions read to find one, of 30 each. */
+private const val MAX_RECENT_PAGES = 40
+
+/** Whether this transaction, as bcn_transactions gives it, is older than any [address] made after [mark]. */
+private fun JSONObject.isBefore(address: String, mark: SendMark): Boolean {
+    val epoch = optInt("epoch", Int.MAX_VALUE)
+    return epoch < mark.epoch || epoch == mark.epoch && optString("from").equals(address, ignoreCase = true) && optLong("nonce", Long.MAX_VALUE) <= mark.nonce
+}
+
 /** A JSON-RPC client for the app's own node. Calls block: use them off the main thread. */
 class NodeRpc(private val port: Int, private val apiKey: String) {
 
@@ -77,15 +86,31 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
             }
         }
 
-        override fun recent(address: String): List<JSONObject> =
-            // The pool first: a transaction that leaves it meanwhile is in the blocks read next.
-            listOf("bcn_pendingTransactions", "bcn_transactions").flatMap { method ->
-                val result = call(method, JSONArray().put(JSONObject().put("address", address).put("count", 30))) as? JSONObject
+        override fun recent(address: String, since: SendMark): List<JSONObject> {
+            fun read(method: String, token: String?): Pair<List<JSONObject>, String?> {
+                val args = JSONObject().put("address", address).put("count", 30)
+                token?.let { args.put("token", it) }
+                val result = call(method, JSONArray().put(args)) as? JSONObject
                 val list = result?.optJSONArray("transactions") ?: JSONArray()
-                (0 until list.length()).map { list.getJSONObject(it) }
+                return (0 until list.length()).map { list.getJSONObject(it) } to
+                    result?.takeUnless { it.isNull("token") }?.optString("token")?.ifEmpty { null }
             }
+            // The pool first: a transaction that leaves it meanwhile is in the blocks read next.
+            val txs = read("bcn_pendingTransactions", null).first.toMutableList()
+            var token: String? = null
+            // Page by page: after many others, the one looked for is no more among the last ones.
+            repeat(MAX_RECENT_PAGES) {
+                val (page, next) = read("bcn_transactions", token)
+                txs += page
+                if (next == null || next == token || page.any { it.isBefore(address, since) }) return txs
+                token = next
+            }
+            return txs
+        }
 
         override fun synced(): Boolean = this@NodeRpc.synced()
+
+        override fun peers(): Int = (call("net_peers") as? JSONArray)?.length() ?: 0
     })
 
     /** Sends a transaction with [method] ([TxSender]), known again by [makeTrace]; returns its hash. */
@@ -111,7 +136,7 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
 
     /**
      * Calls [method] once per entry of [params] in one request (a JSON-RPC batch): each call's result, or its error
-     * as an [IOException] with the node's message, in the same order. Throws only when the request itself fails.
+     * as an [RpcError] with the node's message, in the same order. Throws only when the request itself fails.
      */
     fun batchSettled(method: String, params: List<JSONArray>): List<Result<Any?>> {
         if (params.isEmpty()) return emptyList()
@@ -203,6 +228,14 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
             result.getString("receiver").lowercase(),
             result.optString("key").takeIf { it.isNotEmpty() },
         )
+    }
+
+    /**
+     * Gives [keep] each invitation of [from] whose answer was lost and that the node turns out to have, with its epoch: it
+     * is used up, and its code, if it had one, is lost. Asks nothing of the node without such an invitation.
+     */
+    fun foundInvites(from: String, keep: (SentInviteTx, epoch: Int) -> Unit) = sender.foundSince(from, "invite") { sent, tx ->
+        keep(SentInviteTx(tx.getString("hash").lowercase(), tx.getString("to").lowercase(), null, codeLost = sent.to == null), tx.getInt("epoch"))
     }
 
     /**
@@ -378,8 +411,15 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
         return java.math.BigDecimal(result.optString("txFee", "0"))
     }
 
-    /** Deletes flip [cid] (flip_delete); returns the transaction hash. */
-    fun deleteFlip(cid: String): String = call("flip_delete", JSONArray().put(cid)) as String
+    /** Deletes flip [cid] (flip_delete); returns the transaction hash, or that of a first try whose answer was lost. */
+    fun deleteFlip(cid: String): String = try {
+        send("flip_delete", JSONArray().put(cid)) {
+            val from = call("dna_getCoinbaseAddr") as String
+            SendTrace("${from.lowercase()}:deleteFlip:$cid", from, "deleteFlip", pieces = listOf(bytesToHex(cidBytes(cid)).removePrefix("0x")))
+        }
+    } catch (e: SendRepeated) {
+        e.hash
+    }
 
     /**
      * Whether the node is synced: a flip made on a node behind the chain uses the epoch, the keys and the
@@ -504,7 +544,7 @@ internal fun settledResults(responses: JSONArray, count: Int): List<Result<Any?>
         val id = response.optInt("id", -1)
         if (id !in 0 until count) continue
         val error = response.optJSONObject("error")
-        results[id] = if (error != null) Result.failure(IOException(error.optString("message", "RPC error")))
+        results[id] = if (error != null) Result.failure(RpcError(error.optString("message", "RPC error")))
         else Result.success(if (response.isNull("result")) null else response.get("result"))
     }
     return results

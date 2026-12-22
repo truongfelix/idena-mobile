@@ -6,10 +6,13 @@ import org.json.JSONObject
 import java.io.EOFException
 import java.io.IOException
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.net.ProtocolException
 import java.net.SocketException
 import java.net.SocketTimeoutException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** The node answered a call with an error: it refused it. The message is the node's. */
 class RpcError(message: String) : IOException(message)
@@ -37,11 +40,30 @@ class SendUnsure(cause: Throwable? = null, listed: Boolean = true) : SendFailure
 /** As [SendUnsure], for the storage of a file on IPFS, sent before what uses the file: that was not sent. */
 class StoreUnsure(cause: Throwable? = null) : SendFailure(t(R.string.wallet_send_store_unsure), cause)
 
-/** The same transaction was asked again too soon after a [SendUnsure]: nothing more was sent. */
-class SendHeld : SendFailure(t(R.string.wallet_send_held))
+/** What the same transaction waits for before it may be sent again. */
+enum class HeldFor { Minutes, Sync, Peers }
 
-/** The same transaction was asked again after a [SendUnsure], and the first one is with the node, as [found]: nothing more was sent. */
-class SendRepeated(val hash: String, val found: JSONObject) : SendFailure(t(R.string.wallet_send_repeated, hash.take(10)))
+/** The same transaction was asked again too soon after a [SendUnsure]: nothing more was sent. [waits]: what ends it. */
+class SendHeld(val waits: HeldFor = HeldFor.Minutes) : SendFailure(
+    t(R.string.wallet_send_held) + " " + when (waits) {
+        HeldFor.Minutes -> t(R.string.wallet_send_held_minutes)
+        HeldFor.Sync -> t(R.string.wallet_send_held_sync)
+        HeldFor.Peers -> t(R.string.wallet_send_held_peers)
+    },
+)
+
+/**
+ * The same transaction was asked again after a [SendUnsure], and the first one is with the node, as [found]: nothing more
+ * was sent. [since]: when the first was asked (the phone's date), if that is long ago: the person may now want another one.
+ */
+class SendRepeated(val hash: String, val found: JSONObject, val since: Long? = null) : SendFailure(
+    if (since == null) t(R.string.wallet_send_repeated, hash.take(10))
+    else t(R.string.wallet_send_repeated_since, DATE.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(since)), hash.take(10)),
+) {
+    private companion object {
+        val DATE: DateTimeFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+    }
+}
 
 /** What a failed request to send became. */
 enum class SendOutcome { Refused, NotSent, Unknown }
@@ -75,7 +97,8 @@ private fun noAnswer(error: Throwable): Boolean = when (error) {
 
 /**
  * How to know a transaction again: [key], the same for the same action asked twice, and what the node lists of it: its
- * sender, [type] (bcn_transaction's name), receiver, amount, and hex [pieces] its payload contains. A null is not compared.
+ * sender, [type] (bcn_transaction's name), receiver, amount, and in hex [pieces] of its payload, each the whole of it or a
+ * field of it ([payloadParts]). A null is not compared.
  */
 data class SendTrace(
     val key: String,
@@ -88,26 +111,6 @@ data class SendTrace(
 
 /** The account's last nonce, with those in the node's pool, before a send (dna_getBalance's mempoolNonce, for [epoch]). */
 data class SendMark(val epoch: Int, val nonce: Long)
-
-/**
- * The transaction of [trace] among [txs] (bcn_pendingTransactions, bcn_transactions), or null: made after [mark], since the
- * node gives each new transaction the next nonce, and none of [known], those the node confirmed for other sends.
- */
-fun matchSent(txs: List<JSONObject>, trace: SendTrace, mark: SendMark, known: Set<String>): JSONObject? = txs.firstOrNull { tx ->
-    val epoch = tx.optInt("epoch", -1)
-    val payload = tx.optString("payload").lowercase()
-    (epoch > mark.epoch || epoch == mark.epoch && tx.optLong("nonce") > mark.nonce) &&
-        tx.optString("hash").lowercase() !in known &&
-        tx.optString("type") == trace.type &&
-        tx.optString("from").equals(trace.from, ignoreCase = true) &&
-        (trace.to == null || !tx.isNull("to") && tx.optString("to").equals(trace.to, ignoreCase = true)) &&
-        (trace.amount == null || sameAmount(tx.optString("amount"), trace.amount)) &&
-        trace.pieces.all { it.lowercase() in payload }
-}
-
-/** Whether [text] is [amount], to the 18 decimals of the chain. */
-private fun sameAmount(text: String, amount: BigDecimal): Boolean =
-    text.toBigDecimalOrNull()?.setScale(18, RoundingMode.DOWN)?.compareTo(amount.setScale(18, RoundingMode.DOWN)) == 0
 
 /** The names bcn_transaction gives the types the app sends with dna_sendTransaction. */
 private val TYPE_NAMES = mapOf(
@@ -163,53 +166,13 @@ interface SendNode {
 
     fun mark(address: String): SendMark
 
-    /** The transactions of [address] in the node's pool, then its last ones in blocks. */
-    fun recent(address: String): List<JSONObject>
+    /** The transactions of [address] in the node's pool, then those in blocks back to [since] at least. */
+    fun recent(address: String, since: SendMark): List<JSONObject>
 
+    /** False also without peers. */
     fun synced(): Boolean
-}
 
-/** The sends whose outcome is unknown, by [SendTrace.key], and the hashes of the confirmed ones, while the app runs. */
-class SendMemory {
-    class Unsure(val trace: SendTrace, val mark: SendMark, val at: Long)
-
-    private val unsure = HashMap<String, Unsure>()
-    private val confirmed = HashSet<String>()
-    private val running = HashSet<String>()
-
-    /** Starts the send [key], until [end]; false when it runs already (a second tap). */
-    @Synchronized
-    fun begin(key: String): Boolean = running.add(key)
-
-    @Synchronized
-    fun end(key: String) {
-        running.remove(key)
-    }
-
-    @Synchronized
-    fun unsure(key: String): Unsure? = unsure[key]
-
-    @Synchronized
-    fun keep(entry: Unsure) {
-        unsure[entry.trace.key] = entry
-    }
-
-    @Synchronized
-    fun forget(key: String) {
-        unsure.remove(key)
-    }
-
-    @Synchronized
-    fun confirm(hash: String) {
-        confirmed += hash.lowercase()
-    }
-
-    @Synchronized
-    fun known(): Set<String> = confirmed.toSet()
-
-    companion object {
-        val shared = SendMemory()
-    }
+    fun peers(): Int
 }
 
 /** A transaction with the node: its [hash], and the node's [answer], or the transaction as [found] when the answer was lost. */
@@ -219,22 +182,26 @@ class SentTx(val hash: String, val answer: Any?, val found: JSONObject?)
  * Sends a transaction so that it is never sent twice nor said to be refused when it may be sent. When the answer is lost,
  * the transaction is looked for in the node's pool and in the account's last blocks: found, the send succeeded. Not
  * found, it is unknown ([SendUnsure]): the node may still be working on it. The same action asked again then looks for
- * the first, and is not sent for [HOLD_MS]. The calls block, up to a minute without an answer.
+ * the first, and is not sent for [HOLD_MS]. A send is kept ([SendMemory]) before its request goes out: the app stopped
+ * in between counts as an answer lost. The calls block, up to a minute without an answer.
  */
 class TxSender(
     private val node: SendNode,
     private val memory: SendMemory = SendMemory.shared,
-    // Not the phone's date: set back or forward, it would end the wait at once.
+    // Not the phone's date: set back or forward, it would end the wait at once. It starts again with the phone
+    // ([SendMemory.waited]), and stops while the phone sleeps, as the node does.
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val date: () -> Long = System::currentTimeMillis,
     private val pause: (Long) -> Unit = Thread::sleep,
 ) {
     fun send(method: String, params: JSONArray, makeTrace: () -> SendTrace): SentTx {
         val trace = beforeSending(makeTrace)
-        if (!memory.begin(trace.key)) throw SendHeld()
+        val id = memory.id(trace)
+        if (!memory.begin(id)) throw SendHeld()
         try {
-            return send(method, params, trace)
+            return send(method, params, trace, id)
         } finally {
-            memory.end(trace.key)
+            memory.end(id)
         }
     }
 
@@ -244,29 +211,64 @@ class TxSender(
      */
     fun firstTry(makeTrace: () -> SendTrace): String? {
         val trace = beforeSending(makeTrace)
-        return beforeSending { earlier(trace.key) }?.getString("hash")
+        return beforeSending { earlier(trace.from, memory.id(trace)) }?.getString("hash")
     }
 
-    private fun send(method: String, params: JSONArray, trace: SendTrace): SentTx {
-        val mark = beforeSending {
-            earlier(trace.key)?.let { throw SendRepeated(settle(trace.key, it), it) }
-            node.mark(trace.from)
+    /**
+     * Looks once for the sends of [type] from [from] whose answer was lost, none of those under way: [keep] is given each
+     * one the node has, which is then over; so is one that a synced node does not have after [HOLD_MS]: never sent, it would
+     * be taken for a later one made with another app. Throws when the node does not answer, or what [keep] throws: that send stays.
+     */
+    fun foundSince(from: String, type: String, keep: (UnsureSend, JSONObject) -> Unit) {
+        // Those of a known receiver first: the others match any.
+        for (id in memory.unsureOf(from, type).sortedBy { it.to == null }.map { it.id }) {
+            if (!memory.begin(id)) continue
+            try {
+                val sent = memory.unsure(from, id) ?: continue
+                // Asked before the lists, as in [earlier].
+                val over = SendMemory.waited(now(), sent.at) >= HOLD_MS && node.synced()
+                val tx = find(from, sent)
+                if (tx == null) {
+                    if (over) memory.settle(from, id)
+                    continue
+                }
+                keep(sent, tx)
+                settle(from, id, tx)
+            } finally {
+                memory.end(id)
+            }
         }
+    }
+
+    private fun send(method: String, params: JSONArray, trace: SendTrace, id: String): SentTx {
+        val from = trace.from
+        val mark = beforeSending {
+            val first = memory.unsure(from, id)
+            earlier(from, id)?.let { throw SendRepeated(settle(from, id, it), it, first?.date?.takeUnless { asked -> asked == 0L || date() - asked in 0 until SAME_MS }) }
+            node.mark(from)
+        }
+        // Before the request: stopped after it, the app would not know that it was sent.
+        val asked = UnsureSend.of(trace, mark, now(), memory.seal(from), date())
+        memory.keep(from, asked, asked.at)
         val lost = try {
             val answer = node.write(method, params)
             val hash = answerHash(answer)
             if (hash != null) {
-                memory.confirm(hash)
+                memory.settle(from, id, hash)
                 return SentTx(hash, answer, null)
             }
             SendUnsure()
         } catch (e: SendUnsure) {
             e
+        } catch (e: IOException) {
+            // Refused, or never written.
+            memory.settle(from, id)
+            throw e
         }
-        val entry = SendMemory.Unsure(trace, mark, now())
-        memory.keep(entry)
-        val found = search(entry) ?: throw lost
-        return SentTx(settle(trace.key, found), null, found)
+        val unsure = asked.copy(at = now())
+        memory.keep(from, unsure, unsure.at)
+        val found = search(from, unsure) ?: throw lost
+        return SentTx(settle(from, id, found), null, found)
     }
 
     /** Runs the reads made before the request: a node that does not answer them was sent nothing. */
@@ -280,31 +282,31 @@ class TxSender(
         throw SendNotMade(e)
     }
 
-    /** The transaction of the send [key] whose answer was lost, null when there is none or it is over; throws [SendHeld] while it is unknown. */
-    private fun earlier(key: String): JSONObject? {
-        val earlier = memory.unsure(key) ?: return null
+    /** The transaction of the send [id] whose answer was lost, null when there is none or it is over; throws [SendHeld] while it is unknown. */
+    private fun earlier(from: String, id: String): JSONObject? {
+        val earlier = memory.unsure(from, id) ?: return null
         // Asked before the lists: a transaction the node takes back at the end of a sync is then in them.
         val synced = node.synced()
-        find(earlier)?.let { return it }
-        if (!synced || now() - earlier.at in 0 until HOLD_MS) throw SendHeld()
-        memory.forget(key)
+        find(from, earlier)?.let { return it }
+        if (!synced) throw SendHeld(if (runCatching { node.peers() }.getOrNull() == 0) HeldFor.Peers else HeldFor.Sync)
+        if (SendMemory.waited(now(), earlier.at) < HOLD_MS) throw SendHeld()
+        memory.settle(from, id)
         return null
     }
 
-    private fun settle(key: String, tx: JSONObject): String {
+    private fun settle(from: String, id: String, tx: JSONObject): String {
         val hash = tx.getString("hash")
-        memory.confirm(hash)
-        memory.forget(key)
+        memory.settle(from, id, hash)
         return hash
     }
 
-    private fun find(entry: SendMemory.Unsure): JSONObject? = matchSent(node.recent(entry.trace.from), entry.trace, entry.mark, memory.known())
+    private fun find(from: String, sent: UnsureSend): JSONObject? = matchSent(node.recent(from, sent.mark), from, sent, memory.known(from), memory.seal(from))
 
-    /** Looks for the transaction of [entry] until [SEARCH_MS] have passed; a lookup without an answer is tried again. */
-    private fun search(entry: SendMemory.Unsure): JSONObject? {
+    /** Looks for the transaction of [sent] until [SEARCH_MS] have passed; a lookup without an answer is tried again. */
+    private fun search(from: String, sent: UnsureSend): JSONObject? {
         while (true) {
-            runCatching { find(entry) }.getOrNull()?.let { return it }
-            if (now() - entry.at !in 0 until SEARCH_MS) return null
+            runCatching { find(from, sent) }.getOrNull()?.let { return it }
+            if (now() - sent.at !in 0 until SEARCH_MS) return null
             pause(SEARCH_PAUSE_MS)
         }
     }
@@ -319,5 +321,8 @@ class TxSender(
 
         /** How long the same action is not sent again after a send whose outcome is unknown: about 15 blocks. */
         const val HOLD_MS = 5 * 60_000L
+
+        /** How long the same action asked again is taken for the same try, by the phone's date; after, for a new one maybe. */
+        const val SAME_MS = 60 * 60_000L
     }
 }
