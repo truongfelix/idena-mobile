@@ -126,4 +126,20 @@ class NodeStartTest {
         assertEquals(5_000L, startAgainDelayMs(3 * 60 * 60_000L))
         assertEquals(15 * 60_000L, startAgainDelayMs(20_000L))
     }
+
+    @Test
+    fun aLogTheNodeHoldsOpenIsCutInPlace() {
+        val log = folder.newFile("open.log")
+        // As the node: open for the whole time, adding to the end.
+        java.io.FileOutputStream(log, true).use { node ->
+            repeat(1_000) { node.write("line $it\n".toByteArray()) }
+            trimOpenLog(log, limit = 20_000, keep = 100)
+            assertEquals(1_000, log.readLines().size)
+            trimOpenLog(log, limit = 5_000, keep = 100)
+            node.write("line 1000\n".toByteArray())
+        }
+        val lines = log.readLines()
+        assertEquals((1_001 - lines.size..1_000).map { "line $it" }, lines)
+        assertTrue("${log.length()}", log.length() in 80..110)
+    }
 }

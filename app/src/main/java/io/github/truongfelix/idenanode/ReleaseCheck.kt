@@ -126,8 +126,9 @@ object ReleaseCheck {
         val last = runCatching { checkedFile(context).readText().trim().toLong() }.getOrNull()
         val now = System.currentTimeMillis()
         if (!releaseCheckDue(setting(context) == true, last, now, gapMs)) return ready(context)
-        checkedFile(context).writeText("$now")
         val release = newerRelease(JSONArray(String(fetch(installed(context)), Charsets.UTF_8)), installed(context))
+        // Once GitHub answered: a check that failed (no network) is made again at the next turn.
+        checkedFile(context).writeText("$now")
         if (release == null) {
             foundFile(context).delete()
             return null

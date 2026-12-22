@@ -161,6 +161,7 @@ class NodeService : Service() {
         handler.postDelayed(routerUpkeep, ROUTER_UPKEEP_FIRST_MS)
         handler.postDelayed(socialCheck, SOCIAL_CHECK_FIRST_MS)
         handler.postDelayed(releaseCheck, RELEASE_CHECK_FIRST_MS)
+        handler.postDelayed(logTrim, LOG_TRIM_INTERVAL_MS)
     }
 
     /** Lets the app's calls use [key]: only once the node holds the RPC port, so that nothing else ever gets it. */
@@ -199,6 +200,14 @@ class NodeService : Service() {
                 runCatching { ReleaseCheck.runIfDue(this@NodeService, ReleaseCheck.DAILY_MS) }.onFailure { Log.w(TAG, "Release check: $it") }
             }
             handler.postDelayed(this, RELEASE_CHECK_INTERVAL_MS)
+        }
+    }
+
+    /** Keeps the node's log small while it runs for weeks ([trimOpenLog]). */
+    private val logTrim: Runnable = object : Runnable {
+        override fun run() {
+            socialExecutor.execute { trimOpenLog(nodeLogFile(this@NodeService)) }
+            handler.postDelayed(this, LOG_TRIM_INTERVAL_MS)
         }
     }
 
@@ -282,6 +291,7 @@ class NodeService : Service() {
         handler.removeCallbacks(routerUpkeep)
         handler.removeCallbacks(socialCheck)
         handler.removeCallbacks(releaseCheck)
+        handler.removeCallbacks(logTrim)
         releaseLocks()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -373,6 +383,7 @@ class NodeService : Service() {
         private const val SOCIAL_CHECK_INTERVAL_MS = 10 * 60_000L
         private const val RELEASE_CHECK_FIRST_MS = 5 * 60_000L
         private const val RELEASE_CHECK_INTERVAL_MS = 60 * 60_000L
+        private const val LOG_TRIM_INTERVAL_MS = 60 * 60_000L
         const val ACTION_STOP = "io.github.truongfelix.idenanode.STOP"
         const val ACTION_ROUTER_SEARCH = "io.github.truongfelix.idenanode.ROUTER_SEARCH"
         const val ACTION_REPORT = "io.github.truongfelix.idenanode.REPORT"

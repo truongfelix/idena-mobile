@@ -3,7 +3,9 @@ package io.github.truongfelix.idenanode
 import android.content.Context
 import androidx.annotation.StringRes
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.RandomAccessFile
 
 /*
@@ -101,6 +103,32 @@ fun trimLog(file: File, limit: Long = LOG_LIMIT_BYTES, keep: Long = LOG_KEPT_BYT
         val tmp = File(file.path + ".tmp")
         tmp.outputStream().use { it.write(tail, lineStart, tail.size - lineStart) }
         if (!tmp.renameTo(file)) tmp.delete()
+    }
+}
+
+/**
+ * [trimLog] while the node runs: it holds [file] open and adds to its end whatever the file's size (append mode), so the
+ * same file is emptied and gets its end back, never another in its place. A line the node writes meanwhile stands before
+ * this end; one written in the instant of the emptying may be lost.
+ */
+fun trimOpenLog(file: File, limit: Long = LOG_LIMIT_BYTES, keep: Long = LOG_KEPT_BYTES) {
+    if (file.length() <= limit) return
+    runCatching {
+        RandomAccessFile(file, "rw").use { f ->
+            f.seek(f.length() - keep)
+            val kept = ByteArrayOutputStream(keep.toInt() + 64 * 1024)
+            val buffer = ByteArray(64 * 1024)
+            // Up to the end as it is now: the node may have written since.
+            while (true) {
+                val n = f.read(buffer)
+                if (n < 0) break
+                kept.write(buffer, 0, n)
+            }
+            f.setLength(0)
+            val tail = kept.toByteArray()
+            val lineStart = tail.indexOf('\n'.code.toByte()) + 1
+            FileOutputStream(file, true).use { it.write(tail, lineStart, tail.size - lineStart) }
+        }
     }
 }
 

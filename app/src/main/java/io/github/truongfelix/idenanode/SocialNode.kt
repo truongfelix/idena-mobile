@@ -1,12 +1,14 @@
 package io.github.truongfelix.idenanode
 
 import android.content.Context
+import android.net.ConnectivityManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The blocks one bcn_blocksWithAddress call checks (at most api.MaxBlocksWithAddressRange, 100,000): on the
@@ -379,26 +381,87 @@ object SocialStore {
     }
 }
 
+/** How long content no peer could give stays marked unavailable: a peer that has it may connect meanwhile. */
+private const val UNAVAILABLE_FOR_MS = 60 * 60_000L
+
+/** The IPFS content kept on the phone, above which the one not shown for longest goes, down to nine tenths of it. */
+private const val IPFS_KEPT_BYTES = 200L * 1024 * 1024
+
+/** The files are counted at the first write of a process, then each time this much was written. */
+private const val IPFS_COUNT_EVERY_BYTES = 10L * 1024 * 1024
+
+/** How long the account's own content is kept whatever the size: it is being sent, and few peers have it yet. */
+private const val OWN_KEPT_MS = 30 * 24 * 60 * 60_000L
+
+/** Whether a mark of unavailable content made at [markedAt] still counts at [now]; one of the future (the clock changed) does not. */
+internal fun unavailableStill(markedAt: Long, now: Long): Boolean = now - markedAt in 0 until UNAVAILABLE_FOR_MS
+
+/** A file of the store: its [name], [size] and when it was last shown or written ([usedAt], ms). */
+internal data class KeptFile(val name: String, val size: Long, val usedAt: Long)
+
+/**
+ * The names of [files] to delete at [now]: above [limit] bytes in all, the contents not used for longest, until a tenth
+ * of the limit is free, but none of the account's own ("<cid>.own" beside it, [OWN_KEPT_MS]); and the marks past their time.
+ */
+internal fun ipfsToDelete(files: List<KeptFile>, now: Long, limit: Long = IPFS_KEPT_BYTES): List<String> {
+    val (marks, contents) = files.partition { '.' in it.name }
+    val oldMarks = marks.filter {
+        when (it.name.substringAfter('.')) {
+            "unavailable" -> !unavailableStill(it.usedAt, now)
+            "own" -> now - it.usedAt > OWN_KEPT_MS
+            // A write that was cut off.
+            else -> now - it.usedAt > UNAVAILABLE_FOR_MS
+        }
+    }.map { it.name }
+    val own = marks.map { it.name }.filter { it.endsWith(".own") && it !in oldMarks }.mapTo(HashSet()) { it.removeSuffix(".own") }
+    var total = contents.sumOf { it.size }
+    if (total <= limit) return oldMarks
+    return oldMarks + contents.filter { it.name !in own }.sortedBy { it.usedAt }
+        .takeWhile { (total > limit - limit / 10).also { over -> if (over) total -= it.size } }.map { it.name }
+}
+
 /**
  * Texts and media idena.social keeps on IPFS, fetched only through the phone's own node (ipfs_get, which
- * asks the node's IPFS peers) and kept in the app's files. Content no node could give is marked
- * unavailable until asked again ([retry]); a node that does not answer marks nothing.
+ * asks the node's IPFS peers) and kept in the app's files, up to [IPFS_KEPT_BYTES]. Content the node's peers could not
+ * give is marked unavailable for a while, or until asked again ([retry]); a node that does not answer, or has no peer
+ * to ask, marks nothing.
  */
 object IpfsStore {
     private fun dir(context: Context): File = File(context.filesDir, "social/ipfs").also { it.mkdirs() }
 
+    // What was written since the files were last counted.
+    private val uncounted = AtomicLong(IPFS_COUNT_EVERY_BYTES)
+
     /** The content of [cid] kept on the phone, or null. [cid] comes from [ipfsCid]: letters and digits. */
-    fun cached(context: Context, cid: String): ByteArray? = File(dir(context), cid).takeIf { it.exists() }?.readBytes()
+    fun cached(context: Context, cid: String): ByteArray? {
+        val file = File(dir(context), cid)
+        // Null too when it was just deleted for its room.
+        val bytes = runCatching { file.takeIf { it.exists() }?.readBytes() }.getOrNull() ?: return null
+        val now = System.currentTimeMillis()
+        // When it was last used, to the hour: a write less for each picture shown.
+        if (now - file.lastModified() !in 0 until 60 * 60_000L) file.setLastModified(now)
+        return bytes
+    }
 
-    fun isUnavailable(context: Context, cid: String): Boolean = File(dir(context), "$cid.unavailable").exists()
+    fun isUnavailable(context: Context, cid: String): Boolean =
+        File(dir(context), "$cid.unavailable").let { it.exists() && unavailableStill(it.lastModified(), System.currentTimeMillis()) }
 
-    /** Keeps [bytes], just added to IPFS as [cid], so that the post shows them without asking the node. */
+    /** Keeps [bytes], just added to IPFS as [cid] by the account, so that the post shows them without asking the node. */
     fun put(context: Context, cid: String, bytes: ByteArray) {
         if (ipfsCid("ipfs://$cid") == null) return
-        val file = File(dir(context), cid)
-        val tmp = File(file.parentFile, "$cid.tmp")
+        File(dir(context), "$cid.own").createNewFile()
+        keep(context, cid, bytes)
+    }
+
+    private fun keep(context: Context, cid: String, bytes: ByteArray) {
+        val dir = dir(context)
+        val tmp = File(dir, "$cid.tmp")
         tmp.writeBytes(bytes)
-        tmp.renameTo(file)
+        tmp.renameTo(File(dir, cid))
+        if (uncounted.addAndGet(bytes.size.toLong()) < IPFS_COUNT_EVERY_BYTES) return
+        uncounted.set(0)
+        val files = dir.listFiles().orEmpty().map { KeptFile(it.name, it.length(), it.lastModified()) }
+        ipfsToDelete(files, System.currentTimeMillis()).forEach { File(dir, it).delete() }
     }
 
     /** Forgets that [cid] was unavailable, so that it is fetched again. */
@@ -408,7 +471,7 @@ object IpfsStore {
 
     /**
      * Fetches [cid] through the node: the content, or null when the node could not find it on IPFS (then
-     * marked unavailable). Throws when the node does not answer.
+     * marked unavailable, unless the node had nobody to ask). Throws when the node does not answer.
      */
     fun fetch(context: Context, cid: String): ByteArray? {
         val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
@@ -421,14 +484,21 @@ object IpfsStore {
             null
         }
         if (hex.isNullOrEmpty() || hex == "0x") {
-            File(dir(context), "$cid.unavailable").createNewFile()
+            if (hasPeers(context, rpc)) markUnavailable(File(dir(context), "$cid.unavailable"))
             return null
         }
         val bytes = hexToBytes(hex)
-        val file = File(dir(context), cid)
-        val tmp = File(file.parentFile, "$cid.tmp")
-        tmp.writeBytes(bytes)
-        tmp.renameTo(file)
+        keep(context, cid, bytes)
         return bytes
+    }
+
+    /** Whether the node could ask anybody: the phone is on a network and the node has peers. */
+    private fun hasPeers(context: Context, rpc: NodeRpc): Boolean =
+        context.getSystemService(ConnectivityManager::class.java).activeNetwork != null &&
+            runCatching { (rpc.call("net_peers") as? JSONArray)?.length() ?: 0 }.getOrDefault(0) > 0
+
+    // An older mark counts from now again.
+    private fun markUnavailable(mark: File) {
+        if (!mark.createNewFile()) mark.setLastModified(System.currentTimeMillis())
     }
 }
