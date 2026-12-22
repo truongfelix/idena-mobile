@@ -171,9 +171,14 @@ object ChatNotifications {
         val saved = runCatching { ChatStore.fromJson(JSONObject(SocialChats.file(context, me).readText())) }.getOrDefault(ChatStore())
         val mine = opened?.takeIf { it.first == me }?.second
             ?: runCatching { ChatStore.fromJson(JSONObject(openedFile(context, me).readText())) }.getOrNull()
-        val store = readNewMessages(withOpened(saved, mine), calls, me, nodeDecrypt(rpc), calls17, nodeOpenKeys(rpc))
-        if (store != withOpened(saved, mine)) runCatching { openedFile(context, me).writeText(store.toJson().toString()) }
+        val before = withOpened(saved, mine)
+        // When the node fails for some messages, those it opened notify all the same; the others are asked at the next check.
+        var store = before
+        runCatching { readNewMessages(before, calls, me, nodeDecrypt(rpc), calls17, nodeOpenKeys(rpc)) { store = it } }
+            .onSuccess { store = it }
+            .onFailure { android.util.Log.w("ChatNotifications", "messages: $it") }
         opened = me to store
+        if (store != before) runCatching { openedFile(context, me).writeText(store.toJson().toString()) }
         val state = announced(context, me)
         val since = state?.first ?: (calls.map { it.height } + calls17.map { it.height }).maxOrNull() ?: 0
         val posted = state?.second.orEmpty()

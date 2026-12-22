@@ -124,13 +124,77 @@ fun ChatStore.titleOf(conversation: Conversation, me: String, names: Map<String,
     return conversation.group?.let { groupTitle(it, me, shown, groupNames[conversation.key]) } ?: othersTitle(conversation.others, shown)
 }
 
-/** The messages to try at once (one batch of social_decrypt calls). */
-private const val DECRYPT_BATCH = 40
+/** The most messages asked of the node in one request. */
+private const val OPEN_BATCH = 40
+
+/** The most encrypted parts asked in one request: the node tries its key on each, in well under a minute. */
+private const val OPEN_PARTS = 2_000
+
+/** The most bytes of messages asked in one request: the node refuses one over 2 MB (rpc/http.go). */
+const val MAX_REQUEST = 1_500_000
+
+/** The answer for a message the node refused ([nodeOpen]): left to try again later, never taken for "not mine". */
+val NODE_REFUSED = JSONObject()
+
+/** The bytes [text] takes in a request at most: org.json writes "/" and the control characters longer. */
+fun requestBytes(text: String): Long = text.sumOf { c ->
+    when {
+        c == '/' || c == '"' || c == '\\' -> 2L
+        c < ' ' || c in '\u2000'..'\u20ff' || c in '\u0080'..'\u00a0' -> 6L
+        c < '\u0080' -> 1L
+        else -> 3L
+    }
+}
+
+/**
+ * [items] in groups of one request each, in their order: at most [OPEN_BATCH] messages, [MAX_REQUEST] bytes ([bytes]
+ * of each) and [OPEN_PARTS] encrypted [parts]. One too large by itself is in none: the node would never take it.
+ */
+fun <T> requestGroups(items: List<T>, bytes: (T) -> Long, parts: (T) -> Int = { 1 }): List<List<T>> {
+    val groups = ArrayList<MutableList<T>>()
+    var size = 0L
+    var tried = 0
+    for (item in items) {
+        val itemSize = bytes(item)
+        if (itemSize > MAX_REQUEST) continue
+        if (groups.isEmpty() || groups.last().size == OPEN_BATCH || size + itemSize > MAX_REQUEST || tried + parts(item) > OPEN_PARTS) {
+            groups += ArrayList<T>()
+            size = 0
+            tried = 0
+        }
+        groups.last() += item
+        size += itemSize
+        tried += parts(item)
+    }
+    return groups
+}
+
+/**
+ * Asks [ask] for each of [groups] and hands its answers to [read]. A group that fails does not keep the next ones from
+ * being read, but two in a row do (the node does not answer); the first failure is thrown at the end.
+ */
+private fun <T> readGroups(groups: List<List<T>>, ask: (List<T>) -> List<JSONObject?>, read: (List<T>, List<JSONObject?>) -> Unit) {
+    var failure: Exception? = null
+    var inARow = 0
+    for (group in groups) {
+        val answers = try {
+            ask(group).also { inARow = 0 }
+        } catch (e: Exception) {
+            if (failure == null) failure = e
+            if (++inARow == 2) break
+            continue
+        }
+        read(group, answers)
+    }
+    failure?.let { throw it }
+}
 
 /**
  * [store] with the calls of [calls] not tried yet decrypted by [decrypt] (a batch of social_decrypt answers: null, or
  * the indexes opened and the message) and read as [me] reads them ([acceptMessage], or a group's key message,
  * [acceptGroupKey]); a message kept in part by an earlier build ([ChatMessage.incomplete]) is read again; then the one-part calls opened with the groups' keys ([readGroupMessages]).
+ * The node is asked by groups ([requestGroups]); [onProgress] gets the store after each, so that a failure later loses
+ * nothing of them.
  */
 fun readNewMessages(
     store: ChatStore,
@@ -139,26 +203,38 @@ fun readNewMessages(
     decrypt: (List<MessageCall>) -> List<JSONObject?>,
     calls17: List<Message17Call> = emptyList(),
     openKeys: (List<Message17Call>) -> List<JSONObject?> = { emptyList() },
+    onProgress: (ChatStore) -> Unit = {},
 ): ChatStore {
-    // Contract v7's messages are another format (SocialMessageFormat.kt), read after the older ones.
-    val older = readOlderMessages(store, calls, me, decrypt)
-    return if (calls17.isEmpty()) older else readV17Messages(older, calls17, me, openKeys)
+    // Contract v7's messages are another format (SocialMessageFormat.kt), read after the older ones: also when the
+    // older ones fail, whose failure is then thrown at the end.
+    var last = store
+    val older = runCatching { readOlderMessages(store, calls, me, decrypt) { last = it; onProgress(it) } }
+    val read = if (calls17.isEmpty()) older.getOrDefault(last) else readV17Messages(older.getOrDefault(last), calls17, me, openKeys, onProgress)
+    older.getOrThrow()
+    return read
 }
 
-/** The messages to open at once (one batch of social_messageKey calls). */
-private const val OPEN_BATCH = 40
+/**
+ * One request of [method] for some messages: each one's answer, null when it is not for the account, [NODE_REFUSED]
+ * when the node refused it. Throws when it refused them all.
+ */
+private fun nodeOpen(rpc: NodeRpc, method: String, params: List<JSONObject>): List<JSONObject?> {
+    val answers = rpc.batchSettled(method, params.map { JSONArray().put(it) })
+    if (answers.isNotEmpty() && answers.all { it.isFailure }) answers.first().getOrThrow()
+    return answers.map { if (it.isFailure) NODE_REFUSED else it.getOrNull() as? JSONObject }
+}
 
-/** The node's social_decrypt of older messages, a batch: for each call null (not for the account) or what it opened. */
-fun nodeDecrypt(rpc: NodeRpc): (List<MessageCall>) -> List<JSONObject?> = { chunk ->
-    rpc.batch("social_decrypt", chunk.map { JSONArray().put(JSONObject().put("parts", JSONArray(it.parts))) }).map { it as? JSONObject }
+/** The node's social_decrypt of older messages, a batch: for each call null (not for the account) or what it opened ([nodeOpen]). */
+fun nodeDecrypt(rpc: NodeRpc): (List<MessageCall>) -> List<JSONObject?> = { group ->
+    nodeOpen(rpc, "social_decrypt", group.map { JSONObject().put("parts", JSONArray(it.parts)) })
 }
 
 /**
  * The node's social_messageKey of v7 messages, a batch: for each call null (not for the account) or {messageKey,
- * entries}. A call the node refuses fails them all: they are asked again later, never taken for "not mine".
+ * entries} ([nodeOpen]).
  */
-fun nodeOpenKeys(rpc: NodeRpc): (List<Message17Call>) -> List<JSONObject?> = { chunk ->
-    rpc.batch("social_messageKey", chunk.map { JSONArray().put(JSONObject().put("content", it.content)) }).map { it as? JSONObject }
+fun nodeOpenKeys(rpc: NodeRpc): (List<Message17Call>) -> List<JSONObject?> = { group ->
+    nodeOpen(rpc, "social_messageKey", group.map { JSONObject().put("content", it.content) })
 }
 
 /** [call]'s message as the store keeps it, from what was read of it ([decoded]). */
@@ -180,9 +256,20 @@ fun storedMessage(call: Message17Call, decoded: DecodedMessage): ChatMessage = C
  * [store] with the v7 message calls of [calls] not tried yet read as [me] (lowercase) reads them: public ones as they
  * are, clear ones only when they list [me], private ones opened by the node ([openKeys]: a batch of social_messageKey
  * answers, null or {messageKey, entries}; the account's key never leaves it), then checked here. A call is tried once:
- * one that is not for the account, or breaks the format, is never asked again (desktop messages-v17.js).
+ * one that is not for the account, or breaks the format, is never asked again (desktop messages-v17.js), one the node
+ * refused ([NODE_REFUSED]) is.
  */
-fun readV17Messages(store: ChatStore, calls: List<Message17Call>, me: String, openKeys: (List<Message17Call>) -> List<JSONObject?>): ChatStore {
+fun readV17Messages(store: ChatStore, calls: List<Message17Call>, me: String, openKeys: (List<Message17Call>) -> List<JSONObject?>): ChatStore =
+    readV17Messages(store, calls, me, openKeys) {}
+
+/** The same, [onProgress] as [readNewMessages]. */
+private fun readV17Messages(
+    store: ChatStore,
+    calls: List<Message17Call>,
+    me: String,
+    openKeys: (List<Message17Call>) -> List<JSONObject?>,
+    onProgress: (ChatStore) -> Unit,
+): ChatStore {
     val known = store.messages.mapTo(HashSet()) { it.hash }
     val again = store.messages.filter { it.incomplete }.mapTo(HashSet()) { it.hash }
     val todo = calls.filter { it.hash in again || it.hash !in store.tried && it.hash !in known }
@@ -198,16 +285,27 @@ fun readV17Messages(store: ChatStore, calls: List<Message17Call>, me: String, op
             KIND_CLEAR -> if (!call.isPublic && clearParticipants(content)?.contains(me) == true) toOpen += call to content
         }
     }
-    for (chunk in toOpen.chunked(OPEN_BATCH)) {
-        val answers = openKeys(chunk.map { it.first })
-        chunk.forEachIndexed { i, (call, content) ->
-            val answer = answers.getOrNull(i) ?: return@forEachIndexed
+    // What needs no node is read already; one too large for a request counts as tried.
+    val groups = requestGroups(toOpen, bytes = { (call, _) -> call.content.length + 200L })
+    val waiting = groups.flatten().mapTo(HashSet()) { it.first.hash }
+    var read = store.copy(tried = store.tried + todo.map { it.hash }.filter { it !in waiting }, messages = withRead(store.messages, found))
+    if (read != store) onProgress(read)
+    readGroups(groups, ask = { group -> openKeys(group.map { it.first }) }) { group, answers ->
+        val opened = ArrayList<ChatMessage>()
+        val tried = HashSet<String>()
+        group.forEachIndexed { i, (call, content) ->
+            val answer = answers.getOrNull(i)
+            if (answer === NODE_REFUSED) return@forEachIndexed
+            tried += call.hash
+            if (answer == null) return@forEachIndexed
             val key = runCatching { hexToBytes(answer.optString("messageKey")) }.getOrNull() ?: return@forEachIndexed
             val entries = answer.optJSONArray("entries")?.let { a -> (0 until a.length()).map { a.optInt(it, -1) } }.orEmpty()
-            openPrivateMessage(content, call.from, me, key, entries)?.let { found += storedMessage(call, it) }
+            openPrivateMessage(content, call.from, me, key, entries)?.let { opened += storedMessage(call, it) }
         }
+        read = read.copy(tried = read.tried + tried, messages = withRead(read.messages, opened))
+        onProgress(read)
     }
-    return store.copy(tried = store.tried + todo.map { it.hash }, messages = withRead(store.messages, found))
+    return read
 }
 
 private fun readOlderMessages(
@@ -215,29 +313,36 @@ private fun readOlderMessages(
     calls: List<MessageCall>,
     me: String,
     decrypt: (List<MessageCall>) -> List<JSONObject?>,
+    onProgress: (ChatStore) -> Unit,
 ): ChatStore {
     val again = store.messages.filter { it.incomplete }.mapTo(HashSet()) { it.hash }
     val todo = calls.filter { it.parts.size > 1 && (it.hash in again || it.hash !in store.tried) }
     if (todo.isEmpty()) return readGroupMessages(store, calls, emptyList())
-    var tried = store.tried
-    val found = ArrayList<ChatMessage>()
     val known = store.messages.mapTo(HashSet()) { it.hash } - again
-    val newKeys = ArrayList<GroupKey>()
     val knownKeys = store.groupKeys.mapTo(HashSet()) { it.hash }
-    for (chunk in todo.chunked(DECRYPT_BATCH)) {
-        val answers = decrypt(chunk)
-        chunk.forEachIndexed { i, call ->
+    val groups = requestGroups(todo, bytes = { call -> 200L + call.parts.sumOf { requestBytes(it) + 3 } }, parts = { it.parts.size })
+    val waiting = groups.flatten().mapTo(HashSet()) { it.hash }
+    var read = store.copy(tried = store.tried + todo.map { it.hash }.filter { it !in waiting })
+    readGroups(groups, decrypt) { group, answers ->
+        val found = ArrayList<ChatMessage>()
+        val newKeys = ArrayList<GroupKey>()
+        val tried = HashSet<String>()
+        group.forEachIndexed { i, call ->
             val answer = answers.getOrNull(i)
-            if (answer != null && call.hash !in known && call.hash !in knownKeys) {
-                val indexes = answer.optJSONArray("indexes")?.let { a -> (0 until a.length()).map { a.getInt(it) } }.orEmpty()
-                val plain = answer.optString("message")
-                acceptMessage(call, plain, indexes, me)?.let { found += it }
-                    ?: acceptGroupKey(call, plain, indexes, me)?.let { newKeys += it }
-            }
+            if (answer === NODE_REFUSED) return@forEachIndexed
+            tried += call.hash
+            if (answer == null || call.hash in known || call.hash in knownKeys) return@forEachIndexed
+            val indexes = answer.optJSONArray("indexes")?.let { a -> (0 until a.length()).map { a.optInt(it, -1) } }.orEmpty()
+            val plain = answer.optString("message")
+            acceptMessage(call, plain, indexes, me)?.let { found += it }
+                ?: acceptGroupKey(call, plain, indexes, me)?.let { newKeys += it }
         }
-        tried = tried + chunk.map { it.hash }
+        read = read.copy(tried = read.tried + tried, messages = withRead(read.messages, found), groupKeys = read.groupKeys + newKeys)
+        // The new keys open the one-part calls at once: saved without them, those would never be tried with these keys.
+        if (newKeys.isNotEmpty()) read = readGroupMessages(read, calls, newKeys)
+        onProgress(read)
     }
-    return readGroupMessages(store.copy(tried = tried, messages = withRead(store.messages, found), groupKeys = store.groupKeys + newKeys), calls, newKeys)
+    return readGroupMessages(read, calls, emptyList())
 }
 
 /**
@@ -293,12 +398,26 @@ class SocialChats(private val context: Context) {
     /**
      * Tries the calls not tried yet with the node's key and saves what changed: [calls] are those of the blocks
      * through [high]. Call off the main thread. What was read is merged into the store as it is once the node answered
-     * ([withOpened]): a conversation hidden, renamed or read meanwhile stays so.
+     * ([withOpened]): a conversation hidden, renamed or read meanwhile stays so. When the node fails, what was read
+     * before stays.
      */
     fun update(calls: List<MessageCall>, calls17: List<Message17Call>, high: Long, rpc: NodeRpc) {
         val address = account ?: return
-        val read = readNewMessages(store, calls, address, nodeDecrypt(rpc), calls17, nodeOpenKeys(rpc))
-        change { if (account == address) withOpened(it, read) else it }
+        var read = store
+        var savedAt = System.currentTimeMillis()
+        fun keep() = change { if (account == address) withOpened(it, read) else it }
+        try {
+            read = readNewMessages(store, calls, address, nodeDecrypt(rpc), calls17, nodeOpenKeys(rpc)) {
+                read = it
+                // Many groups are read the first time: the file is written now and then, and at the end.
+                if (System.currentTimeMillis() - savedAt > SAVE_EVERY_MS) {
+                    keep()
+                    savedAt = System.currentTimeMillis()
+                }
+            }
+        } finally {
+            keep()
+        }
         if (account == address) readThrough = maxOf(readThrough, high)
     }
 
@@ -352,6 +471,8 @@ class SocialChats(private val context: Context) {
     }
 
     companion object {
+        private const val SAVE_EVERY_MS = 5_000L
+
         /** The file of [address]'s messages, also read by the node's service ([ChatNotifications]). */
         fun file(context: Context, address: String) = File(File(context.filesDir, "social").also { it.mkdirs() }, "messages-$address.json")
     }
