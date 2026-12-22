@@ -252,7 +252,8 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 val balance = posting.balance(from)
                 if (balance < most) throw IOException(balanceText(most, balance))
             }
-            val key = "message:$kind:$others:$body:${media != null}"
+            // Of the media, its content: encrypted again, its file is another.
+            val key = "message:$kind:$others:$body:${media?.image?.bytes?.contentHashCode()}"
             PendingPost(what, call, from, fee, detail, files, onSent = onSent, privacy = kind, messageLikeOf = likeOf, sendKey = key)
         }
     }
@@ -404,8 +405,10 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             val hash = withContext(Dispatchers.IO) {
                 runCatching {
                     val posting = SocialPosting(rpc(context))
-                    for (file in pending.files) {
-                        if (file.stored) continue
+                    // The files have their own fees: not paid for a call that is not sent again.
+                    val files = pending.files.filter { !it.stored }
+                    val again = files.isNotEmpty() && posting.firstTry(pending.from, pending.call, pending.fee.maxFee, pending.sendKey) != null
+                    for (file in if (again) emptyList() else files) {
                         withContext(Dispatchers.Main) { report(t(R.string.social_send_storing, pending.what, file.shownName)) }
                         val cid = posting.add(file.bytes)
                         if (cid != file.cid) throw IOException(t(R.string.social_error_other_cid, file.shownName, cid))

@@ -169,6 +169,10 @@ class SocialPosting(private val rpc: NodeRpc) {
         return rpc.send("contract_call", params) { callTrace(params, key ?: sendKey(call)) }
     }
 
+    /** A first try of [send] whose answer was lost ([TxSender.firstTry]). */
+    fun firstTry(from: String, call: SocialCall, maxFee: BigDecimal, key: String? = null): String? =
+        rpc.firstTry { callTrace(callArgs(from, call, maxFee), key ?: sendKey(call)) }
+
     /** The spendable balance of [address] in iDNA. */
     fun balance(address: String): BigDecimal =
         BigDecimal((rpc.call("dna_getBalance", JSONArray().put(address)) as JSONObject).optString("balance", "0"))

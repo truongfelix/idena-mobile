@@ -24,13 +24,18 @@ class VotingOwnerNode(private val rpc: NodeRpc) {
 
     /** Sends the deploy of [plan]; returns its transaction, or that of a first try whose answer was lost. */
     fun publish(from: String, plan: PublishPlan): String = try {
-        rpc.send("contract_deploy", deployParams(from, plan.args, plan.stake, plan.cost.maxFee)) {
-            // The same question and settings are the same voting: its start (argument 1) and its stake change at each try.
-            val settings = (0 until plan.args.length()).filter { it != 1 }.map { plan.args.getJSONObject(it).getString("value") }
-            SendTrace("${from.lowercase()}:deploy:$settings", from, "deployContract", amount = plan.stake, pieces = argPieces(plan.args))
-        }
+        rpc.send("contract_deploy", deployParams(from, plan.args, plan.stake, plan.cost.maxFee)) { deployTrace(from, plan) }
     } catch (e: SendRepeated) {
         e.hash
+    }
+
+    /** A first try of [publish] whose answer was lost ([TxSender.firstTry]). */
+    fun firstTry(from: String, plan: PublishPlan): String? = rpc.firstTry { deployTrace(from, plan) }
+
+    private fun deployTrace(from: String, plan: PublishPlan): SendTrace {
+        // The same question and settings are the same voting: its start (argument 1) and its stake change at each try.
+        val settings = (0 until plan.args.length()).filter { it != 1 }.map { plan.args.getJSONObject(it).getString("value") }
+        return SendTrace("${from.lowercase()}:deploy:$settings", from, "deployContract", amount = plan.stake, pieces = argPieces(plan.args))
     }
 
     /** The voting a deploy made, from its receipt once in a block; null without one. */
@@ -66,7 +71,8 @@ class VotingOwnerNode(private val rpc: NodeRpc) {
         VotingAction.AddFunds -> rpc.sendTx(SEND_TX, from, voting.contract, amount)
         else -> {
             val params = callParams(from, voting.contract, actionMethod(action)!!, amount, cost.maxFee)
-            rpc.send("contract_call", params) { callTrace(params) }
+            // Whatever the amount: a launch's is worked out again at each try.
+            rpc.send("contract_call", params) { callTrace(params, "${voting.contract.lowercase()}:${actionMethod(action)}") }
         }
     }
 }

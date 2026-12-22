@@ -1,11 +1,14 @@
 package io.github.truongfelix.idenanode
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
+import java.io.EOFException
 import java.io.IOException
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.net.ConnectException
+import java.net.ProtocolException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 
 /** The node answered a call with an error: it refused it. The message is the node's. */
@@ -37,8 +40,8 @@ class StoreUnsure(cause: Throwable? = null) : SendFailure(t(R.string.wallet_send
 /** The same transaction was asked again too soon after a [SendUnsure]: nothing more was sent. */
 class SendHeld : SendFailure(t(R.string.wallet_send_held))
 
-/** The same transaction was asked again after a [SendUnsure], and the first one is with the node as [hash]: nothing more was sent. */
-class SendRepeated(val hash: String) : SendFailure(t(R.string.wallet_send_repeated, hash.take(10)))
+/** The same transaction was asked again after a [SendUnsure], and the first one is with the node, as [found]: nothing more was sent. */
+class SendRepeated(val hash: String, val found: JSONObject) : SendFailure(t(R.string.wallet_send_repeated, hash.take(10)))
 
 /** What a failed request to send became. */
 enum class SendOutcome { Refused, NotSent, Unknown }
@@ -60,8 +63,14 @@ fun sendOutcome(error: Throwable, written: Boolean): SendOutcome = when {
 fun sendFailureText(error: Throwable, refused: (String) -> String): String = when (error) {
     is SendFailure -> error.message.orEmpty()
     // From the reads made before the transaction.
-    is ConnectException, is SocketTimeoutException -> t(R.string.wallet_send_not_made)
-    else -> refused(error.message.toString())
+    else -> if (noAnswer(error)) t(R.string.wallet_send_not_made) else refused(error.message.toString())
+}
+
+/** Whether [error] is a read the node did not answer: no connection, one that dropped (as Android's client and Java's say it), or no JSON. */
+private fun noAnswer(error: Throwable): Boolean = when (error) {
+    is RpcError -> false
+    is SocketException, is SocketTimeoutException, is EOFException, is ProtocolException, is JSONException -> true
+    else -> error is IOException && error.message.orEmpty().startsWith("unexpected end of stream", ignoreCase = true)
 }
 
 /**
@@ -215,7 +224,8 @@ class SentTx(val hash: String, val answer: Any?, val found: JSONObject?)
 class TxSender(
     private val node: SendNode,
     private val memory: SendMemory = SendMemory.shared,
-    private val now: () -> Long = System::currentTimeMillis,
+    // Not the phone's date: set back or forward, it would end the wait at once.
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
     private val pause: (Long) -> Unit = Thread::sleep,
 ) {
     fun send(method: String, params: JSONArray, makeTrace: () -> SendTrace): SentTx {
@@ -228,9 +238,18 @@ class TxSender(
         }
     }
 
+    /**
+     * Asked before what a send needs first (a file to store, with its own fee): the hash of a first try whose answer was
+     * lost, when the node has it ([send] then says so), or null without one. Throws [SendHeld] as [send] would.
+     */
+    fun firstTry(makeTrace: () -> SendTrace): String? {
+        val trace = beforeSending(makeTrace)
+        return beforeSending { earlier(trace.key) }?.getString("hash")
+    }
+
     private fun send(method: String, params: JSONArray, trace: SendTrace): SentTx {
         val mark = beforeSending {
-            checkEarlier(trace.key)
+            earlier(trace.key)?.let { throw SendRepeated(settle(trace.key, it), it) }
             node.mark(trace.from)
         }
         val lost = try {
@@ -247,7 +266,7 @@ class TxSender(
         val entry = SendMemory.Unsure(trace, mark, now())
         memory.keep(entry)
         val found = search(entry) ?: throw lost
-        return SentTx(settle(entry, found), null, found)
+        return SentTx(settle(trace.key, found), null, found)
     }
 
     /** Runs the reads made before the request: a node that does not answer them was sent nothing. */
@@ -261,19 +280,21 @@ class TxSender(
         throw SendNotMade(e)
     }
 
-    private fun checkEarlier(key: String) {
-        val earlier = memory.unsure(key) ?: return
+    /** The transaction of the send [key] whose answer was lost, null when there is none or it is over; throws [SendHeld] while it is unknown. */
+    private fun earlier(key: String): JSONObject? {
+        val earlier = memory.unsure(key) ?: return null
         // Asked before the lists: a transaction the node takes back at the end of a sync is then in them.
         val synced = node.synced()
-        find(earlier)?.let { throw SendRepeated(settle(earlier, it)) }
+        find(earlier)?.let { return it }
         if (!synced || now() - earlier.at in 0 until HOLD_MS) throw SendHeld()
         memory.forget(key)
+        return null
     }
 
-    private fun settle(entry: SendMemory.Unsure, tx: JSONObject): String {
+    private fun settle(key: String, tx: JSONObject): String {
         val hash = tx.getString("hash")
         memory.confirm(hash)
-        memory.forget(entry.trace.key)
+        memory.forget(key)
         return hash
     }
 

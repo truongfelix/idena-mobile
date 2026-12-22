@@ -143,7 +143,8 @@ internal suspend fun sendReview(
     status(t(R.string.ads_storing_on_ipfs))
     val stored = withContext(Dispatchers.IO) {
         runCatching {
-            node.storeAd(plan)
+            // The storage has its own fee: not paid again for a voting that is not sent again.
+            if (VotingOwnerNode(rpc).firstTry(me, plan.publish) == null) node.storeAd(plan)
             store.save(draft.copy(cid = plan.cid))
         }
     }

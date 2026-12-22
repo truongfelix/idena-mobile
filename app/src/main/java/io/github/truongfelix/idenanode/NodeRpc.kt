@@ -68,8 +68,13 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
         override fun write(method: String, params: JSONArray): Any? = this@NodeRpc.write(method, params)
 
         override fun mark(address: String): SendMark {
-            val epoch = (call("dna_epoch") as JSONObject).getInt("epoch")
-            return SendMark(epoch, (call("dna_getBalance", JSONArray().put(address)) as JSONObject).getLong("mempoolNonce"))
+            fun epoch() = (call("dna_epoch") as JSONObject).getInt("epoch")
+            while (true) {
+                val epoch = epoch()
+                val nonce = (call("dna_getBalance", JSONArray().put(address)) as JSONObject).getLong("mempoolNonce")
+                // The nonces start again at an epoch: one of the next epoch would let the payments of the last one match.
+                if (epoch() == epoch) return SendMark(epoch, nonce)
+            }
         }
 
         override fun recent(address: String): List<JSONObject> =
@@ -85,6 +90,9 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
 
     /** Sends a transaction with [method] ([TxSender]), known again by [makeTrace]; returns its hash. */
     fun send(method: String, params: JSONArray, makeTrace: () -> SendTrace): String = sender.send(method, params, makeTrace).hash
+
+    /** A first try of the send [makeTrace] names, whose answer was lost ([TxSender.firstTry]). */
+    fun firstTry(makeTrace: () -> SendTrace): String? = sender.firstTry(makeTrace)
 
     /** Sends a transaction of the node's address with [method] and [args], of [type] as bcn_transaction names it. */
     private fun sendOwn(method: String, args: JSONObject, type: String): String =
@@ -181,7 +189,12 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
     fun sendInvite(to: String?): SentInviteTx {
         val args = JSONObject().put("amount", "0")
         to?.let { args.put("to", it) }
-        val sent = sender.send("dna_sendInvite", JSONArray().put(args)) { ownTrace("dna_sendInvite", args, "invite") }
+        val sent = try {
+            sender.send("dna_sendInvite", JSONArray().put(args)) { ownTrace("dna_sendInvite", args, "invite") }
+        } catch (e: SendRepeated) {
+            // Kept as a lost code too: the invitation of the first try is used up, and must show.
+            SentTx(e.hash, null, e.found)
+        }
         // The answer was lost, and with it the code of a new key.
         sent.found?.let { return SentInviteTx(sent.hash.lowercase(), it.getString("to").lowercase(), null, codeLost = to == null) }
         val result = sent.answer as JSONObject
