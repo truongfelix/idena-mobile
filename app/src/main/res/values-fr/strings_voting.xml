@@ -179,6 +179,10 @@
     <string name="voting_publish_button">Publier</string>
     <string name="voting_syncing_publish_later">le nœud se synchronise encore ; publiez une fois qu\'il est synchronisé</string>
     <string name="voting_publishing">Publication…</string>
+    <string name="voting_publish_goes_on">Vous pouvez quitter cette page : cela continue tout seul.</string>
+    <string name="voting_publish_under_way">Une publication précédente est encore suivie : attendez sa fin avant de publier à nouveau.</string>
+    <string name="voting_app_stopped">l\'app a été arrêtée entre-temps</string>
+    <string name="voting_published_one">Vote publié.</string>
     <string name="voting_not_published">Non publié : %1$s</string>
     <string name="voting_contract_refused_it">Le contrat l\'a refusé : %1$s.</string>
     <string name="voting_launching">Lancement…</string>

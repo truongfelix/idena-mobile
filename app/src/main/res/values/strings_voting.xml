@@ -175,6 +175,10 @@
     <string name="voting_publish_button">Publish</string>
     <string name="voting_syncing_publish_later">the node is still syncing; publish once it is synced</string>
     <string name="voting_publishing">Publishing…</string>
+    <string name="voting_publish_goes_on">You can leave this page: it goes on by itself.</string>
+    <string name="voting_publish_under_way">An earlier publication is still being followed: wait for its end before publishing again.</string>
+    <string name="voting_app_stopped">the app was stopped meanwhile</string>
+    <string name="voting_published_one">Voting published.</string>
     <string name="voting_not_published">Not published: %1$s</string>
     <string name="voting_contract_refused_it">The contract refused it: %1$s.</string>
     <string name="voting_launching">Launching…</string>

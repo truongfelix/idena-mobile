@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,11 +36,11 @@ private class ReviewCheck(val plan: ReviewPlan?, val costs: ReviewCosts?, val ba
 
 /**
  * "Send to review…": the review fee, then the node's check and every cost, then the send: the ad on IPFS (and its
- * storage), the voting's deploy and its launch with the deposit and the fee. The draft keeps the ad's cid and the
- * voting as soon as each exists.
+ * storage), the voting's deploy and its launch with the deposit and the fee. The dialog closes there: the send goes on
+ * whatever is shown ([Publications]), and the ad's card follows it.
  */
 @Composable
-fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String?) -> Unit) {
+fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lock = rememberPhoneLock()
@@ -97,12 +98,9 @@ fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String?) ->
                 ready.plan != null && ready.costs != null && ready.costs.total <= ready.balance -> TextButton(onClick = {
                     lock.ask(LockedAction.PayAd) {
                         if (busy != null) return@ask
-                        busy = t(R.string.ads_storing_on_ipfs)
-                        scope.launch {
-                            val message = sendReview(adStore(context), myAdsNode(context), rpc(context), NodeTxLookup(context), me, draft, ready.plan) { busy = it }
-                            busy = null
-                            onDone(message)
-                        }
+                        val app = context.applicationContext
+                        Publications.start(draft.id, t(R.string.ads_storing_on_ipfs)) { status -> sendReview(app, me, draft, ready.plan, status) }
+                        onClose()
                     }
                 }) { Text(t(R.string.common_send)) }
             }
@@ -127,35 +125,24 @@ private fun checkReview(context: Context, me: String, draft: AdDraft, fee: BigDe
 }
 
 /**
- * Sends the review of [plan]: the ad on IPFS and its storage, then the voting's deploy and launch; [store] keeps the
- * ad's cid, then its voting, as soon as each exists. Returns what the list says after it.
+ * Sends the review of [plan]: the ad on IPFS and its storage, then the voting's deploy and launch; the draft keeps the
+ * ad's cid, then its voting, as soon as each exists. The outcome's message is what the list says after it.
  */
-internal suspend fun sendReview(
-    store: AdDraftStore,
-    node: MyAdsNode,
-    rpc: NodeRpc,
-    lookup: TxLookup,
-    me: String,
-    draft: AdDraft,
-    plan: ReviewPlan,
-    status: (String) -> Unit,
-): String {
-    status(t(R.string.ads_storing_on_ipfs))
+internal suspend fun sendReview(context: Context, me: String, draft: AdDraft, plan: ReviewPlan, status: (String) -> Unit): PublishOutcome {
     val stored = withContext(Dispatchers.IO) {
         runCatching {
             // The storage has its own fee: not paid again for a voting that is not sent again.
-            if (VotingOwnerNode(rpc).firstTry(me, plan.publish) == null) node.storeAd(plan)
-            store.save(draft.copy(cid = plan.cid))
+            if (VotingOwnerNode(rpc(context)).firstTry(me, plan.publish) == null) myAdsNode(context).storeAd(plan)
+            adStore(context).save(draft.copy(cid = plan.cid))
         }
     }
-    stored.exceptionOrNull()?.let { return sendFailureText(it) { reason -> t(R.string.ads_not_sent_to_review, reason) } }
+    stored.exceptionOrNull()?.let { return PublishOutcome(null, sendFailureText(it) { reason -> t(R.string.ads_not_sent_to_review, reason) }) }
     // publishAndLaunch says "Publishing…", then "Launching…" when it launches.
     var step = 0
-    val outcome = publishAndLaunch(
-        rpc, lookup, me, plan.form, plan.publish,
-        onDeployed = { contract -> runCatching { store.save(draft.copy(cid = plan.cid, contract = contract)) } },
-    ) { status(if (step++ == 0) t(R.string.ads_publishing_review_voting) else t(R.string.ads_launching_review)) }
-    return when {
+    val outcome = publishAndLaunch(context, draft.id, me, plan.form, plan.publish) {
+        status(if (step++ == 0) t(R.string.ads_publishing_review_voting) else t(R.string.ads_launching_review))
+    }
+    val message = when {
         outcome.contract == null -> outcome.message ?: t(R.string.ads_not_sent_to_review_plain)
         outcome.message != null -> outcome.message.replace(t(R.string.voting_launch_from_its_page), t(R.string.ads_start_from_my_ads))
         else -> t(
@@ -165,6 +152,7 @@ internal suspend fun sendReview(
             durationText(maxOf(plan.form.countingDuration, MIN_COUNTING_BLOCKS)),
         )
     }
+    return PublishOutcome(outcome.contract, message)
 }
 
 /** A launch checked with the node: the voting, what it sends (deposit and review fee) and the cost. */
@@ -177,6 +165,11 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String
     val scope = rememberCoroutineScope()
     val lock = rememberPhoneLock()
     var feeText by remember { mutableStateOf(DEFAULT_REVIEW_FEE.toPlainString()) }
+    // The fee chosen when it was published, if its launch did not go through.
+    LaunchedEffect(ad.contract) {
+        val fund = withContext(Dispatchers.IO) { VotingFunds.of(context, ad.contract) }
+        if (fund.signum() > 0) feeText = fund.toPlainString()
+    }
     var check by remember { mutableStateOf<LaunchCheck?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -233,7 +226,9 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String
                                 runCatching {
                                     val rpc = rpc(context)
                                     val hash = VotingOwnerNode(rpc).send(VotingAction.Launch, me, ready.voting, ready.amount, ready.cost)
-                                    waitForBlock(NodeTxLookup(context), hash)
+                                    waitForBlock(NodeTxLookup(context), hash).also {
+                                        if (it != null && it.error == null) runCatching { VotingFunds.remove(context, ad.contract) }
+                                    }
                                 }
                             }
                             busy = null

@@ -108,7 +108,7 @@ private val receiptsRead = ConcurrentHashMap<String, ContractReceipt>()
 
 /** [txs] with the receipts of the contract transactions among them: those not read yet in one request, a failure leaving them without. */
 internal fun readReceipts(context: Context, txs: List<HistoryTx>): List<HistoryTx> {
-    val missing = txs.filter { it.needsReceipt && it.hash !in receiptsRead }.map { it.hash }
+    val missing = txs.filter { it.needsReceipt && !receiptsRead.containsKey(it.hash) }.map { it.hash }
     runCatching { rpc(context).batchSettled("bcn_txReceipt", missing.map { JSONArray().put(it) }) }.getOrNull()?.forEachIndexed { i, read ->
         parseContractReceipt(read.getOrNull() as? JSONObject)?.let { receiptsRead[missing[i]] = it }
     }
