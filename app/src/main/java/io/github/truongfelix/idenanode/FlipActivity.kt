@@ -655,7 +655,7 @@ private fun FramesStep(draft: FlipDraft, words: List<Keyword>, update: (FlipDraf
             onDismissRequest = { askSearch = false },
             title = { Text(t(R.string.flip_search_ask_title)) },
             text = {
-                LearnMore(t(R.string.flip_search_ask_text), t(R.string.flip_search_ask_text_more), style = MaterialTheme.typography.bodyMedium)
+                LearnMore(t(R.string.flip_search_ask_text), t(R.string.flip_search_ask_text_more), Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyMedium)
             },
             confirmButton = {
                 TextButton(onClick = { askSearch = false; searchOn = true; FlipDraftStore.setSearchOn(context, true) }) { Text(t(R.string.flip_turn_on)) }

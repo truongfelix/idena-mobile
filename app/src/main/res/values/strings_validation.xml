@@ -75,7 +75,7 @@
     <string name="validation_no_time">The node did not give the validation time.</string>
     <string name="validation_next_time">The next validation: %1$s (%2$s).</string>
     <string name="validation_node_no_answer">The node does not answer</string>
-    <string name="validation_node_no_answer_text">Switch sync on in the Node page, and wait until the node is synced.</string>
+    <string name="validation_node_no_answer_text">On the Node page, switch Sync on and wait until the node is synced.</string>
     <string name="validation_leave_title">Leave the validation?</string>
     <string name="validation_leave_text">The answers of this session are not sent yet. You can come back while the session lasts.</string>
     <string name="validation_answers_sent">Answers sent</string>

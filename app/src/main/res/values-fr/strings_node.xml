@@ -47,7 +47,7 @@
     <string name="node_battery_optimization_off">désactivée ✓</string>
     <string name="node_battery_optimization_on">activée : Android peut mettre le nœud en pause</string>
     <string name="node_allow_background">Autoriser l\'arrière-plan</string>
-    <string name="node_background_phones">Certains téléphones ferment aussi les applications en arrière-plan : autorisez pour celle-ci le démarrage automatique sans restriction de batterie, et verrouillez-la dans les applications récentes.</string>
+    <string name="node_background_phones">Certains téléphones ferment aussi les applications en arrière-plan : autorisez pour celle-ci le démarrage automatique, levez les restrictions de batterie, et verrouillez-la dans les applications récentes.</string>
     <string name="node_autostart">Démarrage auto</string>
     <string name="node_battery_saver">Économiseur de batterie</string>
     <string name="node_sync_title">Synchronisation</string>
