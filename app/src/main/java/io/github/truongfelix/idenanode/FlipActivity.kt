@@ -141,7 +141,8 @@ private class FlipNodeState(
     val address: String, val sent: SentFlip?, val readAt: Long,
 ) {
     /** What becomes of [flip], by this read ([checkSent]). */
-    fun check(flip: SentFlip): SentFlipCheck = checkSent(flip, epoch, pairs, if (flip.unsure) readAt else System.currentTimeMillis())
+    fun check(flip: SentFlip): SentFlipCheck =
+        checkSent(flip, epoch, pairs, if (flip.unsure) readAt else System.currentTimeMillis(), synced, deadline)
 }
 
 /** The flip kept as sent by [address], if any; one whose answer was lost with its transaction once the node's pool has it. */
@@ -220,8 +221,10 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
     fun show(read: Result<FlipNodeState>) {
         read.onSuccess {
             val mine = sent?.takeIf { flip -> isKeptFor(flip.address, it.address) }
-            // Found in the node's pool: its draft waits, as after an answer.
-            if (mine?.unsure == true && it.sent?.unsure == false && !sending && draft?.pairId == mine.pairId) leaveDraft()
+            // Found in the node's pool: its draft waits, as after an answer; or in a block: left before another pair's draft
+            // takes its place, which would show on the pictures step, empty.
+            val found = mine?.unsure == true && (it.sent?.unsure == false || it.check(mine) == SentFlipCheck.Counted)
+            if (found && !sending && draft?.pairId == mine?.pairId) leaveDraft()
             // One sent while this was read is known here first.
             sent = if (it.sent == null || mine?.unsure == false) mine else it.sent
         }

@@ -234,6 +234,26 @@ class FlipMakingTest {
     }
 
     @Test
+    fun aLostFlipHoldsLessWhenFlipsStopSoonAndIsNotGivenUpByANodeBehind() {
+        val pairs = listOf(KeywordPair(1, listOf(1, 2), false))
+        val unsure = SentFlip("", "", pairId = 1, sentAt = 1_000, epoch = 230, address = account)
+        fun stopsIn(seconds: Long) = java.time.Instant.ofEpochMilli(1_000 + seconds * 1000)
+        assertEquals(UNSURE_FLIP_TIMEOUT_MS, unsureFlipHold(1_000, null))
+        assertEquals(UNSURE_FLIP_TIMEOUT_MS, unsureFlipHold(1_000, stopsIn(3_600)))
+        assertEquals(15_000L, unsureFlipHold(1_000, stopsIn(60)))
+        assertEquals(UNSURE_FLIP_LAST_MS, unsureFlipHold(1_000, stopsIn(-5)))
+        assertEquals(SentFlipCheck.TimedOut, checkSent(unsure, 230, pairs, now = 17_000, deadline = stopsIn(60)))
+        assertEquals(SentFlipCheck.Wait, checkSent(unsure, 230, pairs, now = 17_000, deadline = stopsIn(3_600)))
+        // Behind, the node does not say that the flip is not in a block.
+        assertEquals(SentFlipCheck.Wait, checkSent(unsure, 230, pairs, now = 10_000_000, synced = false))
+        assertEquals(SentFlipCheck.Counted, checkSent(unsure, 230, pairs.map { it.copy(used = true) }, now = 10_000_000, synced = false))
+        // One the node confirmed is not held by either.
+        val sure = unsure.copy(txHash = "0x1")
+        assertEquals(SentFlipCheck.Wait, checkSent(sure, 230, pairs, now = 17_000, deadline = stopsIn(60)))
+        assertEquals(SentFlipCheck.TimedOut, checkSent(sure, 230, pairs, now = 10_000_000, synced = false))
+    }
+
+    @Test
     fun aLostFlipIsKnownInThePoolByItsPair() {
         val cid = "0a24" + "0155" + "00".repeat(34)
         fun tx(hash: String, payload: String, type: String = "submitFlip", epoch: Int = 230) =

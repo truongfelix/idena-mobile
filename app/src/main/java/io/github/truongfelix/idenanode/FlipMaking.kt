@@ -224,14 +224,27 @@ enum class SentFlipCheck { Wait, Counted, OtherEpoch, TimedOut }
  * again each epoch, so its pair says nothing now) it is forgotten; and after [SENT_FLIP_TIMEOUT_MS]
  * without being counted, too, whether the node still knows its transaction or not: the record must
  * never block flip making for good. One that is [SentFlip.unsure] is given up after [UNSURE_FLIP_TIMEOUT_MS]:
- * [now] is then when [pairs] were read, so that they say what became of it.
+ * [now] is then when [pairs] were read, so that they say what became of it. It is given up sooner when flips stop
+ * soon ([deadline]; [unsureFlipHold]), and only by a node that is [synced]: one behind may not have its block yet.
  */
-fun checkSent(sent: SentFlip, epoch: Int, pairs: List<KeywordPair>, now: Long): SentFlipCheck = when {
+fun checkSent(
+    sent: SentFlip, epoch: Int, pairs: List<KeywordPair>, now: Long, synced: Boolean = true, deadline: Instant? = null,
+): SentFlipCheck = when {
     sent.epoch != epoch -> SentFlipCheck.OtherEpoch
     isCounted(sent, pairs) -> SentFlipCheck.Counted
-    now - sent.sentAt > (if (sent.unsure) UNSURE_FLIP_TIMEOUT_MS else SENT_FLIP_TIMEOUT_MS) -> SentFlipCheck.TimedOut
+    sent.unsure && !synced -> SentFlipCheck.Wait
+    now - sent.sentAt > (if (sent.unsure) unsureFlipHold(sent.sentAt, deadline) else SENT_FLIP_TIMEOUT_MS) -> SentFlipCheck.TimedOut
     else -> SentFlipCheck.Wait
 }
+
+/**
+ * How long a flip asked at [sentAt], whose answer was lost, holds the next one: [UNSURE_FLIP_TIMEOUT_MS], but a quarter of
+ * the time left before [deadline] at most, so that there is time to send it again. Were both sent, the node counts one:
+ * the pair is used once (validateSubmitFlipTx).
+ */
+fun unsureFlipHold(sentAt: Long, deadline: Instant?): Long =
+    if (deadline == null) UNSURE_FLIP_TIMEOUT_MS
+    else ((deadline.toEpochMilli() - sentAt) / 4).coerceIn(UNSURE_FLIP_LAST_MS, UNSURE_FLIP_TIMEOUT_MS)
 
 /**
  * The quota and pairs as they will be once [sent] is in a block: one more flip made and its pair used,
@@ -250,6 +263,9 @@ const val SENT_FLIP_TIMEOUT_MS = 30 * 60 * 1000L
  * another for its transaction to show. Short: flips stop at the lottery.
  */
 const val UNSURE_FLIP_TIMEOUT_MS = 2 * 60 * 1000L
+
+/** The shortest such hold, when flips are about to stop: the time for its transaction to show in the pool. */
+const val UNSURE_FLIP_LAST_MS = 10 * 1000L
 
 /**
  * What identifies a draft's pictures: its frames (bytes) and which one is the anti-AI frame. Pictures
