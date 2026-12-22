@@ -8,7 +8,7 @@ import java.math.BigDecimal
 /*
  * Asking for the phone's own lock (fingerprint, face, PIN, pattern or password) before iDNA leaves the wallet at the
  * user's request and before the key is backed up: which actions ask, and what each answer means. Posts, comments,
- * likes, messages, flips, votes and the validation never ask. The prompt itself: PhoneLockPrompt.kt.
+ * likes, messages, flips, free votes and the validation never ask. The prompt itself: PhoneLockPrompt.kt.
  */
 
 /** What asks for the phone's lock; [text] says it on the prompt. */
@@ -17,7 +17,7 @@ enum class LockedAction(@StringRes private val textId: Int) {
     AddStake(R.string.wallet_lock_stake),
     Tip(R.string.wallet_lock_tip),
 
-    /** Publishing a voting (its stake and rewards), launching it with funds or adding some. */
+    /** Publishing a voting (its stake and rewards), launching it with funds, adding some, or a vote with a payment. */
     FundVoting(R.string.wallet_lock_voting),
 
     /** The review of an ad (its fee, deposit and stake), and burning coins to show it. */
@@ -57,7 +57,7 @@ fun socialLock(call: SocialCall, memberExtra: MemberExtra?): LockedAction? {
     return LockedAction.Tip.takeUnless { amount.signum() == 0 || fixed != null && amount.compareTo(fixed) == 0 }
 }
 
-/** The lock of a voting's action that sends it [amount] iDNA: none without coins. */
+/** The lock of a voting's action, or of a vote, that sends it [amount] iDNA: none without coins. */
 fun votingLock(amount: BigDecimal): LockedAction? = LockedAction.FundVoting.takeIf { amount.signum() != 0 }
 
 /** The lock of a mining change: delegating only. */

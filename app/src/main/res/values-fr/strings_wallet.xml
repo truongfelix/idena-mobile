@@ -78,7 +78,7 @@
     <string name="wallet_lock_error">Rien n\'a été fait : %1$s</string>
     <string name="wallet_lock_error_plain">Rien n\'a été fait : le verrouillage du téléphone n\'a pas pu être vérifié.</string>
     <string name="wallet_lock_setting">Demander le verrouillage du téléphone</string>
-    <string name="wallet_lock_setting_text">Empreinte, visage ou code, avant que des iDNA quittent le portefeuille et avant la sauvegarde de la clé.</string>
+    <string name="wallet_lock_setting_text">Empreinte, visage ou code, avant d\'envoyer des iDNA, de déléguer ou d\'annuler une invitation, et avant la sauvegarde de la clé. Les publications, les j\'aime et leurs frais ne le demandent pas.</string>
     <string name="wallet_lock_none">Aucun verrouillage de l\'écran sur ce téléphone. Activez-en un dans les réglages du téléphone pour protéger vos iDNA et votre clé.</string>
     <string name="wallet_key_account_created">Compte créé : le nœud démarre avec lui. Votre adresse sera dans Portefeuille › Recevoir ; un code d\'invitation se saisit dans le Profil.</string>
     <string name="wallet_tx_contract_refused">le contrat l\'a refusée</string>

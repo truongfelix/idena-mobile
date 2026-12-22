@@ -42,8 +42,9 @@ object PhoneLockSetting {
 
     fun isOn(context: Context): Boolean = !offFile(context).exists()
 
+    /** Writes the setting; a file that cannot be written (a full phone) leaves it as it was, [isOn] tells. */
     fun set(context: Context, on: Boolean) {
-        if (on) offFile(context).delete() else offFile(context).createNewFile()
+        runCatching { if (on) offFile(context).delete() else offFile(context).createNewFile() }
     }
 }
 

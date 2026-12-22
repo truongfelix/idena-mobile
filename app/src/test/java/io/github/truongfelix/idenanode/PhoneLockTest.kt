@@ -56,6 +56,13 @@ class PhoneLockTest {
     }
 
     @Test
+    fun aVoteAsksForItsPaymentOnly() {
+        fun plan(payment: String) = VotePlan("0xa", "0xb", 1, "0x", "0x", 5, BigDecimal(payment), BigDecimal("0.1"), BigDecimal("0.2"))
+        assertEquals(LockedAction.FundVoting, votingLock(plan("5000").payment))
+        assertNull("its fee alone does not ask", votingLock(plan("0").payment))
+    }
+
+    @Test
     fun onlyDelegatingAsksAmongTheMiningChanges() {
         assertEquals(LockedAction.Delegate, miningLock(MiningChange.Delegate))
         assertEquals(listOf(null, null, null), (MiningChange.entries - MiningChange.Delegate).map(::miningLock))

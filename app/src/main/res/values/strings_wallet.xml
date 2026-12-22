@@ -78,7 +78,7 @@
     <string name="wallet_lock_error">Nothing was done: %1$s</string>
     <string name="wallet_lock_error_plain">Nothing was done: the phone\'s lock could not be checked.</string>
     <string name="wallet_lock_setting">Ask for the phone\'s lock</string>
-    <string name="wallet_lock_setting_text">Fingerprint, face or code, before iDNA leaves the wallet and before the key is backed up.</string>
+    <string name="wallet_lock_setting_text">Fingerprint, face or code, before you send iDNA, delegate or cancel an invitation, and before the key is backed up. Posts, likes and their fees do not ask.</string>
     <string name="wallet_lock_none">No screen lock is set on this phone. Set one in the phone\'s settings to protect your iDNA and your key.</string>
     <string name="wallet_key_account_created">Account created: the node starts with it. Your address will be in Wallet › Receive; an invitation code goes in the Profile.</string>
     <string name="wallet_tx_contract_refused">the contract refused it</string>
