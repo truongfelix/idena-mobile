@@ -187,8 +187,8 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
             CeremonyStep.Checking -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             is CeremonyStep.Message -> Info(current.title, current.text, warning, onClose)
             is CeremonyStep.Waiting -> Waiting(current.times, shortFlips, ads.ads, warning)
-            is CeremonyStep.ShortSession -> RealSession(current.times, epoch, short = true, shortFlips, keeper(true), warning, blankRule(short = true, identity?.second)) { checks++ }
-            is CeremonyStep.LongSession -> RealSession(current.times, epoch, short = false, longFlips, keeper(false), warning, blankRule(short = false, identity?.second)) { checks++ }
+            is CeremonyStep.ShortSession -> RealSession(current.times, epoch, short = true, shortFlips, keeper(true), warning, blankRule(short = true, identity?.second), stateKnown = identity != null) { checks++ }
+            is CeremonyStep.LongSession -> RealSession(current.times, epoch, short = false, longFlips, keeper(false), warning, blankRule(short = false, identity?.second), stateKnown = identity != null) { checks++ }
             is CeremonyStep.Done -> Done(current.times, epoch, ads.ads, warning, onClose)
         }
     }
@@ -317,6 +317,7 @@ private fun RealSession(
     keeper: SessionKeeper?,
     warning: CeremonyWarning?,
     blankRule: BlankRule,
+    stateKnown: Boolean,
     onSent: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -405,6 +406,7 @@ private fun RealSession(
                 CeremonyWarning.Syncing -> t(R.string.status_syncing)
             },
             blankRule = blankRule,
+            undecided = !stateKnown || keeper == null,
             onHeldBack = { blank -> scope.launch(Dispatchers.IO) { NodeSettings.markLeftBlank(context, epoch, short, blank) } },
             keeper = keeper,
             sessionHashes = state.hashes.map { it.hash }.toSet(),

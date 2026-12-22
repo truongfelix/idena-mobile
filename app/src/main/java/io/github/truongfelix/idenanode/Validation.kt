@@ -111,6 +111,13 @@ fun isBlank(flips: List<Flip>, answers: Answers): Boolean =
 fun holdsBack(rule: BlankRule?, flips: List<Flip>, answers: Answers): Boolean = rule == BlankRule.Hold && isBlank(flips, answers)
 
 /**
+ * Until when a blank session whose time is up waits for what may change its fate: the identity's state and the answers
+ * kept, not read yet just after the screen opened. Two seconds from [now], and never into the last three before
+ * [endsAt], which the node needs. A session with an answer never waits.
+ */
+fun blankWaitUntil(now: Long, endsAt: Long): Long = minOf(now + 2_000, endsAt - 3_000)
+
+/**
  * Whether the [answers] the node has are blank ones of this phone: these hold no story and no mark, and the node took
  * them ([error] null), or has them from an earlier try of this send ([firstTry] false). Refused at the first try as
  * already there, others came before them, and nothing is said of those.

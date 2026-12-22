@@ -90,7 +90,8 @@ import kotlinx.coroutines.withContext
  *
  * A session nobody answered is said so in its last minute, with what [blankRule] makes of it; held back, it is not
  * submitted by itself ([onHeldBack] with true, then with false once it is answered), and one story chosen until the end is enough to submit it by hand. Null (the
- * practice) says nothing and submits.
+ * practice) says nothing and submits. While it is [undecided] (the identity's state or the kept answers are not read
+ * yet), blank answers wait a moment ([blankWaitUntil]); others never do.
  *
  * With a [keeper] (the real validation), the session starts from the answers it kept for the session's flips
  * ([sessionHashes]), or takes them in once it is there, and gives it each change.
@@ -107,6 +108,7 @@ fun Session(
     onNoticeShown: () -> Unit = {},
     warning: String? = null,
     blankRule: BlankRule? = null,
+    undecided: Boolean = false,
     onHeldBack: (blank: Boolean) -> Unit = {},
     keeper: SessionKeeper? = null,
     sessionHashes: Set<String> = emptySet(),
@@ -133,11 +135,18 @@ fun Session(
     val currentOnSubmit by rememberUpdatedState(onSubmit)
     val currentFlips by rememberUpdatedState(flips)
     val currentBlankRule by rememberUpdatedState(blankRule)
+    // The kept answers count as read once they are in [answers]; the practice has none.
+    val currentUndecided by rememberUpdatedState(undecided || keeper != null && restoredFrom == null)
     /** The automatic submit was held back: nobody had answered. */
     var heldBack by remember { mutableStateOf(false) }
     LaunchedEffect(submitAt) {
         while (now < submitAt) {
             delay(200)
+            now = SystemClock.elapsedRealtime()
+        }
+        val waitUntil = blankWaitUntil(now, endsAt)
+        while (currentUndecided && now < waitUntil && isBlank(currentFlips, currentAnswers)) {
+            delay(50)
             now = SystemClock.elapsedRealtime()
         }
         if (holdsBack(currentBlankRule, currentFlips, currentAnswers)) {

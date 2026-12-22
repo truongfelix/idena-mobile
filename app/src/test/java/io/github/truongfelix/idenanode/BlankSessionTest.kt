@@ -44,6 +44,13 @@ class BlankSessionTest {
     }
 
     @Test
+    fun aBlankSessionWaitsAMomentButNotIntoItsEnd() {
+        assertEquals(12_000L, blankWaitUntil(now = 10_000, endsAt = 20_000))
+        assertEquals("three seconds stay for the node", 17_000L, blankWaitUntil(now = 16_000, endsAt = 20_000))
+        assertTrue("no wait at the very end", blankWaitUntil(now = 18_000, endsAt = 20_000) < 18_000)
+    }
+
+    @Test
     fun aStoryAskedAsNoneIsNoAnswer() {
         assertTrue(isBlank(listOf(here), none.choose("here", Choice.None)))
     }
