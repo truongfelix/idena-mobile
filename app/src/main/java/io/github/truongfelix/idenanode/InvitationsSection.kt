@@ -59,7 +59,7 @@ object InviteStore {
     /** Adds [invite], dropping the invitations of other epochs; written to a new file, then renamed. */
     @Synchronized
     fun add(context: Context, invite: SentInvite) {
-        val invites = load(context, invite.epoch) + invite
+        val invites = withInvite(load(context, invite.epoch), invite)
         val target = file(context)
         val temp = File(target.parentFile, "invites.json.new")
         temp.writeText(sentInvitesJson(invites))
@@ -112,8 +112,18 @@ fun InvitationsSection(status: NodeStatus, people: Map<String, Person>, actions:
     // invitations: those of another key imported before stay in the file.
     LaunchedEffect(status.address, status.epoch, status.invitees, status.currentBlock, reads) {
         rows = withContext(Dispatchers.IO) {
-            val sent = InviteStore.load(context, status.epoch).filter { it.sentBy(status.address) }
             val node = rpc(context)
+            // Those said uncertain, once the node has them: used up, they must show.
+            runCatching {
+                node.foundInvites(status.address) { tx, epoch ->
+                    if (epoch != status.epoch) return@foundInvites
+                    InviteStore.add(
+                        context,
+                        SentInvite("", tx.receiver, null, tx.hash, epoch, System.currentTimeMillis(), status.address.lowercase(), tx.codeLost),
+                    )
+                }
+            }
+            val sent = InviteStore.load(context, status.epoch).filter { it.sentBy(status.address) }
             val byTx = status.invitees.associateBy { it.txHash }
             val addresses = (sent.map { byTx[it.txHash]?.address ?: it.receiver } + status.invitees.map { it.address }).distinct()
             val states = addresses.mapNotNull { address -> runCatching { address to node.identityState(address) }.getOrNull() }.toMap()
@@ -132,19 +142,19 @@ fun InvitationsSection(status: NodeStatus, people: Map<String, Person>, actions:
                 runCatching {
                     val tx = rpc(context).sendInvite(to)
                     val invite = SentInvite(
-                        cleanName(name), tx.receiver, tx.code, tx.hash, status.epoch, System.currentTimeMillis(), status.address.lowercase(),
+                        cleanName(name), tx.receiver, tx.code, tx.hash, status.epoch, System.currentTimeMillis(), status.address.lowercase(), tx.codeLost,
                     )
                     // The code exists nowhere else: kept before it is shown, and shown even if it could not be kept.
-                    Triple(invite, runCatching { InviteStore.add(context, invite) }.isSuccess, tx.codeLost)
+                    invite to runCatching { InviteStore.add(context, invite) }.isSuccess
                 }
             }
             actions.busy = null
-            result.onSuccess { (invite, saved, codeLost) ->
+            result.onSuccess { (invite, saved) ->
                 if (invite.code != null) actions.dialog = InviteDialog.Code(invite, saved)
-                else actions.message = if (codeLost) t(R.string.wallet_invite_code_lost) else t(R.string.wallet_invite_sent_to, shortAddress(invite.receiver))
+                else actions.message = if (invite.codeLost) t(R.string.wallet_invite_code_lost) else t(R.string.wallet_invite_sent_to, shortAddress(invite.receiver))
                 reads++
                 onChanged()
-            }.onFailure { e -> actions.message = sendFailureText(e) { t(R.string.wallet_invite_refused, it) } }
+            }.onFailure { e -> actions.message = inviteFailureText(e, withCode = to == null) }
         }
     }
 

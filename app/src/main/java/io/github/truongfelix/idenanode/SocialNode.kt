@@ -146,7 +146,7 @@ class SocialPosting(private val rpc: NodeRpc) {
      */
     fun estimateReceipt(from: String, call: SocialCall): JSONObject {
         val receipt = rpc.call("contract_estimateCall", callArgs(from, call, null)) as JSONObject
-        receiptErrors(receipt).firstOrNull()?.let { throw IOException(it) }
+        receiptErrors(receipt).firstOrNull()?.let { throw ContractRefusal(it) }
         return receipt
     }
 
@@ -158,7 +158,7 @@ class SocialPosting(private val rpc: NodeRpc) {
      */
     fun estimate(from: String, call: SocialCall): PostFee {
         val receipt = rpc.call("contract_estimateCall", callArgs(from, call, null)) as JSONObject
-        if (!receipt.optBoolean("success")) throw IOException(receipt.optString("error").ifEmpty { t(R.string.social_error_contract_refused) })
+        if (!receipt.optBoolean("success")) throw ContractRefusal(receipt.optString("error").ifEmpty { t(R.string.social_error_contract_refused) })
         val fee = BigDecimal(receipt.optString("txFee", "0")) + BigDecimal(receipt.optString("gasCost", "0"))
         return PostFee(fee, (fee * BigDecimal(2)).setScale(6, RoundingMode.UP))
     }
@@ -167,6 +167,14 @@ class SocialPosting(private val rpc: NodeRpc) {
     fun send(from: String, call: SocialCall, maxFee: BigDecimal, key: String? = null): String {
         val params = callArgs(from, call, maxFee)
         return rpc.send("contract_call", params) { callTrace(params, key ?: sendKey(call)) }
+    }
+
+    /** As [send]; a first try whose answer was lost and that the node has counts as sent, [first] is told of it. */
+    fun sendOnce(from: String, call: SocialCall, maxFee: BigDecimal, key: String?, first: (SendRepeated) -> Unit): String = try {
+        send(from, call, maxFee, key)
+    } catch (e: SendRepeated) {
+        first(e)
+        e.hash
     }
 
     /** A first try of [send] whose answer was lost ([TxSender.firstTry]). */

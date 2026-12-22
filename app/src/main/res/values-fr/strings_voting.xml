@@ -58,6 +58,7 @@
     <string name="voting_vote_button">Voter</string>
     <string name="voting_sending_vote">Envoi du vote…</string>
     <string name="voting_vote_was_not_sent">Le vote n\'a pas été envoyé : %1$s</string>
+    <string name="voting_other_vote_sent">Votre premier vote, pour une autre option, est bien parti. Rien n\'a été renvoyé.</string>
     <string name="voting_syncing_vote_later">le nœud se synchronise encore ; votez une fois qu\'il est synchronisé</string>
     <string name="voting_field_state">État</string>
     <string name="voting_field_author">Auteur</string>

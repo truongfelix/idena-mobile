@@ -86,6 +86,8 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
             }
 
         override fun synced(): Boolean = this@NodeRpc.synced()
+
+        override fun peers(): Int = (call("net_peers") as? JSONArray)?.length() ?: 0
     })
 
     /** Sends a transaction with [method] ([TxSender]), known again by [makeTrace]; returns its hash. */
@@ -111,7 +113,7 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
 
     /**
      * Calls [method] once per entry of [params] in one request (a JSON-RPC batch): each call's result, or its error
-     * as an [IOException] with the node's message, in the same order. Throws only when the request itself fails.
+     * as an [RpcError] with the node's message, in the same order. Throws only when the request itself fails.
      */
     fun batchSettled(method: String, params: List<JSONArray>): List<Result<Any?>> {
         if (params.isEmpty()) return emptyList()
@@ -203,6 +205,14 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
             result.getString("receiver").lowercase(),
             result.optString("key").takeIf { it.isNotEmpty() },
         )
+    }
+
+    /**
+     * Gives [keep] each invitation of [from] whose answer was lost and that the node turns out to have, with its epoch: it
+     * is used up, and its code, if it had one, is lost. Asks nothing of the node without such an invitation.
+     */
+    fun foundInvites(from: String, keep: (SentInviteTx, epoch: Int) -> Unit) = sender.foundSince(from, "invite") { sent, tx ->
+        keep(SentInviteTx(tx.getString("hash").lowercase(), tx.getString("to").lowercase(), null, codeLost = sent.to == null), tx.getInt("epoch"))
     }
 
     /**
@@ -378,8 +388,15 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
         return java.math.BigDecimal(result.optString("txFee", "0"))
     }
 
-    /** Deletes flip [cid] (flip_delete); returns the transaction hash. */
-    fun deleteFlip(cid: String): String = call("flip_delete", JSONArray().put(cid)) as String
+    /** Deletes flip [cid] (flip_delete); returns the transaction hash, or that of a first try whose answer was lost. */
+    fun deleteFlip(cid: String): String = try {
+        send("flip_delete", JSONArray().put(cid)) {
+            val from = call("dna_getCoinbaseAddr") as String
+            SendTrace("${from.lowercase()}:deleteFlip:$cid", from, "deleteFlip", pieces = listOf(bytesToHex(cidBytes(cid)).removePrefix("0x")))
+        }
+    } catch (e: SendRepeated) {
+        e.hash
+    }
 
     /**
      * Whether the node is synced: a flip made on a node behind the chain uses the epoch, the keys and the
@@ -504,7 +521,7 @@ internal fun settledResults(responses: JSONArray, count: Int): List<Result<Any?>
         val id = response.optInt("id", -1)
         if (id !in 0 until count) continue
         val error = response.optJSONObject("error")
-        results[id] = if (error != null) Result.failure(IOException(error.optString("message", "RPC error")))
+        results[id] = if (error != null) Result.failure(RpcError(error.optString("message", "RPC error")))
         else Result.success(if (response.isNull("result")) null else response.get("result"))
     }
     return results

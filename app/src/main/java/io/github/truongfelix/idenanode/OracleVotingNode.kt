@@ -68,16 +68,19 @@ class OracleVotingNode(private val rpc: NodeRpc) {
      * Sends the vote of [plan]: first the vote itself to the node, which keeps it and sends it at the plan's block,
      * then the secret vote. In that order a secret vote that fails leaves only a kept vote the contract refuses at
      * that block, which the node then drops without sending it. Returns the secret vote's transaction, or that of a first
-     * try whose answer was lost: the node keeps its vote already, and would send a second one with its own fee.
+     * try whose answer was lost: the node keeps its vote already, and would send a second one with its own fee. A voting has
+     * one vote: a first try for another option counts as well, and throws [OtherVoteSent] once the node has it.
      */
     fun send(plan: VotePlan): String {
         val secret = secretVoteParams(plan.from, plan.contract, plan.voteHash, plan.payment, plan.maxFee)
-        if (rpc.firstTry { callTrace(secret) } == null) {
+        val trace = { callTrace(secret, "${plan.contract.lowercase()}:sendVoteProof") }
+        if (rpc.firstTry(trace) == null) {
             rpc.call("contract_call", voteParams(plan.from, plan.contract, plan.option, plan.salt, plan.voteBlock, plan.maxFee))
         }
         return try {
-            rpc.send("contract_call", secret) { callTrace(secret) }
+            rpc.send("contract_call", secret, trace)
         } catch (e: SendRepeated) {
+            if (!isVote(e.found, plan.voteHash)) throw OtherVoteSent()
             e.hash
         }
     }
@@ -87,6 +90,12 @@ class OracleVotingNode(private val rpc: NodeRpc) {
         const val NO_DATA = "data is nil"
     }
 }
+
+/** Whether the secret vote [tx] is the one of [voteHash]. */
+private fun isVote(tx: JSONObject, voteHash: String): Boolean = voteHash.removePrefix("0x").lowercase() in payloadParts(tx.optString("payload"))
+
+/** The first try of a vote, for another option, is with the node: this one was not sent. */
+class OtherVoteSent : SendFailure(t(R.string.voting_other_vote_sent))
 
 /** The votes sent from this phone (oracle_votes.json in the node's folder), so the screen can show them. */
 object SentVotes {
