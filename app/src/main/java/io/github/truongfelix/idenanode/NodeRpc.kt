@@ -10,6 +10,15 @@ import java.net.URL
 /** The mainnet god address (config.DefaultGodAddress); it takes part in the staking reward. */
 private const val GOD_ADDRESS = "0x4d60dc6a2cba8c3ef1ba5e1eba5c12c54cee6b61"
 
+/** The most pages of an account's transactions read to find one, of 30 each. */
+private const val MAX_RECENT_PAGES = 40
+
+/** Whether this transaction, as bcn_transactions gives it, is older than any [address] made after [mark]. */
+private fun JSONObject.isBefore(address: String, mark: SendMark): Boolean {
+    val epoch = optInt("epoch", Int.MAX_VALUE)
+    return epoch < mark.epoch || epoch == mark.epoch && optString("from").equals(address, ignoreCase = true) && optLong("nonce", Long.MAX_VALUE) <= mark.nonce
+}
+
 /** A JSON-RPC client for the app's own node. Calls block: use them off the main thread. */
 class NodeRpc(private val port: Int, private val apiKey: String) {
 
@@ -77,13 +86,27 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
             }
         }
 
-        override fun recent(address: String): List<JSONObject> =
-            // The pool first: a transaction that leaves it meanwhile is in the blocks read next.
-            listOf("bcn_pendingTransactions", "bcn_transactions").flatMap { method ->
-                val result = call(method, JSONArray().put(JSONObject().put("address", address).put("count", 30))) as? JSONObject
+        override fun recent(address: String, since: SendMark): List<JSONObject> {
+            fun read(method: String, token: String?): Pair<List<JSONObject>, String?> {
+                val args = JSONObject().put("address", address).put("count", 30)
+                token?.let { args.put("token", it) }
+                val result = call(method, JSONArray().put(args)) as? JSONObject
                 val list = result?.optJSONArray("transactions") ?: JSONArray()
-                (0 until list.length()).map { list.getJSONObject(it) }
+                return (0 until list.length()).map { list.getJSONObject(it) } to
+                    result?.takeUnless { it.isNull("token") }?.optString("token")?.ifEmpty { null }
             }
+            // The pool first: a transaction that leaves it meanwhile is in the blocks read next.
+            val txs = read("bcn_pendingTransactions", null).first.toMutableList()
+            var token: String? = null
+            // Page by page: after many others, the one looked for is no more among the last ones.
+            repeat(MAX_RECENT_PAGES) {
+                val (page, next) = read("bcn_transactions", token)
+                txs += page
+                if (next == null || next == token || page.any { it.isBefore(address, since) }) return txs
+                token = next
+            }
+            return txs
+        }
 
         override fun synced(): Boolean = this@NodeRpc.synced()
 

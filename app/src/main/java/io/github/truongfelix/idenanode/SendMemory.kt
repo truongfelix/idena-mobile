@@ -26,7 +26,7 @@ class SendSeal(val salt: ByteArray = ByteArray(32).also { SecureRandom().nextByt
 
 /**
  * A send whose outcome is unknown: its [SendTrace], where [id] (the key), [to], [amount] and [pieces] are hashes; [at] is
- * when it was asked ([TxSender]'s clock).
+ * when it was asked ([TxSender]'s clock), and [date] the phone's date then, only told to the person (0: not known).
  */
 data class UnsureSend(
     val id: String,
@@ -36,24 +36,25 @@ data class UnsureSend(
     val pieces: List<String>,
     val mark: SendMark,
     val at: Long,
+    val date: Long = 0,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("type", type).put("to", to ?: JSONObject.NULL).put("amount", amount ?: JSONObject.NULL)
-        .put("pieces", JSONArray(pieces)).put("epoch", mark.epoch).put("nonce", mark.nonce).put("at", at)
+        .put("pieces", JSONArray(pieces)).put("epoch", mark.epoch).put("nonce", mark.nonce).put("at", at).put("date", date)
 
     companion object {
-        fun of(trace: SendTrace, mark: SendMark, at: Long, seal: SendSeal) = UnsureSend(
+        fun of(trace: SendTrace, mark: SendMark, at: Long, seal: SendSeal, date: Long = 0) = UnsureSend(
             seal.of(trace.key), trace.type, trace.to?.let { seal.of(it.lowercase()) }, trace.amount?.let { seal.of(amountText(it)) },
-            trace.pieces.map { seal.of(it.lowercase()) }, mark, at,
+            trace.pieces.map { seal.of(it.lowercase()) }, mark, at, date,
         )
 
-        /** The send of [json]; null for one that cannot be read. */
+        /** The send of [json]; null for one that cannot be read. A field added later must be optional: a send dropped here may be paid twice. */
         fun fromJson(json: JSONObject): UnsureSend? = runCatching {
             fun text(name: String) = if (json.isNull(name)) null else json.getString(name)
             val pieces = json.getJSONArray("pieces")
             UnsureSend(
                 json.getString("id"), json.getString("type"), text("to"), text("amount"), (0 until pieces.length()).map { pieces.getString(it) },
-                SendMark(json.getInt("epoch"), json.getLong("nonce")), json.getLong("at"),
+                SendMark(json.getInt("epoch"), json.getLong("nonce")), json.getLong("at"), json.optLong("date"),
             )
         }.getOrNull()
     }
@@ -65,11 +66,11 @@ private fun amountText(amount: BigDecimal): String = amount.setScale(18, Roundin
 /**
  * The transaction of [sent] among [txs] (bcn_pendingTransactions, bcn_transactions) of [from], or null: made after its
  * mark, since the node gives each new transaction the next nonce, and none of [known], those the node confirmed for
- * other sends.
+ * other sends. The epoch may have changed between the mark and the request, but not twice: later ones are other sends.
  */
 fun matchSent(txs: List<JSONObject>, from: String, sent: UnsureSend, known: Set<String>, seal: SendSeal): JSONObject? = txs.firstOrNull { tx ->
     val epoch = tx.optInt("epoch", -1)
-    (epoch > sent.mark.epoch || epoch == sent.mark.epoch && tx.optLong("nonce") > sent.mark.nonce) &&
+    (epoch == sent.mark.epoch + 1 || epoch == sent.mark.epoch && tx.optLong("nonce") > sent.mark.nonce) &&
         tx.optString("hash").lowercase() !in known &&
         tx.optString("type") == sent.type &&
         tx.optString("from").equals(from, ignoreCase = true) &&

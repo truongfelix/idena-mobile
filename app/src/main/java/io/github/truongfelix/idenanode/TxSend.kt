@@ -9,6 +9,10 @@ import java.math.BigDecimal
 import java.net.ProtocolException
 import java.net.SocketException
 import java.net.SocketTimeoutException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** The node answered a call with an error: it refused it. The message is the node's. */
 class RpcError(message: String) : IOException(message)
@@ -48,8 +52,18 @@ class SendHeld(val waits: HeldFor = HeldFor.Minutes) : SendFailure(
     },
 )
 
-/** The same transaction was asked again after a [SendUnsure], and the first one is with the node, as [found]: nothing more was sent. */
-class SendRepeated(val hash: String, val found: JSONObject) : SendFailure(t(R.string.wallet_send_repeated, hash.take(10)))
+/**
+ * The same transaction was asked again after a [SendUnsure], and the first one is with the node, as [found]: nothing more
+ * was sent. [since]: when the first was asked (the phone's date), if that is long ago: the person may now want another one.
+ */
+class SendRepeated(val hash: String, val found: JSONObject, val since: Long? = null) : SendFailure(
+    if (since == null) t(R.string.wallet_send_repeated, hash.take(10))
+    else t(R.string.wallet_send_repeated_since, DATE.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(since)), hash.take(10)),
+) {
+    private companion object {
+        val DATE: DateTimeFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+    }
+}
 
 /** What a failed request to send became. */
 enum class SendOutcome { Refused, NotSent, Unknown }
@@ -152,8 +166,8 @@ interface SendNode {
 
     fun mark(address: String): SendMark
 
-    /** The transactions of [address] in the node's pool, then its last ones in blocks. */
-    fun recent(address: String): List<JSONObject>
+    /** The transactions of [address] in the node's pool, then those in blocks back to [since] at least. */
+    fun recent(address: String, since: SendMark): List<JSONObject>
 
     /** False also without peers. */
     fun synced(): Boolean
@@ -177,6 +191,7 @@ class TxSender(
     // Not the phone's date: set back or forward, it would end the wait at once. It starts again with the phone
     // ([SendMemory.waited]), and stops while the phone sleeps, as the node does.
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val date: () -> Long = System::currentTimeMillis,
     private val pause: (Long) -> Unit = Thread::sleep,
 ) {
     fun send(method: String, params: JSONArray, makeTrace: () -> SendTrace): SentTx {
@@ -201,7 +216,8 @@ class TxSender(
 
     /**
      * Looks once for the sends of [type] from [from] whose answer was lost, none of those under way: [keep] is given each
-     * one the node has, which is then over. Throws when the node does not answer, or what [keep] throws: that send stays.
+     * one the node has, which is then over; so is one that a synced node does not have after [HOLD_MS]: never sent, it would
+     * be taken for a later one made with another app. Throws when the node does not answer, or what [keep] throws: that send stays.
      */
     fun foundSince(from: String, type: String, keep: (UnsureSend, JSONObject) -> Unit) {
         // Those of a known receiver first: the others match any.
@@ -209,7 +225,13 @@ class TxSender(
             if (!memory.begin(id)) continue
             try {
                 val sent = memory.unsure(from, id) ?: continue
-                val tx = find(from, sent) ?: continue
+                // Asked before the lists, as in [earlier].
+                val over = SendMemory.waited(now(), sent.at) >= HOLD_MS && node.synced()
+                val tx = find(from, sent)
+                if (tx == null) {
+                    if (over) memory.settle(from, id)
+                    continue
+                }
                 keep(sent, tx)
                 settle(from, id, tx)
             } finally {
@@ -221,11 +243,12 @@ class TxSender(
     private fun send(method: String, params: JSONArray, trace: SendTrace, id: String): SentTx {
         val from = trace.from
         val mark = beforeSending {
-            earlier(from, id)?.let { throw SendRepeated(settle(from, id, it), it) }
+            val first = memory.unsure(from, id)
+            earlier(from, id)?.let { throw SendRepeated(settle(from, id, it), it, first?.date?.takeUnless { asked -> asked == 0L || date() - asked in 0 until SAME_MS }) }
             node.mark(from)
         }
         // Before the request: stopped after it, the app would not know that it was sent.
-        val asked = UnsureSend.of(trace, mark, now(), memory.seal(from))
+        val asked = UnsureSend.of(trace, mark, now(), memory.seal(from), date())
         memory.keep(from, asked, asked.at)
         val lost = try {
             val answer = node.write(method, params)
@@ -277,7 +300,7 @@ class TxSender(
         return hash
     }
 
-    private fun find(from: String, sent: UnsureSend): JSONObject? = matchSent(node.recent(from), from, sent, memory.known(from), memory.seal(from))
+    private fun find(from: String, sent: UnsureSend): JSONObject? = matchSent(node.recent(from, sent.mark), from, sent, memory.known(from), memory.seal(from))
 
     /** Looks for the transaction of [sent] until [SEARCH_MS] have passed; a lookup without an answer is tried again. */
     private fun search(from: String, sent: UnsureSend): JSONObject? {
@@ -298,5 +321,8 @@ class TxSender(
 
         /** How long the same action is not sent again after a send whose outcome is unknown: about 15 blocks. */
         const val HOLD_MS = 5 * 60_000L
+
+        /** How long the same action asked again is taken for the same try, by the phone's date; after, for a new one maybe. */
+        const val SAME_MS = 60 * 60_000L
     }
 }

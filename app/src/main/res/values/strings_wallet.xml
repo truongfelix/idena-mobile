@@ -93,6 +93,7 @@
     <string name="wallet_send_held_sync">Wait until the node is synced, then try again.</string>
     <string name="wallet_send_held_peers">The node has no peers: wait until it finds some and is synced, then try again.</string>
     <string name="wallet_send_repeated">The first try was sent after all (%1$s…). Nothing was sent again.</string>
+    <string name="wallet_send_repeated_since">The same send, asked on %1$s, did go through (%2$s…), so nothing was sent now. To send it once more, try again.</string>
     <string name="wallet_send_store_unsure">The node did not confirm storing the file: its fee may be paid. The rest was not sent.</string>
     <string name="wallet_title">Wallet</string>
     <string name="wallet_balance">Balance</string>
