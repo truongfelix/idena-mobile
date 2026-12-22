@@ -37,7 +37,10 @@ object Lang {
     fun wrap(base: Context): Context {
         val tag = chosen(base)
         if (tag == PHONE) return base
-        val config = Configuration(base.resources.configuration)
+        // The language alone: a whole configuration would keep the sizes, the fonts and the theme of now in an activity
+        // that stays open while they change (configChanges).
+        val config = Configuration()
+        config.fontScale = 0f
         config.setLocale(Locale.forLanguageTag(tag))
         return base.createConfigurationContext(config)
     }
