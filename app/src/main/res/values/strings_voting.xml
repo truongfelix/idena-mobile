@@ -166,6 +166,7 @@
     <string name="voting_contract_refused_it_lower">the contract refused it: %1$s</string>
     <string name="voting_node_refused_it_lower">the node refused it</string>
     <string name="voting_published_not_launched">Published, not launched (%1$s). %2$s</string>
+    <string name="voting_published_launch_unsure">Published. Launch: %1$s</string>
     <string name="voting_launch_from_its_page">Launch it from its page.</string>
     <string name="voting_form_start">Start</string>
     <string name="voting_form_now">Now</string>

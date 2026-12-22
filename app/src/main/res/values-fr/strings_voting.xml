@@ -170,6 +170,7 @@
     <string name="voting_contract_refused_it_lower">le contrat l\'a refusé : %1$s</string>
     <string name="voting_node_refused_it_lower">le nœud l\'a refusé</string>
     <string name="voting_published_not_launched">Publié, non lancé (%1$s). %2$s</string>
+    <string name="voting_published_launch_unsure">Publié. Lancement : %1$s</string>
     <string name="voting_launch_from_its_page">Lancez-le depuis sa page.</string>
     <string name="voting_form_start">Début</string>
     <string name="voting_form_now">Maintenant</string>

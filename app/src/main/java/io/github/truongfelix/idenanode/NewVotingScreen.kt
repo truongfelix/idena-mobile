@@ -145,7 +145,7 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
                         if (plan !== ready) return@ask
                         plan = null
                         scope.launch {
-                            val outcome = publishAndLaunch(rpc(context), me, form, ready) { busy = it }
+                            val outcome = publishAndLaunch(rpc(context), NodeTxLookup(context), me, form, ready) { busy = it }
                             busy = null
                             published = outcome.contract
                             message = outcome.message
@@ -181,6 +181,7 @@ internal data class PublishOutcome(val contract: String?, val message: String?)
  */
 internal suspend fun publishAndLaunch(
     rpc: NodeRpc,
+    lookup: TxLookup,
     me: String,
     form: NewVotingForm,
     plan: PublishPlan,
@@ -190,8 +191,10 @@ internal suspend fun publishAndLaunch(
     withContext(Dispatchers.IO) {
         val node = VotingOwnerNode(rpc)
         status(t(R.string.voting_publishing))
-        val hash = runCatching { node.publish(me, plan) }.getOrElse { return@withContext PublishOutcome(null, t(R.string.voting_not_published, it.message.toString())) }
-        val block = waitForBlock(NodeTxLookup(rpc), hash) ?: return@withContext PublishOutcome(null, t(R.string.voting_not_published, NOT_SENT))
+        val hash = runCatching { node.publish(me, plan) }.getOrElse { e ->
+            return@withContext PublishOutcome(null, sendFailureText(e) { t(R.string.voting_not_published, it) })
+        }
+        val block = waitForBlock(lookup, hash) ?: return@withContext PublishOutcome(null, t(R.string.voting_not_published, NOT_SENT))
         block.error?.let { return@withContext PublishOutcome(null, t(R.string.voting_contract_refused_it, it)) }
         val contract = runCatching { node.deployed(hash) }.getOrNull() ?: plan.contract
         onDeployed(contract)
@@ -202,7 +205,10 @@ internal suspend fun publishAndLaunch(
             // The form's rewards fund too: the contract keeps it only with an owner fee.
             val amount = maxOf(plan.launchAmount - voting.balance, launchAmount(voting))
             val cost = node.plan(VotingAction.Launch, me, voting, amount)
-            waitForBlock(NodeTxLookup(rpc), node.send(VotingAction.Launch, me, voting, amount, cost))
+            waitForBlock(lookup, node.send(VotingAction.Launch, me, voting, amount, cost))
+        }
+        (launched.exceptionOrNull() as? SendFailure)?.takeIf { it.maySend }?.let {
+            return@withContext PublishOutcome(contract, t(R.string.voting_published_launch_unsure, it.message.orEmpty()))
         }
         val error = launched.fold(
             onSuccess = { block -> if (block == null) NOT_SENT else block.error?.let { t(R.string.voting_contract_refused_it_lower, it) } },

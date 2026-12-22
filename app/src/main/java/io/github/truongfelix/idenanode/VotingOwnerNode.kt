@@ -22,9 +22,16 @@ class VotingOwnerNode(private val rpc: NodeRpc) {
         return PublishPlan(args, stake, cost, receipt.optString("contract").lowercase(), ownerDeposit(network, form.committeeSize) + form.rewardsFund)
     }
 
-    /** Sends the deploy of [plan]; returns its transaction. */
-    fun publish(from: String, plan: PublishPlan): String =
-        rpc.call("contract_deploy", deployParams(from, plan.args, plan.stake, plan.cost.maxFee)) as String
+    /** Sends the deploy of [plan]; returns its transaction, or that of a first try whose answer was lost. */
+    fun publish(from: String, plan: PublishPlan): String = try {
+        rpc.send("contract_deploy", deployParams(from, plan.args, plan.stake, plan.cost.maxFee)) {
+            // The same question and settings are the same voting: its start (argument 1) and its stake change at each try.
+            val settings = (0 until plan.args.length()).filter { it != 1 }.map { plan.args.getJSONObject(it).getString("value") }
+            SendTrace("${from.lowercase()}:deploy:$settings", from, "deployContract", amount = plan.stake, pieces = argPieces(plan.args))
+        }
+    } catch (e: SendRepeated) {
+        e.hash
+    }
 
     /** The voting a deploy made, from its receipt once in a block; null without one. */
     fun deployed(hash: String): String? =
@@ -53,9 +60,14 @@ class VotingOwnerNode(private val rpc: NodeRpc) {
 
     /** Sends [action] as planned ([cost]); returns its transaction. */
     fun send(action: VotingAction, from: String, voting: OracleVoting, amount: BigDecimal, cost: TxCost): String = when (action) {
-        VotingAction.Terminate -> rpc.call("contract_terminate", terminateParams(from, voting, cost.maxFee)) as String
+        VotingAction.Terminate -> rpc.send("contract_terminate", terminateParams(from, voting, cost.maxFee)) {
+            SendTrace("${from.lowercase()}:terminate:${voting.contract}", from, "terminateContract", voting.contract)
+        }
         VotingAction.AddFunds -> rpc.sendTx(SEND_TX, from, voting.contract, amount)
-        else -> rpc.call("contract_call", callParams(from, voting.contract, actionMethod(action)!!, amount, cost.maxFee)) as String
+        else -> {
+            val params = callParams(from, voting.contract, actionMethod(action)!!, amount, cost.maxFee)
+            rpc.send("contract_call", params) { callTrace(params) }
+        }
     }
 }
 

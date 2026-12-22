@@ -211,7 +211,7 @@ class MyAdsNode(private val rpc: NodeRpc, private val ipfs: (String) -> ByteArra
         BigDecimal((rpc.call("bcn_estimateTx", JSONArray().put(args)) as JSONObject).optString("txFee", "0"))
 
     /** Sends a transaction the node signs (its max fee twice the fee); returns its hash. */
-    private fun send(args: JSONObject): String = rpc.call("dna_sendTransaction", JSONArray().put(args)) as String
+    private fun send(args: JSONObject): String = rpc.sendTransaction(args)
 
     /** The content of [cid]; null when not found or not a cid. */
     private fun read(cid: String): ByteArray? = if (ipfsCid("ipfs://$cid") == null) null else ipfs(cid)

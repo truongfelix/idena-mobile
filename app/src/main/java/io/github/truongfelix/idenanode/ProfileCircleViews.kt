@@ -304,7 +304,7 @@ private fun TerminateButton(me: String, invitee: String, name: String, onDone: (
                 scope.launch {
                     withContext(Dispatchers.IO) { runCatching { rpc(context).estimateTx(KILL_INVITEE_TX, me, invitee, BigDecimal.ZERO) } }
                         .onSuccess { fee = it }
-                        .onFailure { note = t(R.string.profile_node_refuses, "${it.message}") }
+                        .onFailure { e -> note = sendFailureText(e) { t(R.string.profile_node_refuses, it) } }
                     busy = false
                 }
             },
@@ -327,7 +327,7 @@ private fun TerminateButton(me: String, invitee: String, name: String, onDone: (
                         waiting = true
                         scope.launch {
                             val hash = withContext(Dispatchers.IO) { runCatching { rpc(context).sendTx(KILL_INVITEE_TX, me, invitee, BigDecimal.ZERO) } }
-                                .getOrElse { waiting = false; note = t(R.string.profile_node_refused, "${it.message}"); return@launch }
+                                .getOrElse { waiting = false; note = sendFailureText(it) { reason -> t(R.string.profile_node_refused, reason) }; return@launch }
                             val mined = waitUntilMined(context, hash)
                             waiting = false
                             if (mined) onDone() else note = t(R.string.profile_not_terminated, NOT_SENT)

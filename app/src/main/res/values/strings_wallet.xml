@@ -85,6 +85,12 @@
     <string name="wallet_tx_not_sent_reason">the node no longer has the transaction. Try again.</string>
     <string name="wallet_tx_done">%1$s: done.</string>
     <string name="wallet_tx_not_sent">%1$s: not sent, %2$s</string>
+    <string name="wallet_send_not_made">No answer from the node: not sent.</string>
+    <string name="wallet_send_unsure">The node did not confirm: it may have been sent.</string>
+    <string name="wallet_send_check">Check your transactions in Wallet before trying again.</string>
+    <string name="wallet_send_held">The first try may still go through, so nothing was sent again. Wait a few minutes.</string>
+    <string name="wallet_send_repeated">The first try was sent after all (%1$s…). Nothing was sent again.</string>
+    <string name="wallet_send_store_unsure">The node did not confirm storing the file: its fee may be paid. The rest was not sent.</string>
     <string name="wallet_title">Wallet</string>
     <string name="wallet_balance">Balance</string>
     <string name="wallet_stake">Stake</string>
@@ -276,6 +282,7 @@
     <string name="wallet_invite_give_address">Or give your address to someone who invites you.</string>
     <string name="wallet_invite_sending">Sending the invitation…</string>
     <string name="wallet_invite_sent_to">Invitation sent to %1$s: they accept it in their Idena app.</string>
+    <string name="wallet_invite_code_lost">The invitation was sent, but the node did not give its code: it cannot be used. You can cancel it.</string>
     <string name="wallet_invite_refused">The node refused the invitation: %1$s</string>
     <string name="wallet_invite_asking_fee">Asking the node for the fee…</string>
     <string name="wallet_invite_cancel_refused">The node refuses to cancel it: %1$s</string>

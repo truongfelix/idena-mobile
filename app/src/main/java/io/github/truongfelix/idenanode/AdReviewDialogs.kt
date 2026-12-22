@@ -99,7 +99,7 @@ fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String?) ->
                         if (busy != null) return@ask
                         busy = t(R.string.ads_storing_on_ipfs)
                         scope.launch {
-                            val message = sendReview(adStore(context), myAdsNode(context), rpc(context), me, draft, ready.plan) { busy = it }
+                            val message = sendReview(adStore(context), myAdsNode(context), rpc(context), NodeTxLookup(context), me, draft, ready.plan) { busy = it }
                             busy = null
                             onDone(message)
                         }
@@ -134,6 +134,7 @@ internal suspend fun sendReview(
     store: AdDraftStore,
     node: MyAdsNode,
     rpc: NodeRpc,
+    lookup: TxLookup,
     me: String,
     draft: AdDraft,
     plan: ReviewPlan,
@@ -146,11 +147,11 @@ internal suspend fun sendReview(
             store.save(draft.copy(cid = plan.cid))
         }
     }
-    stored.exceptionOrNull()?.let { return t(R.string.ads_not_sent_to_review, it.message.toString()) }
+    stored.exceptionOrNull()?.let { return sendFailureText(it) { reason -> t(R.string.ads_not_sent_to_review, reason) } }
     // publishAndLaunch says "Publishing…", then "Launching…" when it launches.
     var step = 0
     val outcome = publishAndLaunch(
-        rpc, me, plan.form, plan.publish,
+        rpc, lookup, me, plan.form, plan.publish,
         onDeployed = { contract -> runCatching { store.save(draft.copy(cid = plan.cid, contract = contract)) } },
     ) { status(if (step++ == 0) t(R.string.ads_publishing_review_voting) else t(R.string.ads_launching_review)) }
     return when {
@@ -231,7 +232,7 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String
                                 runCatching {
                                     val rpc = rpc(context)
                                     val hash = VotingOwnerNode(rpc).send(VotingAction.Launch, me, ready.voting, ready.amount, ready.cost)
-                                    waitForBlock(NodeTxLookup(rpc), hash)
+                                    waitForBlock(NodeTxLookup(context), hash)
                                 }
                             }
                             busy = null
@@ -244,7 +245,7 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String
                                             else -> t(R.string.ads_review_started, ad.title)
                                         }
                                     },
-                                    onFailure = { t(R.string.ads_not_started, it.message.toString()) },
+                                    onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_started, it) } },
                                 ),
                             )
                         }

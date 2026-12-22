@@ -113,6 +113,8 @@ class PendingPost(
     val privacy: String? = null,
     /** For a like of a message: that message's id (messages are numbered apart from posts). */
     val messageLikeOf: Long? = null,
+    /** For a message, encrypted anew at each try: what makes it the same message ([SocialPosting.send]). */
+    val sendKey: String? = null,
 ) {
     val totalFee: BigDecimal
         get() = fee.fee + files.sumOf { it.fee }
@@ -250,7 +252,8 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 val balance = posting.balance(from)
                 if (balance < most) throw IOException(balanceText(most, balance))
             }
-            PendingPost(what, call, from, fee, detail, files, onSent = onSent, privacy = kind, messageLikeOf = likeOf)
+            val key = "message:$kind:$others:$body:${media != null}"
+            PendingPost(what, call, from, fee, detail, files, onSent = onSent, privacy = kind, messageLikeOf = likeOf, sendKey = key)
         }
     }
 
@@ -368,7 +371,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             }
             busy = false
             result.onSuccess { confirm = it }.onFailure {
-                if (it is NoIdnaException) noIdna = true else report(t(R.string.social_send_refused, what, "${it.message}"), ERROR_KEEP_MS)
+                if (it is NoIdnaException) noIdna = true else report(failureText(what, it), ERROR_KEEP_MS)
             }
         }
     }
@@ -410,11 +413,11 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                         posting.store(cid)
                         stored += cid
                     }
-                    posting.send(pending.from, pending.call, pending.fee.maxFee)
+                    posting.send(pending.from, pending.call, pending.fee.maxFee, pending.sendKey)
                 }
             }.getOrElse {
                 busy = false
-                report(t(R.string.social_send_refused, pending.what, "${it.message}"), ERROR_KEEP_MS)
+                report(failureText(pending.what, it), ERROR_KEEP_MS)
                 return@launch
             }
             busy = false
@@ -430,7 +433,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             }
             sent.add(hash, pending.likeOf, pending.like, pending.messageLikeOf)
             report(t(R.string.social_send_waiting, pending.what, hash.take(10)))
-            val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(rpc(context)), hash) }
+            val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(context), hash) }
             inFlight = inFlight.filter { it.hash != hash }
             val note = if (block == null || block.error != null) putBack(sentContent) else null
             when {
@@ -450,6 +453,13 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 }
             }
         }
+    }
+
+    /** What the status bar says of [what], which failed with [error] before it was with the node, or without its answer. */
+    private fun failureText(what: String, error: Throwable): String {
+        var refused = false
+        val text = sendFailureText(error) { refused = true; it }
+        return if (refused) t(R.string.social_send_refused, what, text) else t(R.string.voting_action_result, what, text)
     }
 
     /** Puts the editor's post that failed ([sent]) back in an empty editor; what the report says of it. */

@@ -85,6 +85,12 @@
     <string name="wallet_tx_not_sent_reason">le nœud n\'a plus la transaction. Réessayez.</string>
     <string name="wallet_tx_done">%1$s : effectué.</string>
     <string name="wallet_tx_not_sent">%1$s : non envoyé, %2$s</string>
+    <string name="wallet_send_not_made">Pas de réponse du nœud : envoi non effectué.</string>
+    <string name="wallet_send_unsure">Le nœud n\'a pas confirmé : l\'envoi est peut-être parti.</string>
+    <string name="wallet_send_check">Vérifiez vos transactions dans Portefeuille avant de réessayer.</string>
+    <string name="wallet_send_held">Le premier essai peut encore passer : rien n\'a été renvoyé. Attendez quelques minutes.</string>
+    <string name="wallet_send_repeated">Le premier essai est bien parti (%1$s…). Rien n\'a été renvoyé.</string>
+    <string name="wallet_send_store_unsure">Le nœud n\'a pas confirmé le stockage du fichier : ses frais sont peut-être payés. Le reste n\'a pas été envoyé.</string>
     <string name="wallet_title">Portefeuille</string>
     <string name="wallet_balance">Solde</string>
     <string name="wallet_stake">Stake</string>
@@ -276,6 +282,7 @@
     <string name="wallet_invite_give_address">Ou donnez votre adresse à quelqu\'un qui vous invite.</string>
     <string name="wallet_invite_sending">Envoi de l\'invitation…</string>
     <string name="wallet_invite_sent_to">Invitation envoyée à %1$s : la personne l\'accepte dans son application Idena.</string>
+    <string name="wallet_invite_code_lost">L\'invitation est partie, mais le nœud n\'a pas donné son code : elle est inutilisable. Vous pouvez l\'annuler.</string>
     <string name="wallet_invite_refused">Le nœud a refusé l\'invitation : %1$s</string>
     <string name="wallet_invite_asking_fee">Demande des frais au nœud…</string>
     <string name="wallet_invite_cancel_refused">Le nœud refuse de l\'annuler : %1$s</string>
