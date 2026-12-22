@@ -64,6 +64,7 @@ private fun dateText(time: Instant): String = "${dateFormat.format(time)} (${tim
 fun OracleVotingScreen(contract: String, me: String, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     var reads by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Result<VotingView>?>(null) }
     var option by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -136,20 +137,24 @@ fun OracleVotingScreen(contract: String, me: String, onClose: () -> Unit, modifi
                 }
                 plan?.let { ready ->
                     VoteConfirmDialog(voting, ready, onDismiss = { plan = null }) {
-                        plan = null
-                        busy = t(R.string.voting_sending_vote)
-                        scope.launch {
-                            val sent = withContext(Dispatchers.IO) {
-                                runCatching { votingNode(context).send(ready) }.onSuccess { hash ->
-                                    // Without the record the screen still shows the vote once the node has it in a block.
-                                    runCatching {
-                                        SentVotes.save(context, SentVote(me, contract, ready.option, hash, ready.voteBlock, System.currentTimeMillis()))
+                        // A vote's payment is set by the voting's author, without a limit: it asks as any payment.
+                        lock.ask(votingLock(ready.payment)) {
+                            if (plan !== ready) return@ask
+                            plan = null
+                            busy = t(R.string.voting_sending_vote)
+                            scope.launch {
+                                val sent = withContext(Dispatchers.IO) {
+                                    runCatching { votingNode(context).send(ready) }.onSuccess { hash ->
+                                        // Without the record the screen still shows the vote once the node has it in a block.
+                                        runCatching {
+                                            SentVotes.save(context, SentVote(me, contract, ready.option, hash, ready.voteBlock, System.currentTimeMillis()))
+                                        }
                                     }
                                 }
+                                busy = null
+                                sent.onFailure { message = t(R.string.voting_vote_was_not_sent, it.message.toString()) }
+                                reads++
                             }
-                            busy = null
-                            sent.onFailure { message = t(R.string.voting_vote_was_not_sent, it.message.toString()) }
-                            reads++
                         }
                     }
                 }

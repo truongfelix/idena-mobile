@@ -71,6 +71,7 @@ private enum class WalletDialog { Send, Receive, Stake }
 fun WalletCard(status: NodeStatus, people: Map<String, Person>, names: Map<String, String>, network: NetworkRewards?, onChanged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     var dialog by remember { mutableStateOf<WalletDialog?>(null) }
     var confirm by remember { mutableStateOf<PendingTx?>(null) }
     var pendingTx by remember { mutableStateOf<String?>(null) }
@@ -175,7 +176,16 @@ fun WalletCard(status: NodeStatus, people: Map<String, Person>, names: Map<Strin
             onDismissRequest = { confirm = null },
             title = { Text(tx.title) },
             text = { Text(t(R.string.wallet_confirm_fee, tx.summary, fee, maxFee)) },
-            confirmButton = { TextButton(onClick = { confirm = null; send(tx) }) { Text(t(R.string.common_send)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    lock.ask(walletLock(tx.type)) {
+                        if (confirm === tx) {
+                            confirm = null
+                            send(tx)
+                        }
+                    }
+                }) { Text(t(R.string.common_send)) }
+            },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text(t(R.string.common_cancel)) } },
         )
     }

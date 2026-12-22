@@ -551,12 +551,22 @@ fun SocialScreen(
     }
     }
 
+    val lock = rememberPhoneLock()
     model.sending.confirm?.let { pending ->
         AlertDialog(
             onDismissRequest = { model.sending.confirm = null },
             title = { Text(t(R.string.social_confirm_title, pending.what, placeOf(pending))) },
             text = { Text(confirmText(pending)) },
-            confirmButton = { TextButton(onClick = { model.sending.confirm = null; model.sending.send(pending) }) { Text(t(R.string.common_send)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    lock.ask(socialLock(pending.call, pending.memberExtra)) {
+                        if (model.sending.confirm === pending) {
+                            model.sending.confirm = null
+                            model.sending.send(pending)
+                        }
+                    }
+                }) { Text(t(R.string.common_send)) }
+            },
             dismissButton = { TextButton(onClick = { model.sending.confirm = null }) { Text(t(R.string.common_cancel)) } },
         )
     }

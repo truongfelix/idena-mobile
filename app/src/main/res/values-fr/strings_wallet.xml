@@ -64,6 +64,22 @@
     <string name="wallet_key_imported_restart_risk">Clé importée. Le nœud redémarre avec elle : quelques minutes pour ouvrir ses bases de données et trouver des pairs. %1$s</string>
     <string name="wallet_key_keeps_node_note">Le code du nœud de ce téléphone et ses connexions directes restent : ils appartiennent au téléphone, pas au compte.</string>
     <string name="wallet_key_mining_warning">Cette identité mine sur ce téléphone. Désactivez d\'abord « Miner sur ce téléphone » et attendez que ce soit fait : une identité qui reste en minage sans nœud est mise hors ligne par le réseau, avec une pénalité de minage de 8 heures.</string>
+    <!-- Le verrouillage du téléphone, demandé avant que des iDNA quittent le portefeuille et avant la sauvegarde de la clé (PhoneLock.kt). -->
+    <string name="wallet_lock_title">Confirmez que c\'est bien vous</string>
+    <string name="wallet_lock_send">Pour envoyer des iDNA</string>
+    <string name="wallet_lock_stake">Pour ajouter de la mise</string>
+    <string name="wallet_lock_tip">Pour envoyer un pourboire</string>
+    <string name="wallet_lock_voting">Pour payer un vote</string>
+    <string name="wallet_lock_ad">Pour payer une annonce</string>
+    <string name="wallet_lock_end_invitation">Pour annuler une invitation</string>
+    <string name="wallet_lock_delegate">Pour déléguer à un pool</string>
+    <string name="wallet_lock_back_up">Pour sauvegarder votre clé</string>
+    <string name="wallet_lock_turn_off">Pour ne plus demander le verrouillage du téléphone</string>
+    <string name="wallet_lock_error">Rien n\'a été fait : %1$s</string>
+    <string name="wallet_lock_error_plain">Rien n\'a été fait : le verrouillage du téléphone n\'a pas pu être vérifié.</string>
+    <string name="wallet_lock_setting">Demander le verrouillage du téléphone</string>
+    <string name="wallet_lock_setting_text">Empreinte, visage ou code, avant d\'envoyer des iDNA, de déléguer ou d\'annuler une invitation, et avant la sauvegarde de la clé. Les publications, les j\'aime et leurs frais ne le demandent pas.</string>
+    <string name="wallet_lock_none">Aucun verrouillage de l\'écran sur ce téléphone. Activez-en un dans les réglages du téléphone pour protéger vos iDNA et votre clé.</string>
     <string name="wallet_key_account_created">Compte créé : le nœud démarre avec lui. Votre adresse sera dans Portefeuille › Recevoir ; un code d\'invitation se saisit dans le Profil.</string>
     <string name="wallet_tx_contract_refused">le contrat l\'a refusée</string>
     <string name="wallet_tx_not_sent_reason">le nœud n\'a plus la transaction. Réessayez.</string>
