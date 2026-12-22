@@ -263,7 +263,7 @@ fun GroupEditView(model: SocialModel, key: String?, canSend: Boolean, onBack: ()
                 }
             }
             when {
-                noKey.isNotEmpty() -> Text(noKeyText(noKey, model.names), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                noKey.isNotEmpty() -> LearnMore(noKeyText(noKey, model.names), t(R.string.socialb_no_key_more), color = MaterialTheme.colorScheme.error)
                 looking -> Text(t(R.string.socialb_looking_up_keys), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 chosen.size > MAX_GROUP_MEMBERS -> Text(t(R.string.group_error_size, MAX_GROUP_MEMBERS), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }

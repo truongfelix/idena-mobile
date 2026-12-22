@@ -65,10 +65,9 @@ fun OpenVote(voting: OracleVoting, me: String, onDone: () -> Unit) {
         busy = t(R.string.voting_sending_vote)
         scope.launch {
             message = withContext(Dispatchers.IO) {
-                val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
                 val hash = runCatching { votingNode(context).open(ready) }
-                    .getOrElse { return@withContext t(R.string.voting_open_vote_not_sent, it.message.toString()) }
-                val block = waitForBlock(NodeTxLookup(rpc), hash)
+                    .getOrElse { e -> return@withContext sendFailureText(e) { t(R.string.voting_open_vote_not_sent, it) } }
+                val block = waitForBlock(NodeTxLookup(context), hash)
                 when {
                     block == null -> t(R.string.voting_open_vote_not_sent, NOT_SENT)
                     block.error != null -> openVoteErrorText(block.error)

@@ -9,7 +9,7 @@
     <string name="welcome_anonymous_text">Ni nom réel, ni pièce d\'identité.</string>
     <string name="welcome_human_title">La preuve que vous êtes humain</string>
     <string name="welcome_human_text">À une date fixée, tout le monde résout en même temps de courtes énigmes en images.</string>
-    <string name="welcome_app_title">Ce que fait cette appli</string>
+    <string name="welcome_app_title">Ce que fait cette application</string>
     <string name="welcome_node_title">Votre propre nœud</string>
     <string name="welcome_node_text">Votre téléphone participe lui-même au réseau, sans passer par le serveur d\'une entreprise.</string>
     <string name="welcome_social_title">Un réseau social</string>

@@ -67,8 +67,10 @@ class OracleVotingNode(private val rpc: NodeRpc) {
     }
 
     /** Sends the vote of [plan] now; returns its transaction. */
-    fun open(plan: OpeningPlan): String =
-        rpc.call("contract_call", openVoteParams(plan.from, plan.contract, plan.vote, plan.cost.maxFee)) as String
+    fun open(plan: OpeningPlan): String {
+        val params = openVoteParams(plan.from, plan.contract, plan.vote, plan.cost.maxFee)
+        return rpc.send("contract_call", params) { callTrace(params) }
+    }
 
     private fun salt(contract: String, epoch: Int): String = rpc.call("dna_sign", JSONArray().put(saltMessage(contract, epoch))) as String
 
@@ -103,11 +105,19 @@ class OracleVotingNode(private val rpc: NodeRpc) {
     /**
      * Sends the vote of [plan]: first the vote itself to the node, which keeps it and sends it at the plan's block,
      * then the secret vote. In that order a secret vote that fails leaves only a kept vote the contract refuses at
-     * that block, which the node then drops without sending it. Returns the secret vote's transaction.
+     * that block, which the node then drops without sending it. Returns the secret vote's transaction, or that of a first
+     * try whose answer was lost: the node keeps its vote already, and would send a second one with its own fee.
      */
     fun send(plan: VotePlan): String {
-        rpc.call("contract_call", voteParams(plan.from, plan.contract, plan.option, plan.salt, plan.voteBlock, plan.maxFee))
-        return rpc.call("contract_call", secretVoteParams(plan.from, plan.contract, plan.voteHash, plan.payment, plan.maxFee)) as String
+        val secret = secretVoteParams(plan.from, plan.contract, plan.voteHash, plan.payment, plan.maxFee)
+        if (rpc.firstTry { callTrace(secret) } == null) {
+            rpc.call("contract_call", voteParams(plan.from, plan.contract, plan.option, plan.salt, plan.voteBlock, plan.maxFee))
+        }
+        return try {
+            rpc.send("contract_call", secret) { callTrace(secret) }
+        } catch (e: SendRepeated) {
+            e.hash
+        }
     }
 
     private companion object {

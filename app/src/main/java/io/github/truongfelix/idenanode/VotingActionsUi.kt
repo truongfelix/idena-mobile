@@ -92,8 +92,11 @@ fun VotingActionPills(voting: OracleVoting, me: String, fund: BigDecimal, onDone
             message = withContext(Dispatchers.IO) {
                 val rpc = rpc(context)
                 val hash = runCatching { VotingOwnerNode(rpc).send(ready.action, me, voting, ready.amount, ready.cost) }
-                    .getOrElse { return@withContext t(R.string.voting_action_not_sent_reason, label, refusalText(it, voting)) }
-                val block = waitForBlock(NodeTxLookup(rpc), hash)
+                    .getOrElse { e ->
+                        return@withContext if (e is SendFailure) t(R.string.voting_action_result, label, e.message.orEmpty())
+                        else t(R.string.voting_action_not_sent_reason, label, refusalText(e, voting))
+                    }
+                val block = waitForBlock(NodeTxLookup(context), hash)
                 when {
                     block == null -> t(R.string.voting_action_not_sent, label, NOT_SENT)
                     block.error != null -> t(R.string.voting_action_result, label, actionErrorText(block.error, voting, ::dateText))

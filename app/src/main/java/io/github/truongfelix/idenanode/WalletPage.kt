@@ -138,7 +138,7 @@ private fun WalletCards(
         scope.launch {
             val fee = withContext(Dispatchers.IO) { runCatching { rpc(context).estimateTx(tx.type, status.address, tx.to, tx.amount, tx.payload) } }
             wallet.busy = false
-            fee.onSuccess { confirm = tx.copy(fee = it) }.onFailure { wallet.message = t(R.string.wallet_node_refused, it.message.toString()) }
+            fee.onSuccess { confirm = tx.copy(fee = it) }.onFailure { e -> wallet.message = sendFailureText(e) { t(R.string.wallet_node_refused, it) } }
         }
     }
 
@@ -148,7 +148,7 @@ private fun WalletCards(
             val hash = withContext(Dispatchers.IO) { runCatching { rpc(context).sendTx(tx.type, status.address, tx.to, tx.amount, tx.payload) } }
                 .getOrElse {
                     wallet.busy = false
-                    wallet.message = t(R.string.wallet_node_refused, it.message.toString())
+                    wallet.message = sendFailureText(it) { reason -> t(R.string.wallet_node_refused, reason) }
                     return@launch
                 }
             wallet.busy = false
@@ -552,10 +552,7 @@ private fun StakeDialog(status: NodeStatus, onDismiss: () -> Unit, onNext: (BigD
                 Text(t(R.string.wallet_stake_change, idna(status.stake), idna(preview.newStake.toPlainString())), style = MaterialTheme.typography.bodyMedium)
                 StakeProtection(status, preview)
                 threshold?.let {
-                    Text(
-                        t(R.string.wallet_stake_threshold, idna(it.toPlainString())),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    LearnMore(t(R.string.wallet_stake_threshold, idna(it.toPlainString())), t(R.string.wallet_stake_threshold_more))
                     if (preview.belowThreshold) {
                         Text(t(R.string.wallet_stake_below), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }

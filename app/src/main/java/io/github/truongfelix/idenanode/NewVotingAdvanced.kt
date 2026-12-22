@@ -116,10 +116,7 @@ fun NewVotingAdvanced(form: NewVotingForm, network: Long?, onChange: (NewVotingF
         Number(FUND, help = t(R.string.voting_help_fund, idna(perOracle.toPlainString())))
         val deposit = network?.let { idna(ownerDeposit(it, form.committeeSize).toPlainString()) } ?: "…"
         Field(t(R.string.voting_owner_deposit), deposit)
-        Text(
-            t(R.string.voting_owner_deposit_note),
-            style = MaterialTheme.typography.bodySmall,
-        )
+        LearnMore(t(R.string.voting_owner_deposit_note), t(R.string.voting_owner_deposit_note_more), title = t(R.string.voting_owner_deposit))
         OutlinedTextField(
             form.refundAddress,
             { onChange(form.copy(refundAddress = it.trim())) },

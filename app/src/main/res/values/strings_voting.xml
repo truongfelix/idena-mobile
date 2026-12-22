@@ -151,7 +151,8 @@
     <string name="voting_help_owner_fee">Your share of what is added to the voting beyond the deposit, the rewards fund and the votes\' payments</string>
     <string name="voting_help_fund">About %1$s per oracle</string>
     <string name="voting_owner_deposit">Owner deposit</string>
-    <string name="voting_owner_deposit_note">Sent at launch with the rewards fund: 5000 iDNA shared by the network, times the committee. It comes back at the end, with the owner fee.</string>
+    <string name="voting_owner_deposit_note">Sent at launch with the rewards fund. It comes back at the end, with the owner fee.</string>
+    <string name="voting_owner_deposit_note_more">The deposit is 5000 iDNA divided by the number of identities in the network, times the size of the committee.</string>
     <string name="voting_refund_address">Refund address</string>
     <string name="voting_refund_address_help">Where the deposit and the owner fee go back. Empty: to you.</string>
     <string name="voting_field_committee_oracles">Committee (oracles)</string>
@@ -180,6 +181,7 @@
     <string name="voting_contract_refused_it_lower">the contract refused it: %1$s</string>
     <string name="voting_node_refused_it_lower">the node refused it</string>
     <string name="voting_published_not_launched">Published, not launched (%1$s). %2$s</string>
+    <string name="voting_published_launch_unsure">Published. Launch: %1$s</string>
     <string name="voting_launch_from_its_page">Launch it from its page.</string>
     <string name="voting_form_start">Start</string>
     <string name="voting_form_now">Now</string>
@@ -195,12 +197,12 @@
     <string name="voting_confirm_launch_held">Launch “%1$s”? It holds its owner deposit already (%2$s): nothing more is sent. Then its committee is drawn and the secret voting starts.</string>
     <string name="voting_confirm_launch">Launch “%1$s”? It sends %2$s to the voting: the owner deposit and the rewards fund. Then its committee is drawn and the secret voting starts.</string>
     <string name="voting_confirm_launch_less">Launch “%1$s”? It sends %2$s to the voting: the owner deposit and the rewards fund, less the %3$s it holds. Then its committee is drawn and the secret voting starts.</string>
+    <string name="voting_confirm_prolong">Prolong “%1$s”? A new committee is drawn for it.</string>
+    <string name="voting_confirm_finish">Finish “%1$s” and pay out? The votes are counted and the oracles who voted for the result are paid (all who voted, when no option wins). The owner\'s share (the deposit back and the owner fee) goes to %2$s; what is left is burned.</string>
+    <string name="voting_confirm_terminate_pending">Terminate “%1$s”? It never started: the %2$s it holds goes to you. Half of its stake goes back to its author, the other half is burned.</string>
+    <string name="voting_confirm_terminate_empty">Terminate “%1$s”? It is removed. Half of its stake goes back to its author, the other half is burned.</string>
+    <string name="voting_confirm_terminate">Terminate “%1$s”? The owner\'s share (the deposit back and the owner fee) goes to %2$s, the rest of its %3$s to the oracles who voted (to you, when nobody voted). Half of its stake goes back to its author, the other half is burned.</string>
     <string name="voting_confirm_launch_fund">The rewards fund is the %1$s you chose when you published it.</string>
-    <string name="voting_confirm_prolong">Prolong “%1$s”? The contract draws a new committee for it.</string>
-    <string name="voting_confirm_finish">Finish “%1$s” and pay out? The contract counts the votes and pays the oracles who voted for the result (all who voted, when no option wins), sends the owner\'s share (the deposit back and the owner fee) to %2$s, and burns what is left.</string>
-    <string name="voting_confirm_terminate_pending">Terminate “%1$s”? It never started: the contract sends the %2$s it holds to you, and half of its stake back to its author (the other half is burned).</string>
-    <string name="voting_confirm_terminate_empty">Terminate “%1$s”? The contract removes it and sends half of its stake back to its author (the other half is burned).</string>
-    <string name="voting_confirm_terminate">Terminate “%1$s”? The contract closes it: the owner\'s share (the deposit back and the owner fee) goes to %2$s, the rest of its %3$s to the oracles who voted (to you, when nobody voted), and half of its stake back to its author (the other half is burned).</string>
     <string name="voting_confirm_add_funds">Send %1$s to “%2$s”? It joins the voting\'s funds, paid out by its rules; it cannot be taken back.\n\nFee: about %3$s iDNA.</string>
     <string name="voting_error_start_locked">It cannot be launched before its start.</string>
     <string name="voting_error_start_locked_date">It cannot be launched before its start, %1$s.</string>

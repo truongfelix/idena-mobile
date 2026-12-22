@@ -49,6 +49,13 @@ fun actionKey(call: SocialCall): String =
     if (call.contract.lowercase() == MODERATION_CONTRACT) moderationKey(call) // one per target, whatever its reason
     else "${call.contract.lowercase()}:${call.method}:${call.argument?.replace(Regex(",?\"_(keep)?[gG]as\":[0-9]+"), "")?.replace("{,", "{").orEmpty()}"
 
+/**
+ * What makes a call the one sent before without an answer ([SendTrace]): its action, its own arguments, and the amount,
+ * except to the profiles contract, whose extra amount follows the network's fee.
+ */
+fun sendKey(call: SocialCall): String =
+    actionKey(call) + ":" + call.args.orEmpty() + ":" + if (call.contract.equals(PROFILE_CONTRACT, ignoreCase = true)) "" else call.amount
+
 /** The contract's default gas for a callback (WASM gas), and the least the app asks for. */
 private const val DEFAULT_CALLBACK_GAS = 10_000_000L
 private const val MIN_CALLBACK_GAS = 1_000_000L

@@ -26,7 +26,7 @@ class SyncStepsTest {
     fun theLabelNamesTheStep() {
         assertEquals("Downloading headers 52% · about 3 h 02 min", syncLabel(SyncStep(SyncPhase.Headers, 6_000_000, 11_460_000), 500.0))
         assertEquals("not measured yet", "Downloading headers 52%", syncLabel(SyncStep(SyncPhase.Headers, 6_000_000, 11_460_000), null))
-        assertEquals("no time left while waiting", "Waiting for the snapshot", syncLabel(SyncStep(SyncPhase.Snapshot, 4_873_470, 11_429_095), 10.0))
+        assertEquals("no time left while waiting", "Waiting for the network's latest state", syncLabel(SyncStep(SyncPhase.Snapshot, 4_873_470, 11_429_095), 10.0))
         assertEquals("Syncing 82% · about 3 min", syncLabel(SyncStep(SyncPhase.Blocks, 8_200, 10_000), 10.0))
         assertEquals("one block short", "Syncing 99%", syncLabel(SyncStep(SyncPhase.Blocks, 9_999, 10_000), null))
     }

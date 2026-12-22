@@ -61,4 +61,30 @@ class TxWaitTest {
         assertEquals(InBlock(11_400_000, null), wait(node))
         assertEquals(6, node.lookups)
     }
+
+    @Test
+    fun aTransactionIsNotDroppedWhileTheNodeSyncs() {
+        val lookups = object : TxLookup by NodeAnswers(listOf(null, null, null, null, null, inBlock)) {
+            override fun synced() = false
+        }
+        assertEquals(InBlock(11_400_000, null), runBlocking { waitForBlock(lookups, "0x01") {} })
+    }
+
+    @Test
+    fun theNodeIsNotAskedWhileSyncIsOffAndTheWaitGoesOn() {
+        val node = NodeAnswers(listOf(inPool, null, null, inBlock))
+        var pauses = 0
+        val lookups = object : TxLookup by node {
+            // Off for a long while after the first lookup.
+            override fun nodeOn() = pauses !in 1..100
+        }
+        val result = runBlocking {
+            waitForBlock(lookups, "0x01") {
+                pauses++
+                if (pauses <= 100) assertEquals(1, node.lookups)
+            }
+        }
+        assertEquals(InBlock(11_400_000, null), result)
+        assertEquals(4, node.lookups)
+    }
 }
