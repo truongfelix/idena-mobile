@@ -439,6 +439,12 @@ class NodeRpc(private val port: Int, private val key: RpcKey) {
      */
     fun synced(): Boolean = !(call("bcn_syncing") as JSONObject).optBoolean("syncing", true)
 
+    /** What to warn of during the ceremony ([ceremonyWarning]). */
+    fun ceremonyWarning(): CeremonyWarning? {
+        val sync = call("bcn_syncing") as JSONObject
+        return ceremonyWarning(sync.optBoolean("wrongTime"), sync.optBoolean("syncing"), (call("net_peers") as? JSONArray)?.length() ?: 0)
+    }
+
     /** The identity's last transactions in blocks (bcn_transactions): their type and epoch. */
     fun ownTransactions(count: Int = 30): List<Pair<String, Int>> {
         val address = call("dna_getCoinbaseAddr") as String

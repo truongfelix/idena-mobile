@@ -42,27 +42,28 @@
             </intent-filter>
         </activity>
 
-        <!-- The practice validation. Portrait only, and no restart on a rotation or a dark mode switch,
-             which would lose the session. -->
+        <!-- The practice validation. Portrait only, and no restart when the phone's settings or the window change
+             (a rotation, a split screen, a fold, a keyboard, the fonts, the language), which would lose the session. -->
         <activity
             android:name=".CeremonyActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+            android:configChanges="mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|density|uiMode|fontScale|fontWeightAdjustment|colorMode" />
 
-        <!-- The validation ceremony, likewise kept through rotations and theme switches. -->
+        <!-- The validation ceremony, likewise kept through every such change. -->
         <activity
             android:name=".ValidationActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+            android:configChanges="mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|density|uiMode|fontScale|fontWeightAdjustment|colorMode" />
 
-        <!-- Making a flip. Portrait, kept through rotations and theme switches (the camera may rotate). -->
+        <!-- Making a flip. Portrait, kept through every such change (the camera may rotate). -->
         <activity
             android:name=".FlipActivity"
             android:exported="false"
             android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+            android:configChanges="mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|density|uiMode|fontScale|fontWeightAdjustment|colorMode" />
 
         <!-- The account's history: ceremonies, transactions, mining. -->
         <activity

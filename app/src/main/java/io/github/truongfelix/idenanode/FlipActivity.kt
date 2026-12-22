@@ -156,6 +156,10 @@ private fun readFlipState(context: Context): FlipNodeState {
     )
 }
 
+/** The words of the flip [sent] this epoch: its draft's. */
+private fun sentWords(sent: SentFlip, node: FlipNodeState): List<Int>? =
+    node.pairs.firstOrNull { sent.epoch == node.epoch && it.id == sent.pairId }?.words
+
 @Composable
 private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -193,7 +197,11 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
         val read = node?.getOrNull() ?: return@LaunchedEffect
         val check = checkSent(waiting, read.epoch, read.pairs, System.currentTimeMillis())
         if (check != SentFlipCheck.Wait) {
-            withContext(Dispatchers.IO) { FlipDraftStore.setSent(context, null) }
+            withContext(Dispatchers.IO) {
+                // In a block: its draft is done with. Not counted in time: the draft is there to send it again.
+                if (check == SentFlipCheck.Counted) sentWords(waiting, read)?.let { runCatching { FlipDraftStore.clear(context, it) } }
+                FlipDraftStore.setSent(context, null)
+            }
             sent = null
             if (check == SentFlipCheck.TimedOut) {
                 message = t(R.string.flip_not_counted, dateFormat.format(Instant.ofEpochMilli(waiting.sentAt)))
@@ -226,11 +234,12 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
             }
         }
         val read = state!!.getOrThrow()
-        // The flip sent counts at once, before the node counts it (see [SentFlip]).
-        val (quota, pairs) = countSent(read.quota, read.pairs, sent, read.epoch)
+        // The flip sent counts at once, before the node counts it (see [SentFlip]), until it is given up.
+        val waitingSent = sent?.takeIf { checkSent(it, read.epoch, read.pairs, System.currentTimeMillis()) == SentFlipCheck.Wait }
+        val (quota, pairs) = countSent(read.quota, read.pairs, waitingSent, read.epoch)
         val nodeState = FlipNodeState(quota, pairs, read.deadline, read.epoch, read.synced)
         QuotaLine(nodeState)
-        sent?.takeIf { checkSent(it, read.epoch, read.pairs, System.currentTimeMillis()) == SentFlipCheck.Wait }?.let {
+        waitingSent?.let {
             Text(t(R.string.flip_last_waits, it.hash.take(12)), style = MaterialTheme.typography.bodySmall)
         }
         if (!nodeState.quota.canMake) {
@@ -247,7 +256,7 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
         // the pair worked on last, else of the first free pair. A draft's pictures stay with its pair.
         val current = draft?.takeIf { d -> free.any { it.words == d.words } }
         if (current == null) {
-            LaunchedEffect(free) { draft = withContext(Dispatchers.IO) { FlipDraftStore.open(context, free) } }
+            LaunchedEffect(free) { draft = withContext(Dispatchers.IO) { FlipDraftStore.open(context, free, sent?.let { sentWords(it, read) }) } }
             if (free.isEmpty()) Text(t(R.string.flip_no_free_pair)) else BusyLine()
             return@ScreenFrame
         }
@@ -350,9 +359,9 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
                         working = null
                         result.onSuccess { flip ->
                             // Kept before anything else: the flip counts from now on, even if the app stops.
-                            FlipDraftStore.setSent(context, flip)
+                            runCatching { FlipDraftStore.setSent(context, flip) }
+                            // Its draft stays until it is in a block; its words are not offered meanwhile ([countSent]).
                             sent = flip
-                            FlipDraftStore.clear(context, current.words)
                             draft = null
                             protected = null
                             protectedFor = null

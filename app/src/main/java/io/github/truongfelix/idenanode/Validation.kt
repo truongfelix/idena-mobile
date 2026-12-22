@@ -78,6 +78,96 @@ fun isSentBefore(error: String?): Boolean =
     error != null && ("duplicated tx" in error || "multiple ceremony transaction" in error)
 
 /**
+ * What becomes of a session nobody answered when its time is up: nothing is sent ([Hold]), or the blank answers go
+ * ([Send]). The screen says which before it happens.
+ */
+enum class BlankRule { Hold, Send }
+
+/**
+ * The rule for an identity in [state] (dna_identity), from what the network makes of blank answers and of none
+ * (determineNewIdentityState of core/ceremony/ceremony.go, missed: no short or no long answers in a block):
+ * - Verified and Suspended: blank answers kill the identity, a missed validation makes it Suspended or Zombie.
+ * - Human: Suspended either way; a blank short session also lowers the score for ten validations. After good short
+ *   answers, a blank long session still counts them and pays the flips, which a missed validation does not.
+ * - Zombie: blank long answers after good short ones make it Verified, a missed validation kills it.
+ * - Candidate and Newbie: killed either way, but for the rare session with hardly a qualified flip, which only answers
+ *   sent can pass; a Newbie's flips are not paid when it missed the validation.
+ * Blank answers go as ever wherever holding them back cannot help, and while the state is not known.
+ */
+fun blankRule(short: Boolean, state: String?): BlankRule = when (state) {
+    "Verified", "Suspended" -> BlankRule.Hold
+    "Human" -> if (short) BlankRule.Hold else BlankRule.Send
+    else -> BlankRule.Send
+}
+
+/**
+ * Whether nobody answered the session: no flip has a story or a mark. So is one whose flips did not load on this phone:
+ * they mostly did for the others, and blank answers then count as wrong ones, not as flips that never were.
+ */
+fun isBlank(flips: List<Flip>, answers: Answers): Boolean =
+    flips.isNotEmpty() && answers.choiceByHash.none { it.value != Choice.None } && answers.relevanceByHash.none { it.value != Relevance.None }
+
+/** Whether the automatic submit is held back: only for a session nobody answered, under [BlankRule.Hold]. */
+fun holdsBack(rule: BlankRule?, flips: List<Flip>, answers: Answers): Boolean = rule == BlankRule.Hold && isBlank(flips, answers)
+
+/**
+ * Whether the [answers] the node has are blank ones of this phone: these hold no story and no mark, and the node took
+ * them ([error] null), or has them from an earlier try of this send ([firstTry] false). Refused at the first try as
+ * already there, others came before them, and nothing is said of those.
+ */
+fun blankWasSent(answers: List<SubmittedAnswer>, error: String?, firstTry: Boolean): Boolean =
+    answers.none { it.answer != Choice.None.value || it.grade != 0 } && (error == null || isAlreadySent(error) && !firstTry)
+
+/** What the end says of the sessions sent blank ([blankWasSent]); nothing for a person who answered. */
+fun blankSentLines(short: Boolean, long: Boolean): List<Int> = when {
+    short && long -> listOf(R.string.validation_blank_sent_both)
+    short -> listOf(R.string.validation_blank_sent_short)
+    long -> listOf(R.string.validation_blank_sent_long)
+    else -> emptyList()
+}
+
+/** What may keep the ceremony from working on this phone: the worst one is said ([ceremonyWarning]). */
+enum class CeremonyWarning { WrongClock, NoPeers, Syncing }
+
+/** What to warn of from the node's bcn_syncing and its number of peers; null when all is well. Without peers the node says it syncs, too. */
+fun ceremonyWarning(wrongTime: Boolean, syncing: Boolean, peers: Int): CeremonyWarning? = when {
+    wrongTime -> CeremonyWarning.WrongClock
+    peers == 0 -> CeremonyWarning.NoPeers
+    syncing -> CeremonyWarning.Syncing
+    else -> null
+}
+
+/** What the end of the validation says was sent: from this phone's own notes, or from the blocks. */
+enum class SentReport { All, ShortMissing, LongMissing, NoneSent }
+
+/**
+ * The answers of both sessions are sent when this phone noted it, or once they are in blocks ([answersInBlocks]),
+ * whichever app sent them. A session this phone has no note of may still have been sent by another app with the same key.
+ */
+fun sentReport(shortSent: Boolean, longSent: Boolean, inBlocks: Boolean): SentReport = when {
+    inBlocks || shortSent && longSent -> SentReport.All
+    longSent -> SentReport.ShortMissing
+    shortSent -> SentReport.LongMissing
+    else -> SentReport.NoneSent
+}
+
+/** What the end says of the sessions not sent: nobody answered them ([shortBlank], [longBlank]), or this phone has no record. */
+fun notSentLines(report: SentReport, shortBlank: Boolean, longBlank: Boolean): List<Int> {
+    val short = if (shortBlank) R.string.validation_blank_short else R.string.validation_no_short_sent
+    val long = if (longBlank) R.string.validation_blank_long else R.string.validation_no_long_sent
+    return when (report) {
+        SentReport.All -> emptyList()
+        SentReport.ShortMissing -> listOf(short)
+        SentReport.LongMissing -> listOf(long)
+        SentReport.NoneSent -> when {
+            shortBlank && longBlank -> listOf(R.string.validation_blank_both)
+            shortBlank || longBlank -> listOf(short, long)
+            else -> listOf(R.string.validation_none_sent)
+        }
+    }
+}
+
+/**
  * Whether the answers are in blocks: the long answers, and the short answers the node reveals once the
  * long ones are sent (their hash went in the short session). Until then the node must run; after, the
  * app may close. [txs] are the identity's transactions in blocks (bcn_transactions): type and epoch.

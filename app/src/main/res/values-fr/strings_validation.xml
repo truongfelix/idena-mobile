@@ -40,6 +40,12 @@
     <string name="validation_change_best_text">Le flip %1$d est le meilleur pour l\'instant. Ce flip devient le meilleur, et le flip %1$d reste approuvé.</string>
     <string name="validation_change">Changer</string>
     <string name="validation_flip_of">Flip %1$d sur %2$d</string>
+    <string name="validation_blank_soon">Vous n\'avez répondu à aucun flip. Sans choix de votre part, rien ne sera envoyé.</string>
+    <string name="validation_blank_soon_sent">Vous n\'avez répondu à aucun flip. Sans choix de votre part, des réponses vides seront envoyées.</string>
+    <string name="validation_blank_held">Non envoyé : vous n\'avez répondu à aucun flip. Vous pouvez encore répondre et envoyer.</string>
+    <string name="validation_none_loaded_soon">Aucun flip n\'est encore chargé. Si vous ne pouvez pas choisir d\'histoire, rien ne sera envoyé.</string>
+    <string name="validation_none_loaded_soon_sent">Aucun flip n\'est encore chargé. Si vous ne pouvez pas choisir d\'histoire, des réponses vides seront envoyées.</string>
+    <string name="validation_none_loaded_held">Non envoyé : aucun flip ne s\'est chargé sur ce téléphone. S\'ils se chargent, vous pouvez encore répondre et envoyer.</string>
     <string name="validation_flips_loading">Les flips se chargent.</string>
     <string name="validation_wait_solve">« Vérifier les mots-clés » apparaît une fois chaque flip résolu : %1$d sur %2$d.</string>
     <string name="validation_wait_answer">« Envoyer les réponses » apparaît une fois que chaque flip a une réponse : %1$d sur %2$d.</string>
@@ -82,12 +88,29 @@
     <string name="validation_leave_text">Les réponses de cette session ne sont pas encore envoyées. Vous pouvez revenir tant que la session dure.</string>
     <string name="validation_answers_sent">Réponses envoyées</string>
     <string name="validation_sent_before">Les réponses de cette identité ont déjà été envoyées, par cette application ou par une autre avec la même clé. Valider dans deux applications à la fois peut faire échouer la validation.</string>
+    <string name="validation_not_all_sent">Réponses non envoyées par ce téléphone</string>
+    <string name="validation_no_short_sent">Ce téléphone n\'a pas de trace d\'un envoi des réponses de la session courte.</string>
+    <string name="validation_no_long_sent">Ce téléphone n\'a pas de trace d\'un envoi des réponses de la session longue.</string>
+    <string name="validation_none_sent">Ce téléphone n\'a pas de trace d\'un envoi de réponses pour cette validation.</string>
+    <string name="validation_blank_both">Non envoyé : vous n\'avez répondu à aucun flip.</string>
+    <string name="validation_blank_short">Session courte non envoyée : vous n\'avez répondu à aucun flip.</string>
+    <string name="validation_blank_long">Session longue non envoyée : vous n\'avez répondu à aucun flip.</string>
+    <string name="validation_blank_sent_title">Réponses vides envoyées</string>
+    <string name="validation_blank_sent_both">Aucun flip n\'a reçu de réponse : des réponses vides ont été envoyées.</string>
+    <string name="validation_blank_sent_short">Session courte : aucun flip n\'a reçu de réponse, des réponses vides ont été envoyées.</string>
+    <string name="validation_blank_sent_long">Session longue : aucun flip n\'a reçu de réponse, des réponses vides ont été envoyées.</string>
+    <string name="validation_blank_short_notice">Session courte non envoyée : vous n\'avez répondu à aucun flip. Sauf si une autre application avec la même clé y a répondu, cette validation compte comme manquée, quelles que soient vos réponses maintenant.</string>
+    <string name="validation_maybe_other_app">Si une autre application avec la même clé les a envoyées, elles comptent. Sinon, cette validation compte comme manquée.</string>
+    <string name="validation_keep_sync_to_end">Laissez la synchronisation activée jusqu\'à la fin de la validation : le nœud a peut-être encore des réponses à envoyer.</string>
+    <string name="validation_no_short_notice">Ce téléphone n\'a pas de trace de l\'envoi de vos réponses courtes. Sauf si une autre application avec la même clé les a envoyées, cette validation compte comme manquée.</string>
     <string name="validation_in_blocks">Vos réponses courtes et longues sont dans des blocs : vous pouvez fermer l\'application.</string>
     <string name="validation_putting_in_blocks">Le nœud inscrit vos réponses dans des blocs. Gardez l\'application ouverte jusqu\'à ce que cet écran indique que c\'est fait.</string>
     <string name="validation_ends_at">La validation se termine le %1$s. Son résultat s\'affiche sur la page Identité quelques minutes plus tard.</string>
     <string name="validation_title">Validation</string>
     <string name="validation_short_starts_at">La session courte commence le %1$s (%2$s).</string>
     <string name="validation_keep_open">Gardez cet écran ouvert : la session s\'ouvre d\'elle-même. Les flips se chargent en attendant.</string>
+    <string name="validation_wrong_clock">Heure du téléphone fausse</string>
+    <string name="validation_no_peers">Votre nœud n\'a aucune connexion : vérifiez la connexion internet du téléphone.</string>
     <string name="validation_flips_ready">Flips prêts : %1$d sur %2$d</string>
     <string name="validation_sending">Envoi des réponses…</string>
     <string name="validation_send_retrying">Le nœud ne les a pas encore acceptées (%1$s) : nouvel essai.</string>
@@ -258,6 +281,8 @@
     </plurals>
     <string name="reminder_node_off">Votre nœud ne répond pas : ouvrez l\'application et vérifiez que la synchronisation est activée.</string>
     <string name="reminder_node_syncing">Votre nœud se synchronise encore : laissez la synchronisation activée et le téléphone connecté.</string>
+    <string name="reminder_next_unknown_title">Quand est la prochaine validation ?</string>
+    <string name="reminder_next_unknown_text">La synchronisation est coupée depuis la dernière validation. Activez-la : votre nœud lira la prochaine date, et l\'application pourra vous prévenir à temps.</string>
     <string name="reminder_keep_sync">Laissez la synchronisation activée et le téléphone chargé.</string>
     <string name="reminder_open_now">Ouvrez l\'application maintenant et restez-y.</string>
 </resources>

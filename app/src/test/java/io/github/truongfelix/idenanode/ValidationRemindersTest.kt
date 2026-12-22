@@ -49,6 +49,22 @@ class ValidationRemindersTest {
     }
 
     @Test
+    fun anUnknownNextDateIsSaidOnceSomeDaysAfterWithSyncOff() {
+        val due = start + Duration.ofDays(3)
+        assertTrue(!nextUnknownDue(due.minusSeconds(1), plan, null, syncOn = false))
+        assertTrue(nextUnknownDue(due, plan, null, syncOn = false))
+        assertTrue("the node will read it", !nextUnknownDue(due, plan, null, syncOn = true))
+        assertTrue("said", !nextUnknownDue(due + Duration.ofDays(9), plan, start, syncOn = false))
+        assertTrue("said after another validation", nextUnknownDue(due, plan, start - Duration.ofDays(21), syncOn = false))
+        assertTrue(!nextUnknownDue(due, plan.copy(identityState = "Killed"), null, syncOn = false))
+
+        assertEquals(due, nextUnknownAt(start, plan, null))
+        assertEquals("never at once: an alarm must not ring for ever", due + Duration.ofDays(1), nextUnknownAt(due, plan, null))
+        assertNull(nextUnknownAt(due, plan, start))
+        assertNull(nextUnknownAt(start, plan.copy(identityState = "Invite"), null))
+    }
+
+    @Test
     fun onlyAnIdentityThatCanTakePartIsReminded() {
         for (state in listOf("Undefined", "Invite", "Killed", "")) {
             assertNull(state, dueReminder(before(1), plan.copy(identityState = state), null))

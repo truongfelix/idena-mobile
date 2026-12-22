@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,6 +57,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -81,6 +85,15 @@ import kotlinx.coroutines.withContext
  * cannot be answered. Submit (and in the long session, the keyword check) only shows once every flip that
  * can be answered is answered, and asks to confirm: the bottom of the screen is Previous / Next, where the
  * thumb goes after a flip. As on the desktop, the keyword check does not go back to the stories.
+ *
+ * [warning] (the node's trouble) goes beside the flip's number: nothing moves when it comes or goes.
+ *
+ * A session nobody answered is said so in its last minute, with what [blankRule] makes of it; held back, it is not
+ * submitted by itself ([onHeldBack] with true, then with false once it is answered), and one story chosen until the end is enough to submit it by hand. Null (the
+ * practice) says nothing and submits.
+ *
+ * With a [keeper] (the real validation), the session starts from the answers it kept for the session's flips
+ * ([sessionHashes]), or takes them in once it is there, and gives it each change.
  */
 @Composable
 fun Session(
@@ -92,12 +105,22 @@ fun Session(
     withKeywords: Boolean,
     notice: String? = null,
     onNoticeShown: () -> Unit = {},
+    warning: String? = null,
+    blankRule: BlankRule? = null,
+    onHeldBack: (blank: Boolean) -> Unit = {},
+    keeper: SessionKeeper? = null,
+    sessionHashes: Set<String> = emptySet(),
     onSubmit: (Answers) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var answers by remember { mutableStateOf(Answers(flips.size)) }
-    var index by remember { mutableIntStateOf(0) }
+    // The answers kept before this screen opened, and the keeper they came from: each is taken in once.
+    val keptAtStart = remember { keeper?.kept }
+    var restoredFrom by remember { mutableStateOf(keeper) }
+    var answers by remember { mutableStateOf(Answers(flips.size).let { if (keptAtStart != null) it.withKept(keptAtStart, sessionHashes) else it }) }
+    var index by remember { mutableIntStateOf(flips.indexOfFirst { it.hash == keptAtStart?.flip }.coerceAtLeast(0)) }
     var checkingKeywords by remember { mutableStateOf(false) }
+    /** The keyword check had begun: it goes on once the flips answered then are here again. */
+    var resumeKeywords by remember { mutableStateOf(withKeywords && keptAtStart?.checkingKeywords == true) }
     var confirming by remember { mutableStateOf(false) }
     var confirmingKeywords by remember { mutableStateOf(false) }
     /** The flip to become the best in place of the current best, while the validator confirms. */
@@ -108,15 +131,62 @@ fun Session(
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     val currentAnswers by rememberUpdatedState(answers)
     val currentOnSubmit by rememberUpdatedState(onSubmit)
+    val currentFlips by rememberUpdatedState(flips)
+    val currentBlankRule by rememberUpdatedState(blankRule)
+    /** The automatic submit was held back: nobody had answered. */
+    var heldBack by remember { mutableStateOf(false) }
     LaunchedEffect(submitAt) {
         while (now < submitAt) {
             delay(200)
             now = SystemClock.elapsedRealtime()
         }
-        currentOnSubmit(currentAnswers)
+        if (holdsBack(currentBlankRule, currentFlips, currentAnswers)) {
+            heldBack = true
+            onHeldBack(true)
+            // The timer runs on: the session can still be answered and submitted.
+            while (now < endsAt) {
+                delay(200)
+                now = SystemClock.elapsedRealtime()
+            }
+        } else {
+            currentOnSubmit(currentAnswers)
+        }
     }
     if (flips.isEmpty()) return
+    // Answered since: were it never submitted, the end must not say that nobody answered.
+    val answeredSince = heldBack && !isBlank(flips, answers)
+    LaunchedEffect(answeredSince) { if (answeredSince) onHeldBack(false) }
     index = index.coerceIn(flips.indices)
+    if (keeper != null) {
+        LaunchedEffect(keeper) {
+            // Read after the screen opened: what was tapped since stays.
+            if (restoredFrom == null) {
+                keeper.kept?.let { kept ->
+                    if (answers == Answers(answers.flipCount) && index == 0) index = flips.indexOfFirst { it.hash == kept.flip }.coerceAtLeast(0)
+                    answers = answers.withKept(kept, sessionHashes)
+                    resumeKeywords = withKeywords && !checkingKeywords && kept.checkingKeywords
+                }
+                restoredFrom = keeper
+                // The answers were there, only read a moment after the automatic submit: it goes now.
+                if (heldBack && !isBlank(flips, answers)) {
+                    heldBack = false
+                    onHeldBack(false)
+                    currentOnSubmit(answers)
+                }
+            }
+        }
+        val answeredAreHere = answers.storiesDone(flips) && flips.none { !it.loaded && answers.choice(it.hash) != Choice.None }
+        LaunchedEffect(resumeKeywords, answeredAreHere) {
+            if (resumeKeywords && answeredAreHere) {
+                checkingKeywords = true
+                resumeKeywords = false
+            }
+        }
+        val current = flips[index].hash
+        LaunchedEffect(restoredFrom, answers, checkingKeywords, resumeKeywords, current) {
+            if (restoredFrom === keeper) keeper.keep(KeptSession(answers, checkingKeywords || resumeKeywords, current))
+        }
+    }
 
     /** After a short pause that shows the choice, goes to the next flip [done] says is not done. */
     fun advance(done: (Flip) -> Boolean) {
@@ -182,7 +252,7 @@ fun Session(
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         if (!checkingKeywords) {
-            Text(t(R.string.validation_flip_of, index + 1, flips.size), style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) { FlipNumber(index + 1, flips.size, warning) }
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (side in listOf(Choice.Left, Choice.Right)) {
                     Story(
@@ -201,23 +271,32 @@ fun Session(
             }
             PreviousNext(onPrevious = { index = (index + flips.size - 1) % flips.size }, onNext = { index = (index + 1) % flips.size })
             val solvable = answers.solvable(flips).size
+            val blank = blankRule != null && isBlank(flips, answers)
+            val lastMinute = submitAt - now <= BLANK_WARNING_MS
+            val noneLoaded = solvable == 0
             val waiting = when {
-                solvable == 0 -> t(R.string.validation_flips_loading)
+                blank && heldBack && noneLoaded -> t(R.string.validation_none_loaded_held)
+                blank && heldBack -> t(R.string.validation_blank_held)
+                blank && lastMinute && blankRule == BlankRule.Hold ->
+                    t(if (noneLoaded) R.string.validation_none_loaded_soon else R.string.validation_blank_soon)
+                blank && lastMinute -> t(if (noneLoaded) R.string.validation_none_loaded_soon_sent else R.string.validation_blank_soon_sent)
+                noneLoaded -> t(R.string.validation_flips_loading)
                 withKeywords -> t(R.string.validation_wait_solve, answers.solvedCount(flips), solvable)
                 else -> t(R.string.validation_wait_answer, answers.solvedCount(flips), solvable)
             }
             NextStep(
-                ready = answers.storiesDone(flips),
-                label = if (withKeywords) t(R.string.validation_check_keywords) else t(R.string.validation_submit_answers),
+                ready = answers.storiesDone(flips) || answeredSince,
+                label = if (withKeywords && !heldBack) t(R.string.validation_check_keywords) else t(R.string.validation_submit_answers),
                 waiting = waiting,
                 modifier = Modifier.fillMaxWidth(),
+                urgent = blank && (heldBack || lastMinute),
             ) {
-                if (withKeywords) confirmingKeywords = true else confirming = true
+                if (withKeywords && !heldBack) confirmingKeywords = true else confirming = true
             }
         } else {
             val relevance = answers.relevance(flip.hash)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t(R.string.validation_flip_of, index + 1, flips.size), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                FlipNumber(index + 1, flips.size, warning)
                 IconButton(onClick = { showRules = true }, Modifier.size(36.dp)) {
                     Icon(Icons.Outlined.Info, contentDescription = t(R.string.validation_rules_description))
                 }
@@ -300,6 +379,20 @@ fun Session(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { confirming = true }
+        }
+    }
+}
+
+/** How long before the automatic submit a session nobody answered is said to be so. */
+private const val BLANK_WARNING_MS = 60_000L
+
+/** "Flip 2 of 6", and the [warning] on the rest of its line. */
+@Composable
+private fun RowScope.FlipNumber(number: Int, count: Int, warning: String?) {
+    Text(t(R.string.validation_flip_of, number, count), style = MaterialTheme.typography.bodyMedium)
+    Box(Modifier.weight(1f).padding(start = 12.dp), contentAlignment = Alignment.CenterEnd) {
+        warning?.let {
+            FitText(it, MaterialTheme.typography.bodySmall, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -395,15 +488,16 @@ private fun Keywords(flip: Flip, modifier: Modifier) {
 
 /** The way on: the button once [ready], else what is still missing, in the same height. */
 @Composable
-private fun NextStep(ready: Boolean, label: String, waiting: String, modifier: Modifier, onClick: () -> Unit) {
+private fun NextStep(ready: Boolean, label: String, waiting: String, modifier: Modifier, urgent: Boolean = false, onClick: () -> Unit) {
     Box(modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
         if (ready) {
             Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label) }
         } else {
             Text(
                 waiting,
+                if (urgent) Modifier.semantics { liveRegion = LiveRegionMode.Assertive } else Modifier,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (urgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }

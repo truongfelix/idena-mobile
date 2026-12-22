@@ -271,11 +271,11 @@ fun ValidationSection(status: NodeStatus) {
     running?.let { PageLine(t(R.string.profile_now), it) }
     if (status.period in VALIDATION_SCREEN_PERIODS) {
         Button(
-            onClick = { context.startActivity(Intent(context, ValidationActivity::class.java)) },
+            onClick = { ValidationActivity.open(context) },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(t(R.string.profile_open_validation)) }
     }
-    val answersSent = NodeSettings.answersSentFile(context, status.epoch, short = false).exists()
+    val answersSent = NodeSettings.answersSent(context, status.epoch, short = false)
     PageLine(
         t(R.string.profile_my_task),
         currentTask(status.period, status.identityState, status.requiredFlips, status.availableFlips, status.madeFlips, answersSent),

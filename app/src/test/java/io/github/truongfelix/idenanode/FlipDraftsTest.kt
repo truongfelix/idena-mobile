@@ -47,6 +47,24 @@ class FlipDraftsTest {
     }
 
     @Test
+    fun theDraftOfAFlipNotInABlockYetStaysUntilItIs() {
+        val drafts = FlipDrafts(folder.root)
+        drafts.save(withFrame(drafts.open(listOf(a, b))!!, 0, "a"))
+        val sent = SentFlip("0x1", "cid", a.id, sentAt = 0, epoch = 7)
+        val quota = FlipQuota("Human", 3, 5, 0)
+        // While it waits, its words are not offered again, and its draft stays.
+        val free = countSent(quota, listOf(a, b), sent, 7).second.filter { !it.used }
+        assertEquals(listOf(b.words), free.map { it.words })
+        assertEquals(b.words, drafts.open(free, a.words)!!.words)
+        assertArrayEquals("a".toByteArray(), drafts.load(a)!!.frames[0])
+        // Never counted: given up, the pair is free again and its pictures are there.
+        assertArrayEquals("a".toByteArray(), drafts.open(listOf(a, b))!!.frames[0])
+        // Counted: the pair is used and nothing waits.
+        drafts.open(listOf(b))
+        assertNull(drafts.load(a))
+    }
+
+    @Test
     fun anotherEpochsPairsStartEmpty() {
         val drafts = FlipDrafts(folder.root)
         drafts.save(withFrame(drafts.open(listOf(a))!!, 0, "a"))

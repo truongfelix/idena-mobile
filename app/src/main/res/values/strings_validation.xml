@@ -40,6 +40,12 @@
     <string name="validation_change_best_text">Flip %1$d is the best now. This flip becomes the best, and flip %1$d stays approved.</string>
     <string name="validation_change">Change</string>
     <string name="validation_flip_of">Flip %1$d of %2$d</string>
+    <string name="validation_blank_soon">You have not answered any flip. If you choose no story, nothing will be sent.</string>
+    <string name="validation_blank_soon_sent">You have not answered any flip. If you choose no story, blank answers will be sent.</string>
+    <string name="validation_blank_held">Not sent: you did not answer any flip. You can still answer and submit.</string>
+    <string name="validation_none_loaded_soon">No flip has loaded yet. If you cannot choose a story, nothing will be sent.</string>
+    <string name="validation_none_loaded_soon_sent">No flip has loaded yet. If you cannot choose a story, blank answers will be sent.</string>
+    <string name="validation_none_loaded_held">Not sent: no flip loaded on this phone. If they load, you can still answer and submit.</string>
     <string name="validation_flips_loading">The flips are loading.</string>
     <string name="validation_wait_solve">Check keywords comes once every flip is solved: %1$d of %2$d.</string>
     <string name="validation_wait_answer">Submit comes once every flip has an answer: %1$d of %2$d.</string>
@@ -80,12 +86,29 @@
     <string name="validation_leave_text">The answers of this session are not sent yet. You can come back while the session lasts.</string>
     <string name="validation_answers_sent">Answers sent</string>
     <string name="validation_sent_before">Answers for this identity were already sent, by this app or by another one with the same key. Validating in two apps at once can make the validation fail.</string>
+    <string name="validation_not_all_sent">Answers not sent from this phone</string>
+    <string name="validation_no_short_sent">This phone has no record of sending the answers of the short session.</string>
+    <string name="validation_no_long_sent">This phone has no record of sending the answers of the long session.</string>
+    <string name="validation_none_sent">This phone has no record of sending any answers for this validation.</string>
+    <string name="validation_blank_both">Not sent: you did not answer any flip.</string>
+    <string name="validation_blank_short">Short session not sent: you did not answer any flip.</string>
+    <string name="validation_blank_long">Long session not sent: you did not answer any flip.</string>
+    <string name="validation_blank_sent_title">Blank answers sent</string>
+    <string name="validation_blank_sent_both">No flip was answered: blank answers were sent.</string>
+    <string name="validation_blank_sent_short">Short session: no flip was answered, blank answers were sent.</string>
+    <string name="validation_blank_sent_long">Long session: no flip was answered, blank answers were sent.</string>
+    <string name="validation_blank_short_notice">Short session not sent: you did not answer any flip. Unless another app with the same key answered it, this validation counts as missed, whatever you answer now.</string>
+    <string name="validation_maybe_other_app">If another app with the same key sent them, they count. Otherwise this validation counts as missed.</string>
+    <string name="validation_keep_sync_to_end">Keep Sync on until the validation ends: the node may still have answers to send.</string>
+    <string name="validation_no_short_notice">This phone has no record of sending your short answers. Unless another app with the same key sent them, this validation counts as missed.</string>
     <string name="validation_in_blocks">Your short and long answers are in blocks: you can close the app.</string>
     <string name="validation_putting_in_blocks">The node is putting your answers in blocks. Keep the app open until this screen says it is done.</string>
     <string name="validation_ends_at">The validation ends at %1$s. Its result shows on the Identity page a few minutes later.</string>
     <string name="validation_title">Validation</string>
     <string name="validation_short_starts_at">The short session starts at %1$s (%2$s).</string>
     <string name="validation_keep_open">Keep this screen open: the session opens by itself. The flips load in the meantime.</string>
+    <string name="validation_wrong_clock">Wrong phone time</string>
+    <string name="validation_no_peers">Your node has no peers: check the phone\'s internet connection.</string>
     <string name="validation_flips_ready">Flips ready: %1$d of %2$d</string>
     <string name="validation_sending">Sending the answers…</string>
     <string name="validation_send_retrying">The node did not take them yet (%1$s): trying again.</string>
@@ -254,6 +277,8 @@
     </plurals>
     <string name="reminder_node_off">Your node does not answer: open the app and check that Sync is on.</string>
     <string name="reminder_node_syncing">Your node is still syncing: keep Sync on and the phone connected.</string>
+    <string name="reminder_next_unknown_title">When is the next validation?</string>
+    <string name="reminder_next_unknown_text">Sync is off since the last validation. Turn it on: your node reads the next date, and the app can remind you in time.</string>
     <string name="reminder_keep_sync">Keep Sync on and the phone charged.</string>
     <string name="reminder_open_now">Open the app now and stay in it.</string>
 </resources>
