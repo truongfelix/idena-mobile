@@ -112,12 +112,13 @@ class FlipDrafts(private val flipsDir: File) {
     /**
      * The draft the flip screen shows with the [free] pairs: the one of the pair worked on last, else of the first
      * free pair (a new one when it has none). The drafts of the pairs that are no longer free (used, or of another
-     * epoch) are deleted. Null without a free pair: then nothing is deleted.
+     * epoch) are deleted, but for the one of the words [sent]: its flip is not in a block yet, and may have to be made
+     * again. Null without a free pair: then nothing is deleted.
      */
-    fun open(free: List<KeywordPair>): FlipDraft? {
+    fun open(free: List<KeywordPair>, sent: List<Int>? = null): FlipDraft? {
         if (free.isEmpty()) return null
         moveOldDraft(free)
-        val keep = free.map { draftKey(it.words) }.toSet()
+        val keep = (free.map { it.words } + listOfNotNull(sent)).map { draftKey(it) }.toSet()
         draftsDir.listFiles { f -> f.isDirectory && f.name !in keep }?.forEach { it.deleteRecursively() }
         val pair = draftPair(free, last()) ?: return null
         return load(pair) ?: FlipDraft(pair.id, pair.words)

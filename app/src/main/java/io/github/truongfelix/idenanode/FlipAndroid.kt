@@ -147,7 +147,7 @@ object FlipDraftStore {
     }
 
     /** See [FlipDrafts.open]. */
-    fun open(context: Context, free: List<KeywordPair>): FlipDraft? = synchronized(this) { drafts(context).open(free) }
+    fun open(context: Context, free: List<KeywordPair>, sent: List<Int>?): FlipDraft? = synchronized(this) { drafts(context).open(free, sent) }
 
     /** See [FlipDrafts.switchTo]. */
     fun switchTo(context: Context, pair: KeywordPair): FlipDraft = synchronized(this) { drafts(context).switchTo(pair) }
@@ -166,6 +166,13 @@ object FlipDraftStore {
     fun setSent(context: Context, sent: SentFlip?) {
         val file = sentFile(context)
         if (sent == null) file.delete() else { file.parentFile?.mkdirs(); file.writeText(sent.toJson().toString()) }
+    }
+
+    /** Forgets the flip sent last and its draft once it is among the [published] flips: in a block, it needs no second try. */
+    fun forgetCounted(context: Context, published: List<String>, made: List<MadeFlip>) {
+        val sent = sent(context)?.takeIf { it.hash in published } ?: return
+        made.find { it.cid == sent.hash }?.let { clear(context, it.words) }
+        setSent(context, null)
     }
 
     /** What the anti-AI picture is made from (B-200); [AdversarialSource.Both] until chosen. */
