@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.math.BigDecimal
 
 class SocialSendingTest {
@@ -77,5 +78,14 @@ class SocialSendingTest {
         assertTrue(shown.contains("The picture is already stored on IPFS: no new fee."))
         assertFalse(shown.contains("Storing the picture"))
         assertEquals(BigDecimal("0.05"), pending.totalFee)
+    }
+
+    @Test
+    fun onlyTheNodeAndTheContractRefuse() {
+        assertEquals("Post: the node refused: insufficient funds", socialFailureText("Post", RpcError("insufficient funds")))
+        assertEquals("Post: the node refused: not validated", socialFailureText("Post", ContractRefusal("not validated")))
+        // The app's own reasons.
+        assertEquals("Post: up to 3 iDNA needed, the balance is 2", socialFailureText("Post", IOException("up to 3 iDNA needed, the balance is 2")))
+        assertEquals("Post: No answer from the node: not sent.", socialFailureText("Post", SendNotMade()))
     }
 }

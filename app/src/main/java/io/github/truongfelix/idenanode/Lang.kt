@@ -55,5 +55,6 @@ class IdenaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Txt.init(this)
+        SendMemory.shared.keepIn(File(filesDir, "sends"))
     }
 }

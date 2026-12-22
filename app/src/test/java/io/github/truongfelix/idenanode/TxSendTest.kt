@@ -9,7 +9,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.IOException
 import java.math.BigDecimal
 import java.net.ConnectException
@@ -21,6 +24,9 @@ import java.util.Collections
 import kotlin.concurrent.thread
 
 class TxSendTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val me = "0x" + "a1".repeat(20)
     private val you = "0x" + "b2".repeat(20)
     private val payment = JSONObject().put("type", SEND_TX).put("from", me).put("to", you).put("amount", "12.50")
@@ -66,6 +72,9 @@ class TxSendTest {
         assertTrue(SendUnsure().maySend)
     }
 
+    private fun matchSent(txs: List<JSONObject>, trace: SendTrace, mark: SendMark, known: Set<String>): JSONObject? =
+        SendSeal().let { matchSent(txs, trace.from, UnsureSend.of(trace, mark, 0, it), known, it) }
+
     @Test
     fun aTransactionIsKnownAgainByWhatItDoesAndItsNonce() {
         val trace = txTrace(payment)
@@ -80,6 +89,8 @@ class TxSendTest {
         // Nonces start again at each epoch.
         assertEquals("0x07", matchSent(listOf(tx("0x07", 1, epoch = 201)), trace, mark, emptySet())?.getString("hash"))
         assertNull(matchSent(listOf(tx("0x08", 9, epoch = 199)), trace, mark, emptySet()))
+        // The epoch changes once at most under a request: another one, epochs later, is a later payment.
+        assertNull(matchSent(listOf(tx("0x09", 9, epoch = 202)), trace, mark, emptySet()))
         // One the node confirmed for another send.
         assertNull(matchSent(listOf(sent), trace, mark, setOf("0xaa")))
     }
@@ -107,7 +118,10 @@ class TxSendTest {
         var lists: () -> List<JSONObject> = { emptyList() }
         var written = 0
         var isSynced = true
+        var peerCount = 5
         var clock = 1_000_000L
+        /** The phone's date. */
+        var date = 1_790_000_000_000L
 
         fun <T> answer(value: Any?): T {
             if (value is Exception) throw value
@@ -117,14 +131,22 @@ class TxSendTest {
 
         override fun write(method: String, params: JSONArray): Any? {
             written++
+            onWrite()
             return answer(answers.removeAt(0))
         }
 
         override fun mark(address: String) = SendMark(200, 7)
-        override fun recent(address: String) = lists()
+        override fun recent(address: String, since: SendMark) = lists()
         override fun synced() = isSynced
-        val memory = SendMemory()
-        val sender = TxSender(this, memory, { clock }) { clock += it }
+        override fun peers() = peerCount
+        var onWrite: () -> Unit = {}
+        var sender = TxSender(this, SendMemory(), { clock }, { date }) { clock += it }
+
+        /** The app started again: only [dir] stays, and what is given of the clock. */
+        fun restart(dir: File, at: Long = clock) {
+            clock = at
+            sender = TxSender(this, SendMemory(dir), { clock }, { date }) { clock += it }
+        }
         fun pay(): SentTx = sender.send("dna_sendTransaction", JSONArray().put(payment)) { txTrace(payment) }
     }
 
@@ -181,7 +203,8 @@ class TxSendTest {
         val asked = node.clock
         failsWith<SendUnsure> { node.pay() }
         assertTrue(node.clock - asked >= TxSender.SEARCH_MS)
-        failsWith<SendHeld> { node.pay() }
+        val held = failsWith<SendHeld> { node.pay() }
+        assertEquals("The first try may still go through, so nothing was sent again. Wait a few minutes.", held.message)
         // Another payment is not held.
         assertEquals(1, node.written)
         node.clock = asked + TxSender.HOLD_MS - 1
@@ -189,7 +212,10 @@ class TxSendTest {
         node.clock = asked + TxSender.HOLD_MS
         // A node that syncs may hold the first without listing it.
         node.isSynced = false
-        failsWith<SendHeld> { node.pay() }
+        val syncing = failsWith<SendHeld> { node.pay() }
+        assertEquals("The first try may still go through, so nothing was sent again. Wait until the node is synced, then try again.", syncing.message)
+        node.peerCount = 0
+        assertEquals(HeldFor.Peers, failsWith<SendHeld> { node.pay() }.waits)
         node.isSynced = true
         assertEquals("0xBB", node.pay().hash)
         assertEquals(2, node.written)
@@ -220,6 +246,65 @@ class TxSendTest {
     }
 
     @Test
+    fun aFirstTryOfLongAgoIsSaidWithItsDate() {
+        for (later in listOf(TxSender.SAME_MS, -1L)) {
+            val node = FakeNode(SendUnsure(), "0xBB")
+            node.restart(folder.root)
+            failsWith<SendUnsure> { node.pay() }
+            node.lists = { listOf(tx("0xAA", 8)) }
+            node.restart(folder.root)
+            node.date += later
+            val repeated = failsWith<SendRepeated> { node.pay() }
+            assertEquals(1_790_000_000_000L, repeated.since)
+            assertTrue(repeated.message!!, "2026" in repeated.message!! && "nothing was sent now" in repeated.message!!)
+            // Said once: the same payment is then sent.
+            assertEquals("0xBB", node.pay().hash)
+        }
+        val soon = FakeNode(SendUnsure())
+        failsWith<SendUnsure> { soon.pay() }
+        soon.lists = { listOf(tx("0xAA", 8)) }
+        soon.date += TxSender.SAME_MS - 1
+        assertNull(failsWith<SendRepeated> { soon.pay() }.since)
+    }
+
+    @Test
+    fun aSendKeptWithoutItsDateIsStillHeld() {
+        val file = File(folder.root, "$me.json")
+        val node = FakeNode(SendUnsure(), "0xBB")
+        node.restart(folder.root)
+        failsWith<SendUnsure> { node.pay() }
+        val json = JSONObject(file.readText())
+        json.getJSONArray("unsure").getJSONObject(0).remove("date")
+        file.writeText(json.toString())
+        node.restart(folder.root)
+        failsWith<SendHeld> { node.pay() }
+        node.lists = { listOf(tx("0xAA", 8)) }
+        assertNull(failsWith<SendRepeated> { node.pay() }.since)
+    }
+
+    @Test
+    fun anInvitationNeverSentIsNotTakenForALaterOne() {
+        val node = FakeNode(SendUnsure())
+        node.restart(folder.root)
+        failsWith<SendUnsure> { node.sender.send("dna_sendInvite", JSONArray()) { SendTrace("$me:invite", me, "invite") } }
+        val found = ArrayList<String>()
+        val look = { node.sender.foundSince(me, "invite") { _, tx -> found += tx.getString("hash") } }
+        // Kept while it may still go: too early, then a node that syncs.
+        look()
+        node.clock += TxSender.HOLD_MS
+        node.isSynced = false
+        look()
+        assertEquals(1, folder.root.list()!!.size)
+        node.isSynced = true
+        look()
+        assertEquals(0, folder.root.list()!!.size)
+        // One made with another app later is not said to have lost its code.
+        node.lists = { listOf(tx("0xE9", 9, type = "invite")) }
+        look()
+        assertTrue(found.isEmpty())
+    }
+
+    @Test
     fun whatASendNeedsFirstIsNotPaidForASendThatWouldNotGo() {
         val node = FakeNode(SendUnsure(), "0xBB")
         val first = { node.sender.firstTry { txTrace(payment) } }
@@ -232,6 +317,121 @@ class TxSendTest {
         assertEquals("0xAA", failsWith<SendRepeated> { node.pay() }.hash)
         assertEquals(1, node.written)
         assertNull(first())
+    }
+
+    @Test
+    fun anAppStoppedDuringTheSendKnowsItAgain() {
+        val dir = folder.root
+        val node = FakeNode(IllegalStateException("stopped"), "0xBB")
+        node.restart(dir)
+        // Kept when the request goes out, not once its answer is lost.
+        node.onWrite = { assertEquals(listOf("$me.json"), dir.list()!!.toList()) }
+        failsWith<IllegalStateException> { node.pay() }
+        node.restart(dir)
+        failsWith<SendHeld> { node.pay() }
+        node.restart(dir)
+        node.lists = { listOf(tx("0xAA", 8)) }
+        assertEquals("0xAA", failsWith<SendRepeated> { node.pay() }.hash)
+        assertEquals(1, node.written)
+        // Settled: nothing is left of it.
+        assertEquals(0, dir.list()!!.size)
+        node.restart(dir)
+        assertEquals("0xBB", node.pay().hash)
+    }
+
+    @Test
+    fun theWaitIsNeverShorterAfterTheAppOrThePhoneStartsAgain() {
+        val dir = folder.root
+        val node = FakeNode(SendUnsure(), "0xBB")
+        node.restart(dir)
+        failsWith<SendUnsure> { node.pay() }
+        val lost = node.clock - TxSender.SEARCH_MS
+        node.restart(dir, at = lost + TxSender.HOLD_MS - 1)
+        failsWith<SendHeld> { node.pay() }
+        // The phone started again: its clock too. The wait counts from there, and ends.
+        node.restart(dir, at = 1_000)
+        failsWith<SendHeld> { node.pay() }
+        node.restart(dir, at = TxSender.HOLD_MS - 1)
+        failsWith<SendHeld> { node.pay() }
+        node.restart(dir, at = TxSender.HOLD_MS)
+        assertEquals("0xBB", node.pay().hash)
+        assertEquals(0, dir.list()!!.size)
+    }
+
+    @Test
+    fun aSendWithAClearOutcomeLeavesNoFile() {
+        val dir = folder.root
+        val node = FakeNode("0xAA", RpcError("insufficient funds"), SendNotMade())
+        node.restart(dir)
+        node.pay()
+        failsWith<RpcError> { node.pay() }
+        failsWith<SendNotMade> { node.pay() }
+        assertEquals(0, dir.list()!!.size)
+    }
+
+    @Test
+    fun theFileSaysNothingOfAMessage() {
+        val dir = folder.root
+        val node = FakeNode(SendUnsure())
+        node.restart(dir)
+        val text = "meet me at noon"
+        val call = SocialPosting.message(text)
+        val params = JSONArray().put(JSONObject().put("from", me).put("contract", call.contract).put("method", call.method).put("amount", call.amount).put("args", callArgList(call)))
+        val send = { node.sender.send("contract_call", params) { callTrace(params, "message:private:[$you]:$text") } }
+        failsWith<SendUnsure> { send() }
+        val kept = File(dir, "$me.json").readText()
+        for (secret in listOf(text, utf8Hex(text).drop(2), you, you.drop(2), "message:")) assertFalse(secret, secret in kept)
+        // And yet it is known again.
+        val payload = bytesToHex(ProtoWriter().string(1, call.method).string(2, text).toByteArray())
+        node.lists = { listOf(tx("0xAA", 8, amount = call.amount, to = call.contract, type = "callContract", payload = payload)) }
+        node.restart(dir)
+        assertEquals("0xAA", failsWith<SendRepeated> { send() }.hash)
+    }
+
+    @Test
+    fun aFileThatCannotBeReadOrWrittenStopsNoSend() {
+        val dir = folder.root
+        val file = File(dir, "$me.json")
+        for (text in listOf("", "{", "[]", "{\"salt\":\"00\",\"unsure\":[],\"confirmed\":[]}", "{\"salt\":\"${"00".repeat(32)}\",\"unsure\":[1,{}],\"confirmed\":[]}")) {
+            file.writeText(text)
+            val node = FakeNode(SendUnsure())
+            node.restart(dir)
+            failsWith<SendUnsure> { node.pay() }
+            // The new one is kept in its place.
+            node.restart(dir)
+            failsWith<SendHeld> { node.pay() }
+        }
+        // No folder can be made there, as on a full phone: sent, and still not twice while the app runs.
+        val node = FakeNode(SendUnsure(), "0xBB")
+        node.restart(File(file, "sends"))
+        failsWith<SendUnsure> { node.pay() }
+        failsWith<SendHeld> { node.pay() }
+        assertEquals(1, node.written)
+    }
+
+    @Test
+    fun aConfirmedSendIsNotTakenForAnUnknownOneAfterARestart() {
+        val dir = folder.root
+        val node = FakeNode(SendUnsure(), "0xB1")
+        node.restart(dir)
+        // Mining on, then off: the node lists both the same way.
+        fun mining(on: Boolean) = node.sender.send("mining", JSONArray()) { SendTrace("$me:$on", me, "online") }
+        failsWith<SendUnsure> { mining(true) }
+        assertEquals("0xB1", mining(false).hash)
+        node.lists = { listOf(tx("0xB1", 8, type = "online")) }
+        node.restart(dir)
+        failsWith<SendHeld> { mining(true) }
+    }
+
+    @Test
+    fun aPayloadIsReadFieldByField() {
+        val payload = bytesToHex(ProtoWriter().string(1, "ab").varint(3, 300).bytes(2, byteArrayOf(1, 2)).toByteArray())
+        assertEquals(listOf(payload.drop(2), "6162", "0102"), payloadParts(payload))
+        // Not a message (a comment), cut, or empty.
+        assertEquals(listOf("ff"), payloadParts("0xFF"))
+        assertEquals(listOf("0a05ab"), payloadParts("0x0a05ab"))
+        assertEquals(listOf("0affffffffffffffff7f"), payloadParts("0x0affffffffffffffff7f"))
+        assertEquals(listOf(""), payloadParts("0x"))
     }
 
     @Test
@@ -264,7 +464,8 @@ class TxSendTest {
                         val body = ByteArray(length)
                         var read = 0
                         while (read < length) read += input.read(body, read, length - read)
-                        val method = JSONObject(String(body)).getString("method")
+                        val request = JSONObject(String(body))
+                        val method = request.getString("method")
                         methods += method
                         val answer = when (method) {
                             "dna_epoch" -> """{"result":{"epoch":${epoch()}}}"""
@@ -272,8 +473,8 @@ class TxSendTest {
                             "bcn_syncing" -> """{"result":{"syncing":false}}"""
                             "dna_getBalance" -> """{"result":{"nonce":7,"mempoolNonce":7}}"""
                             "bcn_pendingTransactions" -> """{"result":{"transactions":${listed()}}}"""
-                            "bcn_transactions" -> """{"result":{"transactions":null}}"""
-                            "dna_sendTransaction", "dna_sendInvite" -> onSend()
+                            "bcn_transactions" -> inBlocks(request.getJSONArray("params").getJSONObject(0).optString("token"))
+                            "dna_sendTransaction", "dna_sendInvite", "flip_delete" -> onSend()
                             else -> """{"error":{"message":"unexpected $method"}}"""
                         } ?: return@use
                         val bytes = answer.toByteArray()
@@ -284,6 +485,41 @@ class TxSendTest {
             test(NodeRpc(server.localPort) { "key" })
         }
         return methods
+    }
+
+    /** The node's answer to bcn_transactions, for the page of a token (empty: the first). */
+    private var inBlocks: (String) -> String = { """{"result":{"transactions":null}}""" }
+
+    @Test
+    fun aLostPaymentIsFoundBehindManyOthers() {
+        val pages = Collections.synchronizedList(ArrayList<String>())
+        inBlocks = { token ->
+            pages += token
+            when (token) {
+                "" -> """{"result":{"transactions":[${tx("0xF9", 30, amount = "1")}],"token":"0x02"}}"""
+                "0x02" -> """{"result":{"transactions":[${tx("0xF8", 9, amount = "1")},${tx("0xF7", 8, amount = "35.5")}],"token":"0x03"}}"""
+                // Reaches what was there before the payment: the last page read.
+                "0x03" -> """{"result":{"transactions":[${tx("0xF6", 7, amount = "35.5")}],"token":"0x04"}}"""
+                else -> error("read too far")
+            }
+        }
+        withNode("null", onSend = { null }) { assertEquals("0xF7", it.pay("35.5")) }
+        assertEquals(listOf("", "0x02", "0x03"), pages)
+    }
+
+    @Test
+    fun aMessageMeantAgainLongAfterDoesNotCountAsSent() {
+        val call = SocialPosting.message("good morning, again")
+        val payload = bytesToHex(ProtoWriter().string(1, call.method).string(2, "good morning, again").toByteArray())
+        val trace = callTrace(JSONArray().put(JSONObject().put("from", me).put("contract", call.contract).put("method", call.method)
+            .put("amount", call.amount).put("args", callArgList(call))), sendKey(call))
+        val now = System.nanoTime() / 1_000_000
+        SendMemory.shared.keep(me, UnsureSend.of(trace, SendMark(200, 7), now, SendMemory.shared.seal(me), 1_700_000_000_000L), now)
+        withNode("[${tx("0xC9", 8, amount = call.amount, to = call.contract, type = "callContract", payload = payload)}]", onSend = { null }) {
+            var first = false
+            assertEquals(1_700_000_000_000L, failsWith<SendRepeated> { SocialPosting(it).sendOnce(me, call, BigDecimal.ONE, null) { first = true } }.since)
+            assertFalse(first)
+        }
     }
 
     /** A payment no other test makes, listed with a hash of its own: the client's memory is shared. */
@@ -315,10 +551,82 @@ class TxSendTest {
         assertTrue(epochs.isEmpty())
     }
 
+    /** The client's memory holds [trace], whose answer was lost just now. */
+    private fun keepShared(trace: SendTrace) {
+        val now = System.nanoTime() / 1_000_000
+        SendMemory.shared.keep(me, UnsureSend.of(trace, SendMark(200, 7), now, SendMemory.shared.seal(me)), now)
+    }
+
+    @Test
+    fun anInvitationFoundLaterIsListedOnce() {
+        // To a new key (its code is lost), and to an address.
+        keepShared(SendTrace("$me:dna_sendInvite:code", me, "invite"))
+        val other = "0x" + "c3".repeat(20)
+        keepShared(SendTrace("$me:dna_sendInvite:$other", me, "invite", other))
+        val found = ArrayList<Pair<SentInviteTx, Int>>()
+        var list = "[]"
+        val methods = withNode({ list }, onSend = { null }) {
+            it.foundInvites(me) { tx, epoch -> found += tx to epoch }
+            assertTrue(found.isEmpty())
+            list = "[${tx("0xE2", 9, amount = "0", type = "invite", to = other)},${tx("0xE1", 8, amount = "0", type = "invite")}]"
+            // One that could not be kept is found again.
+            assertEquals("full", failsWith<IOException> { it.foundInvites(me) { _, _ -> throw IOException("full") } }.message)
+            it.foundInvites(me) { tx, epoch -> found += tx to epoch }
+            it.foundInvites(me) { tx, epoch -> found += tx to epoch }
+        }
+        assertEquals(listOf(SentInviteTx("0xe2", other, null) to 200, SentInviteTx("0xe1", you, null, codeLost = true) to 200), found)
+        assertFalse("dna_sendInvite" in methods)
+    }
+
+    @Test
+    fun aFlipDeletedWithoutAnAnswerIsLookedFor() {
+        val cid = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
+        val payload = bytesToHex(deleteFlipPayload(cid))
+        val deleted = tx("0xF1", 8, amount = "0", to = null, type = "deleteFlip", payload = payload)
+        val methods = withNode("[$deleted]", onSend = { null }) { assertEquals("0xF1", it.deleteFlip(cid)) }
+        assertEquals(1, methods.count { it == "flip_delete" })
+    }
+
+    @Test
+    fun aPostFoundAtTheSecondTryIsSent() {
+        val call = SocialPosting.post("hello")
+        val payload = bytesToHex(ProtoWriter().string(1, call.method).string(2, "hello").toByteArray())
+        val post = tx("0xC1", 8, amount = "0", to = SOCIAL_CONTRACT, type = "callContract", payload = payload)
+        val params = JSONArray().put(JSONObject().put("from", me).put("contract", call.contract).put("method", call.method).put("amount", call.amount).put("args", callArgList(call)))
+        keepShared(callTrace(params, sendKey(call)))
+        var first: String? = null
+        val methods = withNode("[$post]", onSend = { null }) { rpc ->
+            assertEquals("0xC1", SocialPosting(rpc).sendOnce(me, call, BigDecimal.ONE, null) { first = it.message })
+        }
+        assertEquals("The first try was sent after all (0xC1…). Nothing was sent again.", first)
+        assertFalse("contract_call" in methods)
+    }
+
+    @Test
+    fun aVoteForAnotherOptionIsTheSameVote() {
+        val contract = "0x" + "d4".repeat(20)
+        fun plan(hash: String) = VotePlan(me, contract, 1, "0x01", hash, 10, BigDecimal.ONE, BigDecimal("0.1"), BigDecimal("0.2"))
+        fun payload(hash: String) = bytesToHex(ProtoWriter().string(1, "sendVoteProof").bytes(2, hexToBytes(hash)).toByteArray())
+        val first = callTrace(secretVoteParams(me, contract, "0xaaaa", BigDecimal.ONE, null), "$contract:sendVoteProof")
+        fun vote(hash: String) = tx(hash, 8, amount = "1", to = contract, type = "callContract", payload = payload("0xaaaa"))
+        var list = "[]"
+        val methods = withNode({ list }, onSend = { null }) {
+            keepShared(first)
+            // Unknown: the other option waits as well, and neither vote goes to the node.
+            failsWith<SendHeld> { OracleVotingNode(it).send(plan("0xbbbb")) }
+            list = "[${vote("0xF2")}]"
+            failsWith<OtherVoteSent> { OracleVotingNode(it).send(plan("0xbbbb")) }
+            keepShared(first)
+            list = "[${vote("0xF3")}]"
+            assertEquals("0xF3", OracleVotingNode(it).send(plan("0xaaaa")))
+        }
+        assertFalse("contract_call" in methods)
+    }
+
     @Test
     fun anInvitationFoundAtTheSecondTryShowsItsLostCode() {
         val key = SendTrace("${me.lowercase()}:dna_sendInvite:" + JSONObject().put("amount", "0"), me, "invite")
-        SendMemory.shared.keep(SendMemory.Unsure(key, SendMark(200, 7), System.nanoTime() / 1_000_000))
+        keepShared(key)
         val methods = withNode("[${tx("0xD2", 8, amount = "0", type = "invite")}]", onSend = { null }) {
             assertEquals(SentInviteTx("0xd2", you, null, codeLost = true), it.sendInvite(null))
         }
