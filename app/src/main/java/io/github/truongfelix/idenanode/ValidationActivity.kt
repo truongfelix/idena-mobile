@@ -234,15 +234,24 @@ private fun Done(times: CeremonyTimes, epoch: Int, ads: List<ChainAd>, warning: 
     val shortSent = remember(epoch) { NodeSettings.answersSent(context, epoch, short = true) }
     val longSent = remember(epoch) { NodeSettings.answersSent(context, epoch, short = false) }
     val report = sentReport(shortSent, longSent, inBlocks)
+    val shortBlankSent = remember(epoch) { NodeSettings.blankSent(context, epoch, short = true) }
+    val longBlankSent = remember(epoch) { NodeSettings.blankSent(context, epoch, short = false) }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            t(if (report == SentReport.All) R.string.validation_answers_sent else R.string.validation_not_all_sent),
+            t(
+                when {
+                    report != SentReport.All -> R.string.validation_not_all_sent
+                    shortBlankSent && longBlankSent -> R.string.validation_blank_sent_title
+                    else -> R.string.validation_answers_sent
+                },
+            ),
             style = MaterialTheme.typography.headlineSmall,
         )
         val sentBefore = remember(epoch) {
             listOf(true, false).any { NodeSettings.answersSentBeforeFile(context, epoch, it).exists() }
         }
         if (sentBefore) Text(t(R.string.validation_sent_before), color = MaterialTheme.colorScheme.error)
+        blankSentLines(shortBlankSent, longBlankSent).forEach { Text(t(it), color = MaterialTheme.colorScheme.error) }
         if (inBlocks) {
             Text(t(R.string.validation_in_blocks))
         } else if (report != SentReport.All) {
@@ -296,8 +305,8 @@ private fun Waiting(times: CeremonyTimes, flips: SessionFlips, ads: List<ChainAd
 
 /**
  * A session with the node's flips: the timer ends with the session, the answers go 10 s before, or when
- * the validator taps Submit; a session nobody answered is left unsent under [BlankRule.Hold]. [onSent] runs once the node has them. [keeper] keeps
- * the answers through a closed app; null until it is read.
+ * the validator taps Submit; a session nobody answered is left unsent under [BlankRule.Hold]. [onSent] runs once the
+ * node has them. [keeper] keeps the answers through a closed app; null until it is read.
  */
 @Composable
 private fun RealSession(
@@ -337,15 +346,17 @@ private fun RealSession(
         sending = true
         sendError = null
         scope.launch {
+            var firstTry = true
             while (true) {
                 val error = withContext(Dispatchers.IO) {
                     runCatching { rpc(context).submitAnswers(short, answers) }.exceptionOrNull()?.message
                 }
                 if (error == null || isAlreadySent(error) || isSentBefore(error)) {
-                    withContext(Dispatchers.IO) { NodeSettings.markAnswersSent(context, epoch, short, before = isSentBefore(error)) }
+                    withContext(Dispatchers.IO) { NodeSettings.markAnswersSent(context, epoch, short, before = isSentBefore(error), blank = blankWasSent(answers, error, firstTry)) }
                     onSent()
                     return@launch
                 }
+                firstTry = false
                 sendError = error
                 if (Instant.now() >= sessionEnd) break
                 delay(2_000)
@@ -394,7 +405,7 @@ private fun RealSession(
                 CeremonyWarning.Syncing -> t(R.string.status_syncing)
             },
             blankRule = blankRule,
-            onHeldBack = { scope.launch(Dispatchers.IO) { NodeSettings.markLeftBlank(context, epoch, short) } },
+            onHeldBack = { blank -> scope.launch(Dispatchers.IO) { NodeSettings.markLeftBlank(context, epoch, short, blank) } },
             keeper = keeper,
             sessionHashes = state.hashes.map { it.hash }.toSet(),
         ) { answers ->

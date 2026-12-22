@@ -275,7 +275,7 @@ fun ValidationSection(status: NodeStatus) {
             modifier = Modifier.fillMaxWidth(),
         ) { Text(t(R.string.profile_open_validation)) }
     }
-    val answersSent = NodeSettings.answersSentFile(context, status.epoch, short = false).exists()
+    val answersSent = NodeSettings.answersSent(context, status.epoch, short = false)
     PageLine(
         t(R.string.profile_my_task),
         currentTask(status.period, status.identityState, status.requiredFlips, status.availableFlips, status.madeFlips, answersSent),

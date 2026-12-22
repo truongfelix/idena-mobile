@@ -58,4 +58,28 @@ class BlankSessionTest {
         assertEquals(listOf(R.string.validation_blank_long), notSentLines(SentReport.LongMissing, shortBlank = true, longBlank = true))
         assertEquals(listOf(R.string.validation_no_short_sent), notSentLines(SentReport.ShortMissing, shortBlank = false, longBlank = true))
     }
+
+    @Test
+    fun onlyBlankAnswersOfThisPhoneAreSaidBlank() {
+        val hashes = listOf("here", "away")
+        val blank = shortSessionAnswers(hashes, none)
+        assertTrue(blankWasSent(blank, null, firstTry = true))
+        assertTrue(blankWasSent(blank, null, firstTry = false))
+        assertTrue("the first try arrived, its answer was lost", blankWasSent(blank, "tx already exists", firstTry = false))
+        assertFalse("others were there before", blankWasSent(blank, "tx already exists", firstTry = true))
+        for (firstTry in listOf(true, false)) {
+            assertFalse(blankWasSent(blank, "duplicated tx", firstTry))
+            assertFalse(blankWasSent(blank, "timeout", firstTry))
+            assertFalse("one story", blankWasSent(shortSessionAnswers(hashes, none.choose("away", Choice.Left)), null, firstTry))
+            assertFalse("a mark alone", blankWasSent(longSessionAnswers(hashes, Answers(3).report("here")), null, firstTry))
+        }
+    }
+
+    @Test
+    fun theEndSaysWhatWentBlank() {
+        assertEquals(emptyList<Int>(), blankSentLines(short = false, long = false))
+        assertEquals(listOf(R.string.validation_blank_sent_short), blankSentLines(short = true, long = false))
+        assertEquals(listOf(R.string.validation_blank_sent_long), blankSentLines(short = false, long = true))
+        assertEquals(listOf(R.string.validation_blank_sent_both), blankSentLines(short = true, long = true))
+    }
 }

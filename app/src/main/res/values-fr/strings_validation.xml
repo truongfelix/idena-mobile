@@ -92,6 +92,10 @@
     <string name="validation_blank_both">Non envoyé : vous n\'avez répondu à aucun flip.</string>
     <string name="validation_blank_short">Session courte non envoyée : vous n\'avez répondu à aucun flip.</string>
     <string name="validation_blank_long">Session longue non envoyée : vous n\'avez répondu à aucun flip.</string>
+    <string name="validation_blank_sent_title">Réponses vides envoyées</string>
+    <string name="validation_blank_sent_both">Aucun flip n\'a reçu de réponse : des réponses vides ont été envoyées.</string>
+    <string name="validation_blank_sent_short">Session courte : aucun flip n\'a reçu de réponse, des réponses vides ont été envoyées.</string>
+    <string name="validation_blank_sent_long">Session longue : aucun flip n\'a reçu de réponse, des réponses vides ont été envoyées.</string>
     <string name="validation_blank_short_notice">Session courte non envoyée : vous n\'avez répondu à aucun flip. Sauf si une autre application avec la même clé y a répondu, cette validation compte comme manquée, quelles que soient vos réponses maintenant.</string>
     <string name="validation_maybe_other_app">Si une autre application avec la même clé les a envoyées, elles comptent. Sinon, cette validation compte comme manquée.</string>
     <string name="validation_keep_sync_to_end">Laissez la synchronisation activée jusqu\'à la fin de la validation : le nœud a peut-être encore des réponses à envoyer.</string>

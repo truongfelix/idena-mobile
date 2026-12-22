@@ -107,6 +107,22 @@ fun isBlank(flips: List<Flip>, answers: Answers): Boolean =
 /** Whether the automatic submit is held back: only for a session nobody answered, under [BlankRule.Hold]. */
 fun holdsBack(rule: BlankRule?, flips: List<Flip>, answers: Answers): Boolean = rule == BlankRule.Hold && isBlank(flips, answers)
 
+/**
+ * Whether the [answers] the node has are blank ones of this phone: these hold no story and no mark, and the node took
+ * them ([error] null), or has them from an earlier try of this send ([firstTry] false). Refused at the first try as
+ * already there, others came before them, and nothing is said of those.
+ */
+fun blankWasSent(answers: List<SubmittedAnswer>, error: String?, firstTry: Boolean): Boolean =
+    answers.none { it.answer != Choice.None.value || it.grade != 0 } && (error == null || isAlreadySent(error) && !firstTry)
+
+/** What the end says of the sessions sent blank ([blankWasSent]); nothing for a person who answered. */
+fun blankSentLines(short: Boolean, long: Boolean): List<Int> = when {
+    short && long -> listOf(R.string.validation_blank_sent_both)
+    short -> listOf(R.string.validation_blank_sent_short)
+    long -> listOf(R.string.validation_blank_sent_long)
+    else -> emptyList()
+}
+
 /** What may keep the ceremony from working on this phone: the worst one is said ([ceremonyWarning]). */
 enum class CeremonyWarning { WrongClock, NoPeers, Syncing }
 

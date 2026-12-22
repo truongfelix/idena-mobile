@@ -89,7 +89,7 @@ import kotlinx.coroutines.withContext
  * [warning] (the node's trouble) goes beside the flip's number: nothing moves when it comes or goes.
  *
  * A session nobody answered is said so in its last minute, with what [blankRule] makes of it; held back, it is not
- * submitted by itself ([onHeldBack]), and one story chosen until the end is enough to submit it by hand. Null (the
+ * submitted by itself ([onHeldBack] with true, then with false once it is answered), and one story chosen until the end is enough to submit it by hand. Null (the
  * practice) says nothing and submits.
  *
  * With a [keeper] (the real validation), the session starts from the answers it kept for the session's flips
@@ -107,7 +107,7 @@ fun Session(
     onNoticeShown: () -> Unit = {},
     warning: String? = null,
     blankRule: BlankRule? = null,
-    onHeldBack: () -> Unit = {},
+    onHeldBack: (blank: Boolean) -> Unit = {},
     keeper: SessionKeeper? = null,
     sessionHashes: Set<String> = emptySet(),
     onSubmit: (Answers) -> Unit,
@@ -142,7 +142,7 @@ fun Session(
         }
         if (holdsBack(currentBlankRule, currentFlips, currentAnswers)) {
             heldBack = true
-            onHeldBack()
+            onHeldBack(true)
             // The timer runs on: the session can still be answered and submitted.
             while (now < endsAt) {
                 delay(200)
@@ -153,6 +153,9 @@ fun Session(
         }
     }
     if (flips.isEmpty()) return
+    // Answered since: were it never submitted, the end must not say that nobody answered.
+    val answeredSince = heldBack && !isBlank(flips, answers)
+    LaunchedEffect(answeredSince) { if (answeredSince) onHeldBack(false) }
     index = index.coerceIn(flips.indices)
     if (keeper != null) {
         LaunchedEffect(keeper) {
@@ -167,6 +170,7 @@ fun Session(
                 // The answers were there, only read a moment after the automatic submit: it goes now.
                 if (heldBack && !isBlank(flips, answers)) {
                     heldBack = false
+                    onHeldBack(false)
                     currentOnSubmit(answers)
                 }
             }
@@ -278,7 +282,7 @@ fun Session(
                 else -> t(R.string.validation_wait_answer, answers.solvedCount(flips), solvable)
             }
             NextStep(
-                ready = answers.storiesDone(flips) || heldBack && !isBlank(flips, answers),
+                ready = answers.storiesDone(flips) || answeredSince,
                 label = if (withKeywords && !heldBack) t(R.string.validation_check_keywords) else t(R.string.validation_submit_answers),
                 waiting = waiting,
                 modifier = Modifier.fillMaxWidth(),

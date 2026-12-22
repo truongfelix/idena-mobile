@@ -89,8 +89,13 @@ object NodeSettings {
     fun answersSent(context: Context, epoch: Int, short: Boolean): Boolean =
         answersSentFile(context, epoch, short).let { it.name in sentNow || it.exists() }
 
-    /** Notes that the node has the answers; [before]: it refused them as sent before. A full storage does not stop the session. */
-    fun markAnswersSent(context: Context, epoch: Int, short: Boolean, before: Boolean) {
+    /**
+     * Notes that the node has the answers; [before]: it refused them as sent before; [blank]: these were blank
+     * ([blankWasSent]). A full storage does not stop the session.
+     */
+    fun markAnswersSent(context: Context, epoch: Int, short: Boolean, before: Boolean, blank: Boolean = false) {
+        // First: the end screen may open as soon as the answers are noted as sent.
+        if (blank) blankSentFile(context, epoch, short).let { blankNow += it.name; runCatching { it.createNewFile() } }
         val file = answersSentFile(context, epoch, short)
         sentNow += file.name
         runCatching { file.createNewFile() }
@@ -101,16 +106,24 @@ object NodeSettings {
     fun leftBlank(context: Context, epoch: Int, short: Boolean): Boolean =
         leftBlankFile(context, epoch, short).let { it.name in blankNow || it.exists() }
 
-    fun markLeftBlank(context: Context, epoch: Int, short: Boolean) {
+    /** Notes that nobody answered the session when its time was up, or, no longer [blank], that it was answered since. */
+    fun markLeftBlank(context: Context, epoch: Int, short: Boolean, blank: Boolean) {
         val file = leftBlankFile(context, epoch, short)
-        blankNow += file.name
-        runCatching { file.createNewFile() }
+        if (blank) blankNow += file.name else blankNow -= file.name
+        runCatching { if (blank) file.createNewFile() else file.delete() }
     }
+
+    /** Whether the answers of a session of [epoch] went blank: nobody answered it, and they were sent all the same. */
+    fun blankSent(context: Context, epoch: Int, short: Boolean): Boolean =
+        blankSentFile(context, epoch, short).let { it.name in blankNow || it.exists() }
 
     private val blankNow = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private fun leftBlankFile(context: Context, epoch: Int, short: Boolean): File =
         File(nodeDir(context), "answers_blank_${epoch}_${if (short) "short" else "long"}")
+
+    private fun blankSentFile(context: Context, epoch: Int, short: Boolean): File =
+        File(nodeDir(context), "answers_sent_blank_${epoch}_${if (short) "short" else "long"}")
 
     /** Written once the long session's notice of [answersSentBeforeFile] (short) was dismissed: said once. */
     fun sentBeforeNoticeSeenFile(context: Context, epoch: Int): File =
