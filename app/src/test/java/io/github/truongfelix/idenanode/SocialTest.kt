@@ -64,14 +64,6 @@ class SocialTest {
         assertTrue("without media", post.copy(hasMedia = false).allMedia.isEmpty())
     }
 
-    /** A node at [head] whose blocks hold [posts]. */
-    private class FakeSource(private val head: Long, private val posts: List<PostCall>, private val authors: Map<Long, String>) : SocialSource {
-        override fun batchSize() = 10_000L
-        override fun head() = head
-        override fun calls(from: Long, to: Long, version: SocialVersion) = BlockCalls(posts.filter { it.height in from..to }, emptyList())
-        override fun authors(version: SocialVersion) = authors
-    }
-
     @Test
     fun aPostReadWithItsFirstMediaOnlyIsReadAgainOnce() {
         val height = SOCIAL_FIRST_BLOCK + 5
@@ -84,11 +76,11 @@ class SocialTest {
         // As a build that kept the first media only saved it.
         val old = SocialCache.fromJson(scan.toJson().apply { remove("mediaToRead") })!!
         assertEquals(listOf(height), old.mediaToRead)
-        val read = readPostMedia(old, FakeSource(height + 10, listOf(whole), emptyMap())) {}
+        val read = readPostMedia(old, FakeSource(listOf(height + 10), mapOf(height to whole))) {}
         assertEquals(whole.allMedia, read.posts.first().allMedia)
         assertTrue(read.mediaToRead.isEmpty())
         assertEquals("not again", read, SocialCache.fromJson(JSONObject(read.toJson().toString())))
-        val gone = readPostMedia(old, FakeSource(height + 10, emptyList(), emptyMap())) {}
+        val gone = readPostMedia(old, FakeSource(listOf(height + 10))) {}
         assertEquals("a block without it: the first media stays", 1, gone.posts.first().allMedia.size)
         assertTrue(gone.mediaToRead.isEmpty())
     }
