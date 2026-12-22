@@ -41,7 +41,11 @@ data class ScreenState(
     /** The Advanced settings chosen by the user, and those of the node's last start. */
     val options: NodeOptions = NodeOptions(),
     val runningOptions: RunningOptions = RunningOptions(),
-)
+) {
+    /** Whether the phone was read: until then the state is its defaults (a read always names the network). */
+    val isRead: Boolean
+        get() = network.isNotEmpty()
+}
 
 /**
  * The node as the app shows it, for the Node tab and the title row's status bar (both tabs): on the Node
