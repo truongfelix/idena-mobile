@@ -240,4 +240,22 @@
     <string name="flip_published_at">Publié · %1$s</string>
     <!-- The flip keyword list of this language, in the assets (the same indexes as keywords.json). -->
     <string name="keywords_file">keywords-fr.json</string>
+    <!-- The reminders before the validation (ValidationReminders.kt). -->
+    <string name="reminder_switch">Me rappeler la validation</string>
+    <string name="reminder_switch_note">Une notification la veille, une heure avant et 10 minutes avant</string>
+    <string name="reminder_blocked">Le téléphone bloque les notifications de cette application : autorisez-les dans les réglages d\'Android.</string>
+    <string name="reminder_channel">Validation</string>
+    <string name="reminder_channel_description">Rappels avant la validation : la veille, une heure avant et 10 minutes avant</string>
+    <!-- "Validation in 24 h": the time left comes from validation_in_hours or time_in_minutes. -->
+    <string name="reminder_title">Validation %1$s</string>
+    <string name="reminder_starts">Début : %1$s.</string>
+    <plurals name="reminder_flips">
+        <item quantity="one">Il manque %1$d flip : sans lui, votre validation ne compte pas.</item>
+        <item quantity="many">Il manque %1$d flips : sans eux, votre validation ne compte pas.</item>
+        <item quantity="other">Il manque %1$d flips : sans eux, votre validation ne compte pas.</item>
+    </plurals>
+    <string name="reminder_node_off">Votre nœud ne répond pas : ouvrez l\'application et vérifiez que la synchronisation est activée.</string>
+    <string name="reminder_node_syncing">Votre nœud se synchronise encore : laissez la synchronisation activée et le téléphone connecté.</string>
+    <string name="reminder_keep_sync">Laissez la synchronisation activée et le téléphone chargé.</string>
+    <string name="reminder_open_now">Ouvrez l\'application maintenant et restez-y.</string>
 </resources>

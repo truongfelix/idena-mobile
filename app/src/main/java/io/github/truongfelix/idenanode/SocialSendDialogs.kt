@@ -51,7 +51,11 @@ fun confirmText(pending: PendingPost): String = buildString {
         }
         append("\n\n").append(t(R.string.social_confirm_file_fee, file.shownName, kilobytes(file.bytes.size), fee(file.fee), fee(file.fee * BigDecimal(2))))
     }
-    val callName = if (pending.call.contract == PROFILE_CONTRACT) t(R.string.social_confirm_the_call) else t(R.string.social_confirm_the_post)
+    val callName = when {
+        pending.call.contract == PROFILE_CONTRACT -> t(R.string.social_confirm_the_call)
+        pending.privacy != null -> t(R.string.social_confirm_the_message)
+        else -> t(R.string.social_confirm_the_post)
+    }
     append("\n\n").append(t(R.string.social_confirm_fee, if (pending.files.isEmpty()) t(R.string.social_confirm_fee_label) else callName, fee(pending.fee.fee), fee(pending.fee.maxFee)))
     pending.memberExtra?.let {
         append("\n\n").append(

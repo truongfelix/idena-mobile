@@ -223,18 +223,34 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
      * A message [body] to [recipients] (lowercase, the account left out) in the website's format of contract v7
      * ([messageContent]): [kind] private (recipients hidden), clear (recipients shown) or public; the two private kinds
      * need the recipients' public [keys] in the same order ([findPublicKey]). Sent with no coins.
-     * [likeOf]: it is a like of the message of that id.
+     * [likeOf]: it is a like of the message of that id. [media] is stored on IPFS first, encrypted unless public, with its
+     * own fee.
      */
-    fun prepareMessage(recipients: List<String>, keys: List<String>, body: MessageBody, kind: String = KIND_PRIVATE, likeOf: Long? = null, onSent: () -> Unit = {}) {
+    fun prepareMessage(recipients: List<String>, keys: List<String>, body: MessageBody, kind: String = KIND_PRIVATE, likeOf: Long? = null, media: ChatMedia? = null, onSent: () -> Unit = {}) {
         val what = if (likeOf != null) t(R.string.social_what_like) else if (kind == KIND_PUBLIC) t(R.string.social_what_public_message) else t(R.string.social_what_message)
         prepareWith(what) { posting, from ->
             val me = from.lowercase()
             val others = recipients.filter { it != me }.ifEmpty { listOf(me) }
-            val content = messageContent(kind, me, others, keys, body, ::ownPublicKey) { k, participants, plain -> Mobile.encryptMessage(k.toLong(), participants, plain) }
+            var full = body
+            var files = emptyList<IpfsFile>()
+            if (media != null) {
+                val (bytes, password) = media.stored(kind)
+                val file = ipfsFile(posting, from, media.image.what, bytes)
+                files = listOf(file)
+                full = body.copy(media = "ipfs://${file.cid}", mediaType = media.image.type, mediaPassword = password)
+            }
+            val content = messageContent(kind, me, others, keys, full, ::ownPublicKey) { k, participants, plain -> Mobile.encryptMessage(k.toLong(), participants, plain) }
             val call = SocialPosting.message17(content, kind == KIND_PUBLIC)
             val detail = if (kind == KIND_PUBLIC) tp(R.plurals.social_public_message_detail, others.size, others.size)
             else tp(R.plurals.social_message_detail, others.size, others.size)
-            PendingPost(what, call, from, posting.estimate(from, call), detail, onSent = onSent, privacy = kind, messageLikeOf = likeOf)
+            val fee = posting.estimate(from, call)
+            if (files.isNotEmpty()) {
+                // Every transaction may take up to twice its fee: the balance must cover them all.
+                val most = fee.maxFee + files.sumOf { it.fee * BigDecimal(2) }
+                val balance = posting.balance(from)
+                if (balance < most) throw IOException(balanceText(most, balance))
+            }
+            PendingPost(what, call, from, fee, detail, files, onSent = onSent, privacy = kind, messageLikeOf = likeOf)
         }
     }
 

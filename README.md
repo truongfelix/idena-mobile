@@ -13,7 +13,7 @@ at your own risk.
 - **Run your own node** in the app while Sync is on. A dot in the title row shows its state, and ⓘ gives the
   details. Mine on the phone, or delegate mining to a pool such as a desktop node.
 - **Validate** on the phone: the short and long sessions and the keyword check, plus a practice validation with
-  sample flips.
+  sample flips. Reminders come the day before, an hour before and 10 minutes before.
 - **Make flips** from the camera, the gallery or an optional picture search, and see your flips as validators will.
 - **Wallet and identity**: receive (with a QR code), send, add stake, activate an invitation code, and invite others.
 - **Idena Social**: [idena.social](https://idena.social) read from your own node, with the feed, threads, profiles,
