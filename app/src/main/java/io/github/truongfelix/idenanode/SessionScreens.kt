@@ -89,9 +89,10 @@ import kotlinx.coroutines.withContext
  * [warning] (the node's trouble) goes beside the flip's number: nothing moves when it comes or goes.
  *
  * A session nobody answered is said so in its last minute, with what [blankRule] makes of it; held back, it is not
- * submitted by itself ([onHeldBack] with true, then with false once it is answered), and one story chosen until the end is enough to submit it by hand. Null (the
- * practice) says nothing and submits. While it is [undecided] (the identity's state or the kept answers are not read
- * yet), blank answers wait a moment ([blankWaitUntil]); others never do.
+ * submitted by itself ([onHeldBack] with true, then with false once it is answered), and one story chosen until the end
+ * is enough to submit it by hand, which the screen then asks for. Null (the practice) says nothing and submits. While it
+ * is [undecided] (the identity's state or the kept answers are not read yet), blank answers wait a moment
+ * ([blankWaitUntil]); others never do.
  *
  * With a [keeper] (the real validation), the session starts from the answers it kept for the session's flips
  * ([sessionHashes]), or takes them in once it is there, and gives it each change.
@@ -284,6 +285,8 @@ fun Session(
             val lastMinute = submitAt - now <= BLANK_WARNING_MS
             val noneLoaded = solvable == 0
             val waiting = when {
+                // Its time is over: no more talk of answering.
+                blank && heldBack && now >= endsAt -> t(R.string.validation_blank_both)
                 blank && heldBack && noneLoaded -> t(R.string.validation_none_loaded_held)
                 blank && heldBack -> t(R.string.validation_blank_held)
                 blank && lastMinute && blankRule == BlankRule.Hold ->
@@ -292,6 +295,15 @@ fun Session(
                 noneLoaded -> t(R.string.validation_flips_loading)
                 withKeywords -> t(R.string.validation_wait_solve, answers.solvedCount(flips), solvable)
                 else -> t(R.string.validation_wait_answer, answers.solvedCount(flips), solvable)
+            }
+            if (answeredSince) {
+                Text(
+                    t(R.string.validation_held_submit),
+                    Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
             }
             NextStep(
                 ready = answers.storiesDone(flips) || answeredSince,
