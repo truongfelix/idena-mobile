@@ -936,6 +936,11 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
                 scanStatus = t(R.string.social_scan_messages)
                 show(withContext(Dispatchers.IO) { scanOlderMessages(current, source) { SocialStore.save(context, it) } })
             }
+            // Once, for the posts read by a build that kept their first media only.
+            visible && current.mediaToRead.isNotEmpty() && scanningFlag.get() -> {
+                scanStatus = t(R.string.social_scan_media)
+                show(withContext(Dispatchers.IO) { readPostMedia(current, source) { SocialStore.save(context, it) } })
+            }
             // Once, beside the history: v12's calls since v7 came, so its ids count from its newest post.
             visible && current.v12TailPending && scanningFlag.get() -> {
                 scanStatus = t(R.string.social_scan_history)

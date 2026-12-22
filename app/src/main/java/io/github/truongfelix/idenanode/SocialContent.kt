@@ -7,7 +7,10 @@ import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
@@ -38,7 +42,7 @@ import kotlinx.coroutines.withContext
 import java.util.Base64
 
 /*
- * What a post shows: its text and first media, as idena.social stores them (getMessage and getMedia in
+ * What a post shows: its text and media, as idena.social stores them (getMessage and getMedia in
  * idena.social-ui's asyncUtils.ts): in the transaction, or on IPFS as "ipfs://<cid>". IPFS content comes
  * only through the phone's own node ([IpfsStore]); nothing is asked of a public gateway.
  */
@@ -84,7 +88,7 @@ class HiddenContent(val hiding: Hiding, val me: String?)
 val LocalHiding = compositionLocalOf { HiddenContent(Hiding.None, null) }
 
 /**
- * A post's text and first media; [showMedia] false shows a short mention instead of the media. [selectable] lets a
+ * A post's text and media ([PostMediaList]); [showMedia] false shows a short mention instead of the media. [selectable] lets a
  * long press select the text to copy it: only where the whole text shows (the thread), since a tap on a preview
  * opens the thread. A text hidden ([LocalHiding]: by the user, or with a hidden word) shows as one line instead, a tap shows it.
  * [inThread]: a tap on the picture opens it full screen; in a list it opens the thread, as a tap on the text (B-73),
@@ -127,9 +131,12 @@ fun PostContent(
     if (call.hasMedia && !(ipfsHidden && !shown)) {
         val tapToShow = hidden.hiding.pictures == PicturesMode.TapToShow && call.author != hidden.me
         var mediaShown by remember(call.hash) { mutableStateOf(false) }
+        val media = call.allMedia
         val kind = kindOfType(call.mediaType)
         when {
             !showMedia -> Note(t(R.string.social_media))
+            tapToShow && !mediaShown && media.size > 1 && inThread -> TapToShow(t(R.string.social_media_several_tap, media.size)) { mediaShown = true }
+            tapToShow && !mediaShown && media.size > 1 -> Note(t(R.string.social_media_several_open_post, media.size))
             tapToShow && !mediaShown && inThread -> TapToShow(kind) { mediaShown = true }
             tapToShow && !mediaShown -> Note(
                 when (kind) {
@@ -138,20 +145,26 @@ fun PostContent(
                     else -> t(R.string.social_picture_open_post)
                 },
             )
-            else -> MediaContent(MediaRef(call.hash, call.media, call.mediaType), mediaMaxHeight, inThread)
+            else -> PostMediaList(call.hash, media, mediaMaxHeight, inThread)
         }
     }
 }
 
 /** The line in place of a media of [kind] not shown (nor downloaded) until a tap. */
 @Composable
-private fun TapToShow(kind: MediaKind?, onShow: () -> Unit) {
+private fun TapToShow(kind: MediaKind?, onShow: () -> Unit) = TapToShow(
+    when (kind) {
+        MediaKind.VIDEO -> t(R.string.social_video_tap)
+        MediaKind.AUDIO -> t(R.string.social_audio_tap)
+        else -> t(R.string.social_picture_tap)
+    },
+    onShow,
+)
+
+@Composable
+private fun TapToShow(text: String, onShow: () -> Unit) {
     Text(
-        when (kind) {
-            MediaKind.VIDEO -> t(R.string.social_video_tap)
-            MediaKind.AUDIO -> t(R.string.social_audio_tap)
-            else -> t(R.string.social_picture_tap)
-        },
+        text,
         Modifier.clickable(onClick = onShow),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.primary,
@@ -205,15 +218,53 @@ private fun IpfsText(
  * A media to show: that of the post or message [hash], as it was sent ([media]: "ipfs://<cid>" or inline base64), its
  * declared [type] and, when it is encrypted on IPFS (a private message's), its key ([password]).
  */
-private class MediaRef(val hash: String, val media: String, val type: String, val password: String = "")
+private class MediaRef(val hash: String, val media: String, val type: String, val password: String = "", val place: Int = 0, val of: Int = 1) {
+    /** What names its inline bytes: a post's media after the first have their own names. */
+    val key: String
+        get() = if (place == 0) hash else "$hash-$place"
+}
+
+/** The pictures of a post ([kinds] of its media) as rows of places: two side by side, the last one alone when it is odd. */
+fun pictureRows(kinds: List<MediaKind?>): List<List<Int>> =
+    kinds.indices.filter { kinds[it] != MediaKind.VIDEO && kinds[it] != MediaKind.AUDIO }.chunked(2)
 
 /**
- * The first media: a picture, a moving picture, a video or a sound (inline or on IPFS); SVG is only mentioned. A video
- * or a sound plays in its thread only; in a list a line says to open the post. [snug]: a still picture takes its own width
- * only (a message's bubble).
+ * The media of the post [hash]: one alone at its own shape; several as the website shows them, the pictures side by side,
+ * cut to fill their place (a tap in the thread shows one whole), then each video and sound. In a list, where these do not
+ * play, one line for each kind.
  */
 @Composable
-private fun MediaContent(ref: MediaRef, maxHeight: Dp, inThread: Boolean, snug: Boolean = false) {
+private fun PostMediaList(hash: String, media: List<PostMedia>, maxHeight: Dp, inThread: Boolean) {
+    val refs = media.mapIndexed { i, item -> MediaRef(hash, item.media, item.type, place = i, of = media.size) }
+    val kinds = refs.map { kindOfType(it.type) }
+    val rows = pictureRows(kinds)
+    val grid = rows.sumOf { it.size } > 1
+    if (refs.size == 1) {
+        MediaContent(refs[0], maxHeight, inThread)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { place ->
+                    Box(Modifier.weight(1f).heightIn(min = 96.dp), contentAlignment = Alignment.Center) {
+                        MediaContent(refs[place], maxHeight, inThread, cell = (if (row.size == 1) 2f else 1f).takeIf { grid })
+                    }
+                }
+            }
+        }
+        val others = refs.filterIndexed { i, _ -> rows.none { i in it } }
+        (if (inThread) others else others.distinctBy { kindOfType(it.type) }).forEach { MediaContent(it, maxHeight, inThread) }
+    }
+}
+
+/**
+ * A media: a picture, a moving picture, a video or a sound (inline or on IPFS); SVG is only mentioned. A video
+ * or a sound plays in its thread only; in a list a line says to open the post. [snug]: a still picture takes its own width
+ * only (a message's bubble). [cell]: the width over the height of its place among several, which the picture fills.
+ */
+@Composable
+private fun MediaContent(ref: MediaRef, maxHeight: Dp, inThread: Boolean, snug: Boolean = false, cell: Float? = null) {
     val type = ref.type.lowercase()
     val kind = kindOfType(type)
     val playable = kind == MediaKind.VIDEO || kind == MediaKind.AUDIO
@@ -222,7 +273,7 @@ private fun MediaContent(ref: MediaRef, maxHeight: Dp, inThread: Boolean, snug: 
         type == "image/svg+xml" -> Note(t(R.string.social_media_svg))
         playable && !inThread -> Note(if (kind == MediaKind.VIDEO) t(R.string.social_video_open_post) else t(R.string.social_audio_open_post))
         else -> MediaBytes(ref, if (playable) t(R.string.social_loading_media) else t(R.string.social_loading_image)) { key, bytes ->
-            if (playable) PlayableMedia(key, type, bytes, maxHeight) else PostImage(key, bytes, maxHeight, inThread, snug)
+            if (playable) PlayableMedia(key, type, bytes, maxHeight) else PostImage(key, bytes, maxHeight, inThread, snug, cell, if (ref.of > 1) t(R.string.social_image_of, ref.place + 1, ref.of) else t(R.string.social_image_description))
         }
     }
 }
@@ -241,7 +292,7 @@ private fun MediaBytes(ref: MediaRef, loading: String, content: @Composable (key
                 Fetched.Loading -> Note(loading)
                 is Fetched.Loaded -> if (ref.password.isEmpty()) content(cid, state.bytes) else {
                     val opened = remember(state, ref.password) { decryptIpfsFile(state.bytes, ref.password) }
-                    if (opened == null) Note(t(R.string.social_media_locked)) else content(ref.hash, opened)
+                    if (opened == null) Note(t(R.string.social_media_locked)) else content(ref.key, opened)
                 }
                 Fetched.Unavailable -> Unavailable(retry)
                 is Fetched.Failed -> Note(t(R.string.social_scan_no_answer, state.reason))
@@ -249,8 +300,8 @@ private fun MediaBytes(ref: MediaRef, loading: String, content: @Composable (key
         }
         ref.media.startsWith("ipfs://") -> Note(t(R.string.social_media_invalid_address))
         else -> {
-            val bytes = remember(ref.hash) { runCatching { Base64.getDecoder().decode(ref.media) }.getOrNull() }
-            if (bytes == null) Note(t(R.string.social_media_unreadable)) else content(ref.hash, bytes)
+            val bytes = remember(ref.key) { runCatching { Base64.getDecoder().decode(ref.media) }.getOrNull() }
+            if (bytes == null) Note(t(R.string.social_media_unreadable)) else content(ref.key, bytes)
         }
     }
 }
@@ -270,13 +321,18 @@ private fun PlayableMedia(key: String, type: String, bytes: ByteArray, maxHeight
 /**
  * An image decoded off the main thread, at most 1,080 pixels on its longer side; a GIF or an animated WebP moves. In a
  * thread ([inThread]) a tap shows it full screen, in a list the tap goes to the post (its thread). A still picture fills
- * the width, or takes its own only ([snug]).
+ * the width, or takes its own only ([snug]), or fills its place among several ([cell]).
  */
 @Composable
-private fun PostImage(key: String, bytes: ByteArray, maxHeight: Dp, inThread: Boolean, snug: Boolean) {
+private fun PostImage(key: String, bytes: ByteArray, maxHeight: Dp, inThread: Boolean, snug: Boolean, cell: Float?, description: String) {
     val format = remember(key) { sniffFormat(bytes) }
     var open by remember(key) { mutableStateOf(false) }
     val tap = if (inThread) Modifier.clickable { open = true } else Modifier
+    val place = when {
+        cell != null -> Modifier.fillMaxWidth().aspectRatio(cell)
+        snug -> Modifier.heightIn(max = maxHeight)
+        else -> Modifier.fillMaxWidth().heightIn(max = maxHeight)
+    }.clip(RoundedCornerShape(8.dp)).then(tap)
     if (format == MediaFormat.GIF || format == MediaFormat.ANIMATED_WEBP) {
         val animation by produceState<Pair<Boolean, AnimatedImageDrawable?>>(false to null, key) {
             value = true to withContext(Dispatchers.Default) { decodeAnimation(bytes) }
@@ -287,7 +343,7 @@ private fun PostImage(key: String, bytes: ByteArray, maxHeight: Dp, inThread: Bo
         }
         // A GIF of one frame is a still picture, below.
         animation.second?.let {
-            AnimationView(it, Modifier.fillMaxWidth().heightIn(max = maxHeight).clip(RoundedCornerShape(8.dp)).then(tap), t(R.string.social_image_description))
+            AnimationView(it, place, description, fill = cell != null)
             if (open) AnimationViewer(key, bytes) { open = false }
             return
         }
@@ -303,9 +359,9 @@ private fun PostImage(key: String, bytes: ByteArray, maxHeight: Dp, inThread: Bo
     when {
         bitmap != null -> Image(
             bitmap = bitmap,
-            contentDescription = t(R.string.social_image_description),
-            modifier = (if (snug) Modifier else Modifier.fillMaxWidth()).heightIn(max = maxHeight).clip(RoundedCornerShape(8.dp)).then(tap),
-            contentScale = ContentScale.Fit,
+            contentDescription = description,
+            modifier = place,
+            contentScale = if (cell != null) ContentScale.Crop else ContentScale.Fit,
         )
         // Android reads AVIF from version 12 on.
         decoded.first && format == MediaFormat.AVIF && Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> Note(t(R.string.social_image_avif_old_android))

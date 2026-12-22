@@ -67,6 +67,11 @@ data class SocialCache(
      */
     val v12High: Long = SOCIAL_FIRST_BLOCK - 1,
     val v12AuthorsHeight: Long = -1,
+    /**
+     * The blocks of contract v7's posts with media read by a build that kept their first one only: read again for the
+     * others ([readPostMedia]).
+     */
+    val mediaToRead: List<Long> = emptyList(),
 ) {
     /** Whether blocks scanned before the app read messages are still to read for them (v12's and v7's). */
     val messagesPending: Boolean
@@ -168,7 +173,7 @@ data class SocialCache(
             .put("messagesFloor", messagesFloor).put("messagesResume", messagesResume).put("keys", keyObject)
             .put("likes", JSONArray(likes.map { it.toJson() })).put("deletes", JSONArray(deletes.map { it.toJson() }))
             .put("messages17", JSONArray(messages17.map { it.toJson() }))
-            .put("v12High", v12High).put("v12AuthorsHeight", v12AuthorsHeight)
+            .put("v12High", v12High).put("v12AuthorsHeight", v12AuthorsHeight).put("mediaToRead", JSONArray(mediaToRead))
     }
 
     companion object {
@@ -255,10 +260,14 @@ data class SocialCache(
             val floor = if (again && stood <= GROUPS_FROM) GROUPS_FROM else json.optLong("messagesFloor")
             val messagesLow = if (again) high + 1 else stood
             val messagesResume = if (again && floor > 0) stood else json.optLong("messagesResume")
+            val posts = (0 until postArray.length()).map { PostCall.fromJson(postArray.getJSONObject(it)) }
+            // A build that kept the first media only wrote no such list (and an older one, going on from this file, drops it).
+            val mediaToRead = json.optJSONArray("mediaToRead")?.let { list -> (0 until list.length()).map { list.getLong(it) } }
+                ?: posts.filter { it.isV17 && it.hasMedia && it.moreMedia.isEmpty() }.map { it.height }.distinct()
             return SocialCache(
                 low = json.getLong("low"),
                 high = high,
-                posts = (0 until postArray.length()).map { PostCall.fromJson(postArray.getJSONObject(it)) },
+                posts = posts,
                 authors = authorsFrom(json.getJSONObject("authors")),
                 authorsHeight = json.getLong("authorsHeight"),
                 tips = (0 until tipArray.length()).map { TipCall.fromJson(tipArray.getJSONObject(it)) },
@@ -273,6 +282,7 @@ data class SocialCache(
                 messages17 = json.optJSONArray("messages17").objects().map(Message17Call::fromJson),
                 v12High = json.optLong("v12High", SOCIAL_FIRST_BLOCK - 1),
                 v12AuthorsHeight = json.optLong("v12AuthorsHeight", -1),
+                mediaToRead = mediaToRead,
             )
         }
     }
@@ -473,6 +483,29 @@ fun scanOlderMessages(cache: SocialCache, source: SocialSource, save: (SocialCac
         messagesFloor = if (floorReached) 0 else cache.messagesFloor,
         messagesResume = if (floorReached) 0 else cache.messagesResume,
         keys = read.keys + cache.keys,
+    )
+    save(next)
+    return next
+}
+
+/** The blocks [readPostMedia] reads in one step. */
+private const val MEDIA_BLOCKS = 10
+
+/**
+ * One step of reading all the media of the posts whose first one only was kept ([SocialCache.mediaToRead]), the newest
+ * blocks first. A block the node cannot give (it answers for its head) is left as it is: the post keeps its first media.
+ */
+fun readPostMedia(cache: SocialCache, source: SocialSource, save: (SocialCache) -> Unit): SocialCache {
+    if (cache.mediaToRead.isEmpty()) return cache
+    source.head()
+    val heights = cache.mediaToRead.sortedDescending().take(MEDIA_BLOCKS)
+    val found = heights.flatMap { height -> runCatching { source.calls(height, height).posts }.getOrDefault(emptyList()) }
+        .filter { it.moreMedia.isNotEmpty() }.associateBy { it.hash }
+    val next = cache.copy(
+        posts = if (found.isEmpty()) cache.posts else cache.posts.map { post ->
+            found[post.hash]?.let { post.copy(media = it.media, mediaType = it.mediaType, moreMedia = it.moreMedia) } ?: post
+        },
+        mediaToRead = cache.mediaToRead - heights.toSet(),
     )
     save(next)
     return next

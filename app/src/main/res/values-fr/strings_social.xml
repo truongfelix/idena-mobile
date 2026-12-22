@@ -60,6 +60,7 @@
     <string name="social_scan_select">Sélectionnez « Analyser les blocs » pour lire les publications depuis le nœud.</string>
     <string name="social_scan_new_blocks">Analyse des nouveaux blocs…</string>
     <string name="social_scan_messages">Lecture des messages privés des blocs déjà lus…</string>
+    <string name="social_scan_media">Lecture de toutes les images des publications récentes…</string>
     <string name="social_scan_history">Analyse de l\'historique…</string>
     <string name="social_scan_stopped">Arrêté. Sélectionnez « Analyser les blocs » pour lire les dernières publications.</string>
     <string name="social_scan_up_to_date">À jour.</string>
@@ -193,6 +194,8 @@
     <string name="social_picture_tap">🖼 Une image. Touchez pour l\'afficher.</string>
     <string name="social_picture_open_post">🖼 Une image : ouvrez la publication pour l\'afficher.</string>
     <string name="social_text_show_more">Afficher la suite du texte</string>
+    <string name="social_media_several_tap">🖼 %1$d médias. Touchez pour les afficher.</string>
+    <string name="social_media_several_open_post">🖼 %1$d médias : ouvrez la publication pour les afficher.</string>
     <string name="social_loading_text">Chargement du texte depuis IPFS via le nœud…</string>
     <string name="social_media_too_large">🖼 Média trop volumineux pour être gardé sur le téléphone.</string>
     <string name="social_file_video">vidéo</string>
@@ -230,6 +233,7 @@
     <string name="social_media_invalid_address">Média sur IPFS avec une adresse invalide.</string>
     <string name="social_media_unreadable">🖼 Image illisible.</string>
     <string name="social_image_description">Image de la publication</string>
+    <string name="social_image_of">Image %1$d sur %2$d de la publication</string>
     <string name="social_image_cannot_show">🖼 Une image que ce téléphone ne peut pas afficher.</string>
     <string name="social_image_decoding">Décodage de l\'image…</string>
     <string name="social_text_locked">🔒 Ce texte sur IPFS ne s\'ouvre pas avec sa clé.</string>

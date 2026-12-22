@@ -27,7 +27,7 @@ fun hiddenStatus(call: PostCall, state: ModerationState, epoch: Long?): HiddenSt
 }
 
 /** A placeholder's call: the same post, without what it says or shows. */
-private fun PostCall.emptied() = copy(message = "", hasMedia = false, media = "", mediaType = "")
+private fun PostCall.emptied() = copy(message = "", hasMedia = false, media = "", mediaType = "", moreMedia = emptyList())
 
 /**
  * Whether this is a placeholder's call ([emptied]): no text and no media, which socialFeed never keeps for a real post

@@ -25,6 +25,12 @@ const val V12_FIRST_BLOCK = 10_929_805L
 /** A reply made of this text only is a like of the post it replies to. */
 const val LIKE = "❤️"
 
+/** A media of a post: "ipfs://<cid>" or inline base64 (empty when too large to keep), and its type as the post declares it. */
+data class PostMedia(val media: String, val type: String)
+
+/** The most media of a post kept and shown, as the website (MAX_POST_MEDIA_ITEMS). */
+const val MAX_POST_MEDIA = 5
+
 /** A makePost call as found in a block. */
 data class PostCall(
     val hash: String,
@@ -52,7 +58,13 @@ data class PostCall(
     val id: Long = 0,
     /** Contract v7: deleted by its author, its text and media left out ([socialFeed]); never saved. */
     val deleted: Boolean = false,
+    /** Its media after the first, in their order (contract v7: up to [MAX_POST_MEDIA] in all). */
+    val moreMedia: List<PostMedia> = emptyList(),
 ) {
+    /** All its media, in their order; none without any. */
+    val allMedia: List<PostMedia>
+        get() = if (hasMedia) listOf(PostMedia(media, mediaType)) + moreMedia else emptyList()
+
     /** Whether it comes from contract v7, its id given by its event. */
     val isV17: Boolean
         get() = id > 0
@@ -65,6 +77,7 @@ data class PostCall(
         .put("hash", hash).put("height", height).put("time", time).put("index", index).put("author", author)
         .put("message", message).put("replyTo", replyTo).put("channel", channel).put("hasMedia", hasMedia)
         .put("media", media).put("mediaType", mediaType).put("version", version).put("id", id)
+        .also { json -> if (moreMedia.isNotEmpty()) json.put("moreMedia", JSONArray(moreMedia.map { JSONArray().put(it.media).put(it.type) })) }
 
     companion object {
         /** Inline media larger than this (base64 characters, about 1 MB) is not kept in the scan. */
@@ -84,7 +97,22 @@ data class PostCall(
             mediaType = json.optString("mediaType"),
             version = json.optString("version"),
             id = json.optLong("id"),
+            moreMedia = json.optJSONArray("moreMedia")?.let { list ->
+                (0 until list.length()).mapNotNull { list.optJSONArray(it) }.map { PostMedia(it.optString(0), it.optString(1)) }
+            }.orEmpty(),
         )
+
+        /**
+         * The media of a post, from its two lists: the first [MAX_POST_MEDIA], those without content left out (as the
+         * website's splitPostMedia). An inline one that is too large ([MAX_INLINE_MEDIA]) keeps its place, without its content.
+         */
+        private fun mediaOf(media: JSONArray, types: JSONArray): List<PostMedia> =
+            (0 until media.length()).asSequence()
+                .map { PostMedia(media.optString(it), types.optString(it)) }
+                .filter { it.media.isNotEmpty() }
+                .take(MAX_POST_MEDIA)
+                .map { if (it.media.startsWith("ipfs://") || it.media.length <= MAX_INLINE_MEDIA) it else it.copy(media = "") }
+                .toList()
 
         /**
          * The post of a makePost call of contract [version], from its first argument (hex of the JSON text
@@ -98,7 +126,7 @@ data class PostCall(
             val media = args.optJSONArray("media")
             val mediaType = args.optJSONArray("mediaType")
             val hasMedia = !older && media != null && media.length() > 0 && mediaType != null && mediaType.length() > 0
-            val first = if (hasMedia) media!!.optString(0) else ""
+            val items = if (hasMedia) mediaOf(media!!, mediaType!!) else emptyList()
             val replyTo = args.optString("replyToPostId")
             return PostCall(
                 hash = hash,
@@ -110,9 +138,10 @@ data class PostCall(
                 replyTo = if (older) olderReplyTo(replyTo) else replyTo,
                 channel = args.optString("channelId"),
                 hasMedia = hasMedia,
-                media = first.takeIf { it.startsWith("ipfs://") || it.length <= MAX_INLINE_MEDIA }.orEmpty(),
-                mediaType = if (hasMedia) mediaType!!.optString(0) else "",
+                media = items.firstOrNull()?.media.orEmpty(),
+                mediaType = items.firstOrNull()?.type ?: if (hasMedia) mediaType!!.optString(0) else "",
                 version = if (version.isCurrent) "" else version.name,
+                moreMedia = items.drop(1),
             )
         }
 
