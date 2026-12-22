@@ -238,6 +238,9 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
         keep(SentInviteTx(tx.getString("hash").lowercase(), tx.getString("to").lowercase(), null, codeLost = sent.to == null), tx.getInt("epoch"))
     }
 
+    /** Ends the deploys of [from] whose answer was lost and that the node has ([TxSender.foundSince]). */
+    fun settleDeploys(from: String) = sender.foundSince(from, "deployContract") { _, _ -> }
+
     /**
      * Activates invitation [code] for the node's address (dna_activateInvite, no fee); returns the transaction. Its sender
      * is the code's address and a code works once: a lost answer is not looked for, and trying again does no harm.

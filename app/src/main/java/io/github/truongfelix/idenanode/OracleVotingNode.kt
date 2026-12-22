@@ -62,12 +62,19 @@ class OracleVotingNode(private val rpc: NodeRpc) {
         val epoch = littleEndian(rpc.call("contract_readData", JSONArray().put(contract).put("epoch").put("hex")) as String).toInt()
         val vote = findVote(stored, epoch, voting.fact.options.map { it.id }, { salt(contract, it) }, { option, salt -> voteHash(contract, option, salt) })
             ?: throw IOException(t(R.string.voting_open_vote_not_found))
-        val receipt = rpc.call("contract_estimateCall", openVoteParams(from, contract, vote, null)) as JSONObject
-        return OpeningPlan(from, contract, vote, receiptCost(receipt).getOrElse { throw ContractRefusal(it.message) })
+        return OpeningPlan(from, contract, vote, openingCost(from, contract, vote))
     }
 
-    /** Sends the vote of [plan] now; returns its transaction. */
+    /** The cost of opening [vote] now; throws the contract's refusal. */
+    private fun openingCost(from: String, contract: String, vote: FoundVote): TxCost =
+        receiptCost(rpc.call("contract_estimateCall", openVoteParams(from, contract, vote, null)) as JSONObject).getOrElse { throw ContractRefusal(it.message) }
+
+    /**
+     * Sends the vote of [plan] now; returns its transaction. The contract is asked again first: prolonged since the plan,
+     * the voting is secret again, and a refused transaction would still show the vote to everyone.
+     */
     fun open(plan: OpeningPlan): String {
+        openingCost(plan.from, plan.contract, plan.vote)
         val params = openVoteParams(plan.from, plan.contract, plan.vote, plan.cost.maxFee)
         return rpc.send("contract_call", params) { callTrace(params) }
     }

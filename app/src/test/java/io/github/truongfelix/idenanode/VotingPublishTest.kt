@@ -34,6 +34,12 @@ class VotingPublishTest {
         override suspend fun block(hash: String): InBlock? = block
         override fun contract(hash: String): String? = if (asked++ == 0) throw IOException("restarting") else "0xc-$hash"
         override fun find(from: String, pieces: List<String>): String? = txs.firstOrNull()
+        /** The voting in the state, whatever the node knows of its transaction; "?" for no answer. */
+        var voting: String? = null
+        override fun made(from: String, pieces: List<String>): String? {
+            if (voting == "?") throw IOException("restarting")
+            return voting
+        }
         override fun synced(): Boolean = up
     }
 
@@ -107,6 +113,44 @@ class VotingPublishTest {
         assertTrue(clock > 1_000 + 3 * DEPLOY_SEARCH_MS)
         assertTrue("$end", end is DeployEnd.Failed && end.message.startsWith("Not published: "))
         assertTrue(keep.kept.isEmpty())
+    }
+
+    @Test
+    fun aDeployInABlockTheNodeSkippedIsNotSaidToBeUnsent() = runBlocking {
+        // Without its hash, the voting then with it but without its transaction, and one without its receipt.
+        for (kept in listOf(deploy, deploy.copy(hash = "0xh"))) {
+            val keep = Keep().apply { save(kept) }
+            val node = Node(block = null).apply { voting = "?" }
+            var pauses = 0
+            val end = endDeploy(kept, node, keep, { _, _ -> }, now) {
+                clock += DEPLOY_SEARCH_MS
+                if (++pauses == 3) node.voting = "0xc1"
+            }
+            assertEquals(DeployEnd.Made("0xc1"), end)
+        }
+        val node = object : DeployNode by Node() {
+            override fun contract(hash: String): String? = null
+            override fun made(from: String, pieces: List<String>) = "0xc1"
+        }
+        assertEquals(DeployEnd.Made("0xc1"), followDeploy(deploy.copy(hash = "0xh"), node, Keep(), now, pause))
+    }
+
+    @Test
+    fun aVotingIsKnownInTheStateByItsAuthorItsQuestionAndItsStart() {
+        val form = NewVotingForm(title = "Best fruit?", desc = "Pick one", options = listOf("Apple", "Pear"))
+        val at = java.time.Instant.parse("2026-10-10T12:00:00Z")
+        val pieces = argPieces(deployArgs(form, at))
+        fun voting(contract: String, author: String = "0xME", fact: String = factHex(form), start: String = "2026-10-10T12:00:00Z") =
+            JSONObject().put("contractAddress", contract).put("author", author).put("fact", fact).put("startTime", start)
+        assertEquals("0xc4", findVoting(listOf(
+            voting("0xc1", author = "0xother"),
+            voting("0xc2", fact = factHex(form.copy(title = "Best vegetable?"))),
+            voting("0xc3", start = "2026-10-10T12:00:01Z"),
+            voting("0xC4"),
+        ), "0xme", pieces))
+        // The node's own time zone is the same time.
+        assertEquals("0xc5", findVoting(listOf(voting("0xc5", start = "2026-10-10T14:00:00+02:00")), "0xme", pieces))
+        assertNull(findVoting(emptyList(), "0xme", pieces))
     }
 
     @Test

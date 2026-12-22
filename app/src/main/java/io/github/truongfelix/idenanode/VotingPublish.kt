@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.math.BigDecimal
 
@@ -83,7 +84,11 @@ class DeployFile(private val file: File) : DeployKeep {
 
     private fun write(deploys: List<PendingDeploy>) {
         val tmp = File(file.path + ".tmp")
-        tmp.writeText(JSONArray(deploys.map { it.toJson() }).toString())
+        // On the storage before the deploy goes out: a phone that loses its power keeps it too.
+        FileOutputStream(tmp).use {
+            it.write(JSONArray(deploys.map { deploy -> deploy.toJson() }).toString().toByteArray())
+            it.fd.sync()
+        }
         if (!tmp.renameTo(file)) throw IOException("cannot save the voting")
     }
 
@@ -103,6 +108,12 @@ interface DeployNode {
     /** The hash of a deploy of [from], in the pool or in a block, whose payload contains [pieces]; null without one. */
     fun find(from: String, pieces: List<String>): String?
 
+    /**
+     * The voting of [from] with the question and the start of [pieces], in the chain's state; null without one. The node
+     * may miss a transaction of a block it skipped in a fast sync, or added with another account's key, never its voting.
+     */
+    fun made(from: String, pieces: List<String>): String?
+
     fun synced(): Boolean
 }
 
@@ -120,8 +131,25 @@ class RpcDeployNode(private val rpc: NodeRpc, private val lookup: TxLookup) : De
             findDeploy((0 until txs.length()).map { txs.getJSONObject(it) }, pieces)
         }
 
+    override fun made(from: String, pieces: List<String>): String? {
+        var token: String? = null
+        while (true) {
+            val page = rpc.call("contract_oracleVotings", votingListParams(VotingTab.Mine, from, token), readTimeoutMs = 60_000) as? JSONObject
+            val list = page?.optJSONArray("result") ?: JSONArray()
+            findVoting((0 until list.length()).map { list.getJSONObject(it) }, from, pieces)?.let { return it }
+            token = parseVotingPage(page).next ?: return null
+        }
+    }
+
     override fun synced(): Boolean = rpc.synced()
 }
+
+/** The voting among [votings] (contract_oracleVotings) that [from] made with the question and the start of [pieces], or null. */
+fun findVoting(votings: List<JSONObject>, from: String, pieces: List<String>): String? = votings.firstOrNull { json ->
+    val start = parseVoting(json).startTime?.let { argPieces(JSONArray().put(contractArg(1, "uint64", it.epochSecond.toString()))) }
+    json.optString("author").equals(from, ignoreCase = true) && start != null &&
+        (listOf(json.optString("fact").removePrefix("0x")) + start).map { it.lowercase() } == pieces.take(2).map { it.lowercase() }
+}?.let { parseVoting(it).contract }
 
 /** The hash of the deploy among [txs] whose payload contains [pieces] (its question, settings and start), or null. */
 fun findDeploy(txs: List<JSONObject>, pieces: List<String>): String? = txs.firstOrNull { tx ->
@@ -140,8 +168,8 @@ const val DEPLOY_SEARCH_MS = 10 * 60_000L
 
 /**
  * Follows [deploy] to its end. Without a hash (the node's answer was lost, or the app stopped before it), it is looked
- * for by its payload first, until a synced node has not had it for [DEPLOY_SEARCH_MS]. A node that does not answer is
- * asked again. The calls block: run it on an IO thread.
+ * for by its payload first, until a synced node has not had it for [DEPLOY_SEARCH_MS]. It counts as not sent only once
+ * its voting is not in the chain's state either ([DeployNode.made]). A node that does not answer is asked again. The calls block: run it on an IO thread.
  */
 suspend fun followDeploy(
     deploy: PendingDeploy,
@@ -150,6 +178,14 @@ suspend fun followDeploy(
     now: () -> Long = System::currentTimeMillis,
     pause: suspend (Long) -> Unit = { delay(it) },
 ): DeployEnd {
+    /** The end of a deploy whose transaction the node does not have. */
+    suspend fun withoutTx(): DeployEnd {
+        while (true) {
+            val made = runCatching { node.made(deploy.from, deploy.pieces) }
+            if (made.isSuccess) return made.getOrNull()?.let { DeployEnd.Made(it) } ?: DeployEnd.Failed(t(R.string.voting_not_published, NOT_SENT))
+            pause(BLOCK_POLL_MS)
+        }
+    }
     var hash = deploy.hash
     while (hash.isEmpty()) {
         // Asked before the lists: what the node takes back at the end of a sync is then in them.
@@ -158,14 +194,14 @@ suspend fun followDeploy(
         hash = found.getOrNull().orEmpty()
         when {
             hash.isNotEmpty() -> runCatching { keep.save(deploy.copy(hash = hash)) }
-            found.isSuccess && synced && now() - deploy.sentAt >= DEPLOY_SEARCH_MS -> return DeployEnd.Failed(t(R.string.voting_not_published, NOT_SENT))
+            found.isSuccess && synced && now() - deploy.sentAt >= DEPLOY_SEARCH_MS -> return withoutTx()
             else -> pause(BLOCK_POLL_MS)
         }
     }
-    val block = node.block(hash) ?: return DeployEnd.Failed(t(R.string.voting_not_published, NOT_SENT))
+    val block = node.block(hash) ?: return withoutTx()
     block.error?.let { return DeployEnd.Failed(t(R.string.voting_contract_refused_it, it)) }
     while (true) {
-        runCatching { node.contract(hash) }.getOrNull()?.let { return DeployEnd.Made(it) }
+        runCatching { node.contract(hash) ?: node.made(deploy.from, deploy.pieces) }.getOrNull()?.let { return DeployEnd.Made(it) }
         pause(BLOCK_POLL_MS)
     }
 }
@@ -270,6 +306,8 @@ private fun keepVoting(context: Context, deploy: PendingDeploy, contract: String
         store.list().firstOrNull { it.id == deploy.key }?.let { store.save(it.copy(cid = deploy.adCid, contract = contract)) }
     }
     if (deploy.fund.signum() > 0) VotingFunds.save(context, contract, deploy.fund)
+    // Its answer lost, it was found here: the same question published later is another voting, not this one again.
+    runCatching { NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context)).settleDeploys(deploy.from) }
 }
 
 /** A publication: its step while it runs ([status]), then its [outcome]. */
@@ -310,8 +348,10 @@ object Publications {
      */
     fun resume(context: Context) {
         val app = context.applicationContext
+        // Those under way now may end while the file is read: they are not followed a second time.
+        val running = all.filterValues { it.outcome == null }.keys.toSet()
         scope.launch {
-            withContext(Dispatchers.IO) { deployFile(app).all() }.forEach { deploy ->
+            withContext(Dispatchers.IO) { deployFile(app).all() }.filter { it.key !in running }.forEach { deploy ->
                 start(deploy.key, t(if (deploy.adCid.isEmpty()) R.string.voting_publishing else R.string.ads_publishing_review_voting)) {
                     withContext(Dispatchers.IO) {
                         val node = RpcDeployNode(NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(app)), NodeTxLookup(app))

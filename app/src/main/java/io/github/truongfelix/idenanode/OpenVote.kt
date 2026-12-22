@@ -65,8 +65,13 @@ fun OpenVote(voting: OracleVoting, me: String, onDone: () -> Unit) {
         busy = t(R.string.voting_sending_vote)
         scope.launch {
             message = withContext(Dispatchers.IO) {
-                val hash = runCatching { votingNode(context).open(ready) }
-                    .getOrElse { e -> return@withContext sendFailureText(e) { t(R.string.voting_open_vote_not_sent, it) } }
+                val hash = runCatching {
+                    checkSynced(context)
+                    votingNode(context).open(ready)
+                }.getOrElse { e ->
+                    if (e is ContractRefusal) return@withContext openVoteErrorText(e.message)
+                    return@withContext sendFailureText(e) { t(R.string.voting_open_vote_not_sent, it) }
+                }
                 val block = waitForBlock(NodeTxLookup(context), hash)
                 when {
                     block == null -> t(R.string.voting_open_vote_not_sent, NOT_SENT)
@@ -97,8 +102,13 @@ fun OpenVote(voting: OracleVoting, me: String, onDone: () -> Unit) {
 private fun cannotText(error: Throwable): String =
     if (error is ContractRefusal) openVoteErrorText(error.message) else t(R.string.voting_open_vote_cannot, error.message.toString())
 
-/** Plans the opening once the node is synced: a node behind the chain reads an old voting. */
-private fun planOpening(context: Context, me: String, voting: OracleVoting): OpeningPlan {
+/** A node behind the chain reads an old voting, maybe prolonged since. */
+private fun checkSynced(context: Context) {
     if (!NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context)).synced()) throw IOException(t(R.string.voting_syncing_vote_later))
+}
+
+/** Plans the opening once the node is synced. */
+private fun planOpening(context: Context, me: String, voting: OracleVoting): OpeningPlan {
+    checkSynced(context)
     return votingNode(context).planOpening(me, voting)
 }
