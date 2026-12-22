@@ -125,7 +125,7 @@ object ChatNotifications {
         }
     }
 
-    /** Removes every message notification ("Messages" switched off), of every account. */
+    /** Removes every message notification ("Messages" switched off, or another key imported), of every account. */
     @Synchronized
     fun clearAll(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)

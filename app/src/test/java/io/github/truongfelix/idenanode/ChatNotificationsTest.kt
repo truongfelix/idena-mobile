@@ -1,6 +1,7 @@
 package io.github.truongfelix.idenanode
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -116,5 +117,21 @@ class ChatNotificationsTest {
         assertEquals(mapOf(key to "x"), merged.groupNames)
         assertEquals(mapOf(key to (11L to 0)), merged.seen)
         assertEquals(listOf("hello", "again"), merged.messages.map { it.text })
+    }
+
+    @Test
+    fun aConversationIsOnlyOpenedByOneOfItsPeople() {
+        val one = "0x" + "a1".repeat(20)
+        val two = "0x" + "b2".repeat(20)
+        val three = "0x" + "c3".repeat(20)
+        for (kind in listOf(KIND_PRIVATE, KIND_CLEAR, KIND_PUBLIC)) {
+            val key = conversationKeyOf(kind, listOf(one, two))
+            assertTrue(kind, isChatOf(key, one))
+            assertTrue(kind, isChatOf(key, two.uppercase().replace("0X", "0x")))
+            assertFalse(kind, isChatOf(key, three))
+        }
+        // A note to oneself; and a group, whose key does not name its people.
+        assertTrue(isChatOf(conversationKey(listOf(one)), one))
+        assertTrue(isChatOf(groupConversationKey(one, "7"), three))
     }
 }

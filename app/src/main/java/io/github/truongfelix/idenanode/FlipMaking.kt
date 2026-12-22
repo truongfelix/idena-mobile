@@ -149,23 +149,67 @@ fun flipRefusal(message: String): String = when {
     else -> message
 }
 
+/** What the flip screen says of a flip that failed with [error]: refused only when the node said so. */
+fun flipFailureText(error: Throwable): String = when (error) {
+    is RpcError -> t(R.string.flip_refused, flipRefusal(error.message.orEmpty()))
+    is SendFailure -> error.message.orEmpty()
+    // Before the request: the pictures could not be put in a flip.
+    else -> t(R.string.ads_not_sent, error.message.toString())
+}
+
 /*
  * After a flip is sent, the node counts it (madeFlips, the pair "used") only once its transaction is in a
  * block, and checks a new flip only against the flips in blocks (validateSubmitFlipTx). Until then the
  * app keeps the flip sent ([SentFlip], files/flips/sent.json) and counts it itself, so that the same pair
  * is not used twice and no more flips are sent than allowed.
+ * It is kept before the request, too: when the answer is lost (or the app stopped), the flip may be sent
+ * ([SentFlip.unsure]). It is then looked for in the node's pool and among the pairs used, and not sent
+ * again until it is known, for [UNSURE_FLIP_TIMEOUT_MS] at most.
  */
 
-/** A flip sent and maybe not in a block yet: its transaction, its hash (CID), its keyword pair and epoch. */
-data class SentFlip(val txHash: String, val hash: String, val pairId: Int, val sentAt: Long, val epoch: Int) {
+/**
+ * A flip sent and maybe not in a block yet: its transaction (empty until the node gave it: [unsure]), its hash (CID; empty
+ * when the answer that gave it was lost), its keyword pair and epoch, and the account that sent it (null in a record of an
+ * earlier version: taken for the node's).
+ */
+data class SentFlip(val txHash: String, val hash: String, val pairId: Int, val sentAt: Long, val epoch: Int, val address: String? = null) {
+    /** Whether the node may not have taken it: its answer did not come. */
+    val unsure: Boolean
+        get() = txHash.isEmpty()
+
     fun toJson(): JSONObject =
         JSONObject().put("txHash", txHash).put("hash", hash).put("pairId", pairId).put("sentAt", sentAt).put("epoch", epoch)
+            .also { json -> address?.let { json.put("address", it) } }
 
     companion object {
         /** A record without an epoch (app 0.1.31) reads as epoch -1: it is from no current epoch. */
         fun fromJson(json: JSONObject): SentFlip? = runCatching {
-            SentFlip(json.getString("txHash"), json.optString("hash"), json.getInt("pairId"), json.getLong("sentAt"), json.optInt("epoch", -1))
+            SentFlip(json.getString("txHash"), json.optString("hash"), json.getInt("pairId"), json.getLong("sentAt"), json.optInt("epoch", -1),
+                json.optString("address").ifEmpty { null })
         }.getOrNull()
+    }
+}
+
+/** Whether what was kept for the account [kept] is [address]'s; a record without an account (an earlier version's) is. */
+fun isKeptFor(kept: String?, address: String): Boolean = kept == null || kept.equals(address, ignoreCase = true)
+
+/**
+ * The transaction, among [txs] (bcn_pendingTransactions of the account), of the flip [sent] whose answer was lost: one that
+ * submits a flip for its pair in its epoch. Null when there is none.
+ */
+fun pendingFlip(txs: List<JSONObject>, sent: SentFlip): String? = txs.firstOrNull { tx ->
+    tx.optString("type") == "submitFlip" && tx.optInt("epoch", -1) == sent.epoch && flipTxPair(tx.optString("payload")) == sent.pairId
+}?.optString("hash")?.ifEmpty { null }
+
+/** The keyword pair in the [payload] of a flip's transaction (ProtoFlipSubmitAttachment: bytes cid = 1, uint32 pair = 2; none for 0). */
+fun flipTxPair(payload: String): Int? {
+    val bytes = runCatching { hexToBytes(payload) }.getOrNull() ?: return null
+    if (bytes.size < 2 || bytes[0].toInt() != 0x0A || bytes[1] < 0 || bytes.size < 2 + bytes[1]) return null
+    val rest = bytes.drop(2 + bytes[1])
+    return when {
+        rest.isEmpty() -> 0
+        rest.size == 2 && rest[0].toInt() == 0x10 && rest[1] >= 0 -> rest[1].toInt()
+        else -> null
     }
 }
 
@@ -179,26 +223,49 @@ enum class SentFlipCheck { Wait, Counted, OtherEpoch, TimedOut }
  * The flip sent is [SentFlipCheck.Counted] once its pair is used; from another epoch (pair ids start
  * again each epoch, so its pair says nothing now) it is forgotten; and after [SENT_FLIP_TIMEOUT_MS]
  * without being counted, too, whether the node still knows its transaction or not: the record must
- * never block flip making for good.
+ * never block flip making for good. One that is [SentFlip.unsure] is given up after [UNSURE_FLIP_TIMEOUT_MS]:
+ * [now] is then when [pairs] were read, so that they say what became of it. It is given up sooner when flips stop
+ * soon ([deadline]; [unsureFlipHold]), and only by a node that is [synced]: one behind may not have its block yet.
  */
-fun checkSent(sent: SentFlip, epoch: Int, pairs: List<KeywordPair>, now: Long): SentFlipCheck = when {
+fun checkSent(
+    sent: SentFlip, epoch: Int, pairs: List<KeywordPair>, now: Long, synced: Boolean = true, deadline: Instant? = null,
+): SentFlipCheck = when {
     sent.epoch != epoch -> SentFlipCheck.OtherEpoch
     isCounted(sent, pairs) -> SentFlipCheck.Counted
-    now - sent.sentAt > SENT_FLIP_TIMEOUT_MS -> SentFlipCheck.TimedOut
+    sent.unsure && !synced -> SentFlipCheck.Wait
+    now - sent.sentAt > (if (sent.unsure) unsureFlipHold(sent.sentAt, deadline) else SENT_FLIP_TIMEOUT_MS) -> SentFlipCheck.TimedOut
     else -> SentFlipCheck.Wait
 }
 
 /**
+ * How long a flip asked at [sentAt], whose answer was lost, holds the next one: [UNSURE_FLIP_TIMEOUT_MS], but a quarter of
+ * the time left before [deadline] at most, so that there is time to send it again. Were both sent, the node counts one:
+ * the pair is used once (validateSubmitFlipTx).
+ */
+fun unsureFlipHold(sentAt: Long, deadline: Instant?): Long =
+    if (deadline == null) UNSURE_FLIP_TIMEOUT_MS
+    else ((deadline.toEpochMilli() - sentAt) / 4).coerceIn(UNSURE_FLIP_LAST_MS, UNSURE_FLIP_TIMEOUT_MS)
+
+/**
  * The quota and pairs as they will be once [sent] is in a block: one more flip made and its pair used,
- * when the node does not count it yet.
+ * when the node does not count it yet. One that is [SentFlip.unsure] does not count: its pair may be free.
  */
 fun countSent(quota: FlipQuota, pairs: List<KeywordPair>, sent: SentFlip?, epoch: Int): Pair<FlipQuota, List<KeywordPair>> {
-    if (sent == null || sent.epoch != epoch || isCounted(sent, pairs)) return quota to pairs
+    if (sent == null || sent.unsure || sent.epoch != epoch || isCounted(sent, pairs)) return quota to pairs
     return quota.copy(made = quota.made + 1) to pairs.map { if (it.id == sent.pairId) it.copy(used = true) else it }
 }
 
 /** How long a sent flip may stay uncounted before the app forgets it (the node's mempool drops it by then). */
 const val SENT_FLIP_TIMEOUT_MS = 30 * 60 * 1000L
+
+/**
+ * How long after its request a flip whose answer was lost holds the next one: the minute the node has to answer, and
+ * another for its transaction to show. Short: flips stop at the lottery.
+ */
+const val UNSURE_FLIP_TIMEOUT_MS = 2 * 60 * 1000L
+
+/** The shortest such hold, when flips are about to stop: the time for its transaction to show in the pool. */
+const val UNSURE_FLIP_LAST_MS = 10 * 1000L
 
 /**
  * What identifies a draft's pictures: its frames (bytes) and which one is the anti-AI frame. Pictures

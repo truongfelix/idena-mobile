@@ -202,4 +202,75 @@ class FlipMakingTest {
         assertEquals("a choice of a later build", AdversarialSource.Both, AdversarialSource.of("ai"))
         assertEquals(AdversarialSource.Story, AdversarialSource.of("story"))
     }
+
+    private val account = "0x" + "a1".repeat(20)
+
+    @Test
+    fun theFlipSentIsKeptForItsAccount() {
+        val sent = SentFlip("0xtx", "bafy", pairId = 1, sentAt = 1_000, epoch = 230, address = account)
+        assertEquals(sent, SentFlip.fromJson(sent.toJson()))
+        assertTrue(isKeptFor(sent.address, account.uppercase().replace("0X", "0x")))
+        assertFalse(isKeptFor(sent.address, "0x" + "b2".repeat(20)))
+        // A record of an earlier version has no account.
+        val old = SentFlip.fromJson(sent.toJson().apply { remove("address") })!!
+        assertEquals(sent.copy(address = null), old)
+        assertTrue(isKeptFor(old.address, account))
+    }
+
+    @Test
+    fun aFlipWhoseAnswerWasLostHoldsTheNextOneForAShortTime() {
+        val pairs = listOf(KeywordPair(1, listOf(1, 2), false), KeywordPair(2, listOf(3, 4), false))
+        val quota = FlipQuota("Newbie", 3, 3, 0)
+        val unsure = SentFlip("", "", pairId = 1, sentAt = 1_000, epoch = 230, address = account)
+        assertTrue(unsure.unsure)
+        assertEquals(unsure, SentFlip.fromJson(unsure.toJson()))
+        // Its pair may be free: it stays shown, and is not counted.
+        assertEquals(quota to pairs, countSent(quota, pairs, unsure, 230))
+        assertEquals(SentFlipCheck.Wait, checkSent(unsure, 230, pairs, now = 1_000 + UNSURE_FLIP_TIMEOUT_MS))
+        assertEquals(SentFlipCheck.TimedOut, checkSent(unsure, 230, pairs, now = 1_001 + UNSURE_FLIP_TIMEOUT_MS))
+        // Sent after all: never offered again, however late the node says so.
+        assertEquals(SentFlipCheck.Counted, checkSent(unsure, 230, pairs.map { it.copy(used = it.id == 1) }, now = 2_000 + UNSURE_FLIP_TIMEOUT_MS))
+        assertEquals(SentFlipCheck.OtherEpoch, checkSent(unsure, 231, pairs, now = 2_000))
+    }
+
+    @Test
+    fun aLostFlipHoldsLessWhenFlipsStopSoonAndIsNotGivenUpByANodeBehind() {
+        val pairs = listOf(KeywordPair(1, listOf(1, 2), false))
+        val unsure = SentFlip("", "", pairId = 1, sentAt = 1_000, epoch = 230, address = account)
+        fun stopsIn(seconds: Long) = java.time.Instant.ofEpochMilli(1_000 + seconds * 1000)
+        assertEquals(UNSURE_FLIP_TIMEOUT_MS, unsureFlipHold(1_000, null))
+        assertEquals(UNSURE_FLIP_TIMEOUT_MS, unsureFlipHold(1_000, stopsIn(3_600)))
+        assertEquals(15_000L, unsureFlipHold(1_000, stopsIn(60)))
+        assertEquals(UNSURE_FLIP_LAST_MS, unsureFlipHold(1_000, stopsIn(-5)))
+        assertEquals(SentFlipCheck.TimedOut, checkSent(unsure, 230, pairs, now = 17_000, deadline = stopsIn(60)))
+        assertEquals(SentFlipCheck.Wait, checkSent(unsure, 230, pairs, now = 17_000, deadline = stopsIn(3_600)))
+        // Behind, the node does not say that the flip is not in a block.
+        assertEquals(SentFlipCheck.Wait, checkSent(unsure, 230, pairs, now = 10_000_000, synced = false))
+        assertEquals(SentFlipCheck.Counted, checkSent(unsure, 230, pairs.map { it.copy(used = true) }, now = 10_000_000, synced = false))
+        // One the node confirmed is not held by either.
+        val sure = unsure.copy(txHash = "0x1")
+        assertEquals(SentFlipCheck.Wait, checkSent(sure, 230, pairs, now = 17_000, deadline = stopsIn(60)))
+        assertEquals(SentFlipCheck.TimedOut, checkSent(sure, 230, pairs, now = 10_000_000, synced = false))
+    }
+
+    @Test
+    fun aLostFlipIsKnownInThePoolByItsPair() {
+        val cid = "0a24" + "0155" + "00".repeat(34)
+        fun tx(hash: String, payload: String, type: String = "submitFlip", epoch: Int = 230) =
+            org.json.JSONObject().put("hash", hash).put("type", type).put("epoch", epoch).put("payload", payload)
+        assertEquals(0, flipTxPair("0x$cid"))
+        assertEquals(3, flipTxPair("0x${cid}1003"))
+        for (bad in listOf("", "0x", "0x0a", "0x0a24", "0x${cid}10", "0x${cid}1803", "zz")) assertEquals(bad, null, flipTxPair(bad))
+        val sent = SentFlip("", "", pairId = 3, sentAt = 0, epoch = 230)
+        val others = listOf(tx("0x1", "0x$cid"), tx("0x2", "0x${cid}1003", type = "deleteFlip"), tx("0x3", "0x${cid}1003", epoch = 229))
+        assertEquals(null, pendingFlip(others, sent))
+        assertEquals("0x4", pendingFlip(others + tx("0x4", "0x${cid}1003"), sent))
+    }
+
+    @Test
+    fun onlyTheNodeRefusesAFlip() {
+        assertEquals("The node refused the flip: bad flip", flipFailureText(RpcError("bad flip")))
+        assertEquals("No answer from the node: not sent.", flipFailureText(SendNotMade()))
+        assertEquals("Not sent: the flip is too large", flipFailureText(IllegalStateException("the flip is too large")))
+    }
 }

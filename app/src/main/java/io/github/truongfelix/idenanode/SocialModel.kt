@@ -396,11 +396,11 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     val messagesState = LazyListState()
     val myProfileState = LazyListState()
 
-    /** The editor and the paid actions. */
     /** Counts the sent actions found in a block and the pulls of a profile: its page reads the contract again at each. */
     var profileWrites by mutableIntStateOf(0)
         private set
 
+    /** The editor and the paid actions. */
     val sending = SocialSending(context, scope) {
         scanNewOnce.set(true)
         wake++
@@ -456,13 +456,16 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         markSeen()
     }
 
-    /** Shows the conversation of [key] (a message notification's tap) over the Messages list. */
+    /**
+     * Shows the conversation of [key] (a message notification's tap) over the Messages list; the list alone when it is
+     * one of an account that the node had before ([isChatOf]).
+     */
     fun showChat(key: String) {
         stacks.getValue(SocialView.Messages).clear()
         dropClosedPageStates()
         sending.draft = null
         view = SocialView.Messages
-        open(SocialPage.Chat(key))
+        if (myAddress?.let { isChatOf(key, it) } != false) open(SocialPage.Chat(key))
     }
 
     /** Shows the Activity from a notice: its list, not a page over it nor the editor (the draft's text stays). */
@@ -798,8 +801,12 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     private suspend fun setAccount(address: String) {
         val switched = myAddress != null
         myAddress = address
+        // Opened from a notification before the account was known: it may be of the account the node had before.
+        stacks.values.forEach { pages -> pages.removeAll { it is SocialPage.Chat && !isChatOf(it.key, address) } }
         if (switched) {
             chatsRead = false
+            // Prepared, and shown with its fee, for the account left.
+            sending.confirm = null
             // A conversation of the account left would show, and send, as one with it.
             stacks.values.forEach { pages -> pages.removeAll { it is SocialPage.Chat } }
             ProfileReads.clear()

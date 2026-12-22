@@ -67,10 +67,10 @@ class NodeRpc(private val port: Int, private val key: RpcKey) {
     }
 
     /** Asks the node for a transaction, once: throws its refusal ([RpcError]), else what became of it ([SendFailure]). */
-    private fun write(method: String, params: JSONArray, listed: Boolean = true): Any? {
+    private fun write(method: String, params: JSONArray, listed: Boolean = true, readTimeoutMs: Int = 10_000): Any? {
         var written = false
         return try {
-            exchange(method, params, readTimeoutMs = 10_000) { written = true }
+            exchange(method, params, readTimeoutMs) { written = true }
         } catch (e: Exception) {
             throw when (sendOutcome(e, written)) {
                 SendOutcome.Refused -> e
@@ -409,10 +409,21 @@ class NodeRpc(private val port: Int, private val key: RpcKey) {
         return flipDeadline(validation, intervals.optDouble("FlipLotteryDuration", 0.0))
     }
 
-    /** Submits a flip: the node encrypts it, keeps it on IPFS and sends the transaction. */
-    fun submitFlip(flip: FlipHex, pairId: Int, epoch: Int): SentFlip {
-        val result = call("flip_submit", flipSubmitArgs(flip, pairId), readTimeoutMs = 60_000) as JSONObject
-        return SentFlip(result.getString("txHash"), result.optString("hash"), pairId, System.currentTimeMillis(), epoch)
+    /**
+     * Submits a flip, once: the node encrypts it, keeps it on IPFS and sends the transaction. Returns [asked] with what the
+     * node answered. Throws its refusal ([RpcError]), [SendNotMade], or [SendUnsure] when the answer was lost.
+     */
+    fun submitFlip(flip: FlipHex, asked: SentFlip): SentFlip {
+        val result = write("flip_submit", flipSubmitArgs(flip, asked.pairId), listed = false, readTimeoutMs = 60_000) as? JSONObject
+        val txHash = result?.optString("txHash").orEmpty().ifEmpty { throw SendUnsure(listed = false) }
+        return asked.copy(txHash = txHash, hash = result!!.optString("hash"), sentAt = System.currentTimeMillis())
+    }
+
+    /** The transactions of [address] in the node's pool: sent, and not in a block yet. */
+    fun pendingTransactions(address: String): List<JSONObject> {
+        val result = call("bcn_pendingTransactions", JSONArray().put(JSONObject().put("address", address).put("count", 30))) as? JSONObject
+        val list = result?.optJSONArray("transactions") ?: return emptyList()
+        return (0 until list.length()).map { list.getJSONObject(it) }
     }
 
     /** The fee of deleting flip [cid] (bcn_estimateTx of a DeleteFlipTx); throws with the node's reason. */

@@ -202,6 +202,8 @@ private fun AccountKey(model: NodeModel, keep: PageKeep, setSync: (Boolean) -> U
                 } finally {
                     opened.fill(0)
                 }
+                // The conversations of the account before: a tap would open them under the new one.
+                runCatching { ChatNotifications.clearAll(context) }
             }.exceptionOrNull()?.let { it.message ?: "$it" } ?: ""
         }
     }

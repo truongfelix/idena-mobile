@@ -133,12 +133,37 @@ private enum class FlipStep(@StringRes val title: Int) {
 
 /**
  * What the node says of the identity's flips: the counts, the keyword pairs, when flips stop, the epoch
- * and whether the node is synced (flips are sent only then).
+ * and whether the node is synced (flips are sent only then); the node's account ([address]), the flip it sent
+ * last while it may not be counted, and when this was asked ([readAt]).
  */
-private class FlipNodeState(val quota: FlipQuota, val pairs: List<KeywordPair>, val deadline: Instant?, val epoch: Int, val synced: Boolean)
+private class FlipNodeState(
+    val quota: FlipQuota, val pairs: List<KeywordPair>, val deadline: Instant?, val epoch: Int, val synced: Boolean,
+    val address: String, val sent: SentFlip?, val readAt: Long,
+) {
+    /** What becomes of [flip], by this read ([checkSent]). */
+    fun check(flip: SentFlip): SentFlipCheck =
+        checkSent(flip, epoch, pairs, if (flip.unsure) readAt else System.currentTimeMillis(), synced, deadline)
+}
+
+/** The flip kept as sent by [address], if any; one whose answer was lost with its transaction once the node's pool has it. */
+private fun readSent(context: Context, rpc: NodeRpc, address: String): SentFlip? {
+    val kept = FlipDraftStore.sent(context)?.takeIf { isKeptFor(it.address, address) } ?: return null
+    if (!kept.unsure) return kept
+    // The phone's date set back since would hold the next flip for longer than it may.
+    val now = System.currentTimeMillis()
+    val hash = runCatching { pendingFlip(rpc.pendingTransactions(address), kept) }.getOrNull()
+    val known = if (hash != null) kept.copy(txHash = hash, sentAt = now) else kept.copy(sentAt = minOf(kept.sentAt, now))
+    // Not over what the send itself kept meanwhile.
+    if (known != kept && FlipDraftStore.sent(context) == kept) runCatching { FlipDraftStore.setSent(context, known) }
+    return known
+}
 
 private fun readFlipState(context: Context): FlipNodeState {
     val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
+    val readAt = System.currentTimeMillis()
+    val address = rpc.call("dna_getCoinbaseAddr") as String
+    // The pool before the pairs used: a flip that leaves it meanwhile, in a block, is then among those.
+    val sent = readSent(context, rpc, address)
     val identity = rpc.identity()
     val quota = FlipQuota(
         identity.optString("state"),
@@ -152,6 +177,9 @@ private fun readFlipState(context: Context): FlipNodeState {
         runCatching { rpc.flipDeadline() }.getOrNull(),
         rpc.ceremony().epoch,
         runCatching { rpc.synced() }.getOrDefault(false),
+        address,
+        sent,
+        readAt,
     )
 }
 
@@ -166,7 +194,6 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
     val keywords = remember { loadKeywords(context) }
     var node by remember { mutableStateOf<Result<FlipNodeState>?>(null) }
     var reads by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reads) { node = withContext(Dispatchers.IO) { runCatching { readFlipState(context) } } }
     // The draft of the keyword pair shown, opened once the node gave the pairs ([FlipDrafts]).
     var draft by remember { mutableStateOf<FlipDraft?>(null) }
     var step by remember { mutableStateOf(FlipStep.Words) }
@@ -179,9 +206,31 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
     var noiseBusy by remember { mutableStateOf(false) }
     var noiseError by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    // The flip sent last while the node does not count it yet ([SentFlip]); one send at a time.
-    var sent by remember { mutableStateOf(FlipDraftStore.sent(context)) }
+    // The account's flip sent last while the node does not count it yet ([SentFlip]); one send at a time.
+    var sent by remember { mutableStateOf<SentFlip?>(null) }
     var sending by remember { mutableStateOf(false) }
+
+    /** Leaves the draft shown, its flip being sent: it stays until the flip is in a block. */
+    fun leaveDraft() {
+        draft = null
+        protected = null
+        protectedFor = null
+        step = FlipStep.Words
+    }
+
+    fun show(read: Result<FlipNodeState>) {
+        read.onSuccess {
+            val mine = sent?.takeIf { flip -> isKeptFor(flip.address, it.address) }
+            // Found in the node's pool: its draft waits, as after an answer; or in a block: left before another pair's draft
+            // takes its place, which would show on the pictures step, empty.
+            val found = mine?.unsure == true && (it.sent?.unsure == false || it.check(mine) == SentFlipCheck.Counted)
+            if (found && !sending && draft?.pairId == mine?.pairId) leaveDraft()
+            // One sent while this was read is known here first.
+            sent = if (it.sent == null || mine?.unsure == false) mine else it.sent
+        }
+        node = read
+    }
+    LaunchedEffect(reads) { show(withContext(Dispatchers.IO) { runCatching { readFlipState(context) } }) }
 
     fun update(next: FlipDraft) {
         draft = next
@@ -191,10 +240,12 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
 
     // Until the node counts the flip sent, it is asked every 10 s ([checkSent]): a flip from another epoch,
     // or not counted after a long time, is forgotten (and may be made again).
-    LaunchedEffect(sent, node) {
+    LaunchedEffect(sent, node, sending) {
         val waiting = sent ?: return@LaunchedEffect
         val read = node?.getOrNull() ?: return@LaunchedEffect
-        val check = checkSent(waiting, read.epoch, read.pairs, System.currentTimeMillis())
+        // Its answer is on its way.
+        if (sending) return@LaunchedEffect
+        val check = read.check(waiting)
         if (check != SentFlipCheck.Wait) {
             withContext(Dispatchers.IO) {
                 // In a block: its draft is done with. Not counted in time: the draft is there to send it again.
@@ -202,10 +253,20 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
                 FlipDraftStore.setSent(context, null)
             }
             sent = null
+            if (check == SentFlipCheck.Counted && waiting.unsure && draft?.pairId == waiting.pairId) leaveDraft()
             if (check == SentFlipCheck.TimedOut) {
                 message = t(R.string.flip_not_counted, dateFormat.format(Instant.ofEpochMilli(waiting.sentAt)))
             }
             return@LaunchedEffect
+        }
+        // Its answer was lost: the node is read again until it says what became of the flip, or the time is over.
+        while (waiting.unsure) {
+            kotlinx.coroutines.delay(5_000)
+            val next = withContext(Dispatchers.IO) { runCatching { readFlipState(context) } }
+            if (next.isSuccess) {
+                show(next)
+                return@LaunchedEffect
+            }
         }
         val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
         while (true) {
@@ -234,12 +295,13 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
         }
         val read = state!!.getOrThrow()
         // The flip sent counts at once, before the node counts it (see [SentFlip]), until it is given up.
-        val waitingSent = sent?.takeIf { checkSent(it, read.epoch, read.pairs, System.currentTimeMillis()) == SentFlipCheck.Wait }
+        val waitingSent = sent?.takeIf { read.check(it) == SentFlipCheck.Wait }
         val (quota, pairs) = countSent(read.quota, read.pairs, waitingSent, read.epoch)
-        val nodeState = FlipNodeState(quota, pairs, read.deadline, read.epoch, read.synced)
+        val nodeState = FlipNodeState(quota, pairs, read.deadline, read.epoch, read.synced, read.address, read.sent, read.readAt)
         QuotaLine(nodeState)
-        waitingSent?.let {
-            Text(t(R.string.flip_last_waits, it.hash.take(12)), style = MaterialTheme.typography.bodySmall)
+        waitingSent?.takeUnless { sending }?.let {
+            if (it.unsure) Text(t(R.string.wallet_send_unsure) + " " + t(R.string.wallet_send_held_minutes), color = MaterialTheme.colorScheme.error)
+            else Text(t(R.string.flip_last_waits, it.hash.ifEmpty { it.txHash }.take(12)), style = MaterialTheme.typography.bodySmall)
         }
         if (!nodeState.quota.canMake) {
             Text(
@@ -255,7 +317,7 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
         // the pair worked on last, else of the first free pair. A draft's pictures stay with its pair.
         val current = draft?.takeIf { d -> free.any { it.words == d.words } }
         if (current == null) {
-            LaunchedEffect(free) { draft = withContext(Dispatchers.IO) { FlipDraftStore.open(context, free, sent?.let { sentWords(it, read) }) } }
+            LaunchedEffect(free) { draft = withContext(Dispatchers.IO) { FlipDraftStore.open(context, free, sent?.let { sentWords(it, read) }, read.address, read.epoch) } }
             if (free.isEmpty()) Text(t(R.string.flip_no_free_pair)) else BusyLine()
             return@ScreenFrame
         }
@@ -341,15 +403,25 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
                     if (sending || sent != null || !nodeState.synced || !nodeState.quota.canMake || pairs.none { it.id == current.pairId && !it.used }) return@SubmitStep
                     sending = true
                     working = t(R.string.flip_sending)
+                    message = null
+                    val asked = SentFlip("", "", current.pairId, System.currentTimeMillis(), nodeState.epoch, nodeState.address)
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
                             runCatching {
                                 val hex = encodeFlip(frames, shuffled, kotlin.random.Random(java.security.SecureRandom().nextLong()))
                                 check(hex.size <= MAX_FLIP_HEX) { t(R.string.flip_too_large) }
-                                val sentFlip = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context)).submitFlip(hex, current.pairId, nodeState.epoch)
+                                // Kept before the request, and with its answer here: the flip counts even if the screen closes or the app stops.
+                                runCatching { FlipDraftStore.setSent(context, asked) }
+                                val sentFlip = try {
+                                    NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context)).submitFlip(hex, asked)
+                                } catch (e: Exception) {
+                                    if (e !is SendUnsure) FlipDraftStore.setSent(context, null)
+                                    throw e
+                                }
+                                runCatching { FlipDraftStore.setSent(context, sentFlip) }
                                 // The copy the list of flips shows (the node cannot show it); the flip is sent anyway.
                                 runCatching {
-                                    val made = MadeFlip(sentFlip.hash, sentFlip.txHash, current.pairId, pair.words, shuffled, nodeState.epoch, sentFlip.sentAt)
+                                    val made = MadeFlip(sentFlip.hash, sentFlip.txHash, current.pairId, pair.words, shuffled, nodeState.epoch, sentFlip.sentAt, nodeState.address)
                                     MadeFlipStore.add(context, made, frames)
                                 }
                                 sentFlip
@@ -357,18 +429,20 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
                         }
                         working = null
                         result.onSuccess { flip ->
-                            // Kept before anything else: the flip counts from now on, even if the app stops.
-                            runCatching { FlipDraftStore.setSent(context, flip) }
                             // Its draft stays until it is in a block; its words are not offered meanwhile ([countSent]).
                             sent = flip
-                            draft = null
-                            protected = null
-                            protectedFor = null
-                            step = FlipStep.Words
+                            leaveDraft()
                             message = t(R.string.flip_submitted, flip.hash.take(12))
                             onSent()
                             reads++
-                        }.onFailure { message = t(R.string.flip_refused, flipRefusal(it.message.orEmpty())) }
+                        }.onFailure {
+                            // Maybe sent: said above, with the wait ([SentFlip.unsure]).
+                            if (it is SendUnsure) sent = asked
+                            else {
+                                sent = null
+                                message = flipFailureText(it)
+                            }
+                        }
                         sending = false
                     }
                     }

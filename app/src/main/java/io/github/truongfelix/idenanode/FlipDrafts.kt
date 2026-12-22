@@ -113,15 +113,33 @@ class FlipDrafts(private val flipsDir: File) {
      * The draft the flip screen shows with the [free] pairs: the one of the pair worked on last, else of the first
      * free pair (a new one when it has none). The drafts of the pairs that are no longer free (used, or of another
      * epoch) are deleted, but for the one of the words [sent]: its flip is not in a block yet, and may have to be made
-     * again. Null without a free pair: then nothing is deleted.
+     * again; and but for those of the pairs another account had in this [epoch], kept for it ([account] is the node's).
+     * Null without a free pair: then nothing is deleted.
      */
-    fun open(free: List<KeywordPair>, sent: List<Int>? = null): FlipDraft? {
+    fun open(free: List<KeywordPair>, sent: List<Int>? = null, account: String? = null, epoch: Int = -1): FlipDraft? {
         if (free.isEmpty()) return null
         moveOldDraft(free)
         val keep = (free.map { it.words } + listOfNotNull(sent)).map { draftKey(it) }.toSet()
-        draftsDir.listFiles { f -> f.isDirectory && f.name !in keep }?.forEach { it.deleteRecursively() }
+        val others = account?.let { pairsOfOthers(it.lowercase(), epoch, keep) }.orEmpty()
+        draftsDir.listFiles { f -> f.isDirectory && f.name !in keep && f.name !in others }?.forEach { it.deleteRecursively() }
         val pair = draftPair(free, last()) ?: return null
         return load(pair) ?: FlipDraft(pair.id, pair.words)
+    }
+
+    /**
+     * The pairs ([draftKey]) that the other accounts had when this screen last opened with them in [epoch], each account's in
+     * a file (the epoch, then a pair per line); writes [own], [account]'s.
+     */
+    private fun pairsOfOthers(account: String, epoch: Int, own: Set<String>): Set<String> {
+        val kept = draftsDir.listFiles { f -> f.name.startsWith(PAIRS) && f.name != PAIRS + account }.orEmpty().flatMap { file ->
+            val lines = runCatching { file.readLines() }.getOrDefault(emptyList())
+            if (lines.firstOrNull() == "$epoch") lines.drop(1) else emptyList<String>().also { file.delete() }
+        }
+        runCatching {
+            draftsDir.mkdirs()
+            File(draftsDir, PAIRS + account).writeText((listOf("$epoch") + own).joinToString("\n"))
+        }
+        return kept.toSet()
     }
 
     /** The draft of [pair], now the pair worked on (a new one when it has none). */
@@ -141,6 +159,10 @@ class FlipDrafts(private val flipsDir: File) {
             if (oldDir.renameTo(dir(pair.words))) setLast(pair.words)
         }
         oldDir.deleteRecursively()
+    }
+
+    private companion object {
+        const val PAIRS = "pairs-"
     }
 }
 
