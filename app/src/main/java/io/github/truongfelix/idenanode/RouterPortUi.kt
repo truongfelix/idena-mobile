@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -251,6 +253,7 @@ fun routerPortInfo(port: Int): String = t(R.string.router_port_info, port)
  * Close buttons; when another device holds the port, "Use port" for a free one ([onUsePort]: the node port setting,
  * taken at the next start). [validation] gives the "until the validation" choice its date.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RouterPortRow(model: RouterPortModel, syncEnabled: Boolean, validation: Instant?, onUsePort: (Int) -> Unit) {
     val scope = rememberCoroutineScope()
@@ -289,7 +292,7 @@ fun RouterPortRow(model: RouterPortModel, syncEnabled: Boolean, validation: Inst
             is RouterPortState.Found -> {
                 val view = routerPortView(state, Instant.now())
                 Text(view.text, style = small, color = muted)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     view.usePort?.let { port -> TextButton(onClick = { onUsePort(port) }) { Text(t(R.string.router_use_port, port)) } }
                     if (view.canOpen) TextButton(enabled = !model.busy, onClick = { choose = true }) { Text(t(R.string.router_open_ellipsis)) }
                     if (view.canClose) TextButton(enabled = !model.busy, onClick = { confirmClose = true }) { Text(t(R.string.common_close)) }

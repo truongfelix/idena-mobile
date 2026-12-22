@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,13 +27,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -121,6 +127,12 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
     val shortFlips = remember(epoch) { SessionFlips(rpc, short = true, keywords = null) }
     val longFlips = remember(epoch) { SessionFlips(rpc, short = false, keywords = keywords) }
 
+    // The ads read by the main screen, read again while waiting only: in a session the node works for the flips alone.
+    val ads = remember { AdsModel.of(context) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val waiting = step is CeremonyStep.Waiting || step is CeremonyStep.Done
+    LaunchedEffect(waiting) { if (waiting) ads.run(lifecycle) }
+
     var leaving by remember { mutableStateOf(false) }
     BackHandler {
         if (step is CeremonyStep.ShortSession || step is CeremonyStep.LongSession) leaving = true else onClose()
@@ -139,10 +151,10 @@ private fun ValidationScreen(onClose: () -> Unit, modifier: Modifier = Modifier)
         when (val current = step) {
             CeremonyStep.Checking -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             is CeremonyStep.Message -> Info(current.title, current.text, onClose)
-            is CeremonyStep.Waiting -> Waiting(current.times, shortFlips)
+            is CeremonyStep.Waiting -> Waiting(current.times, shortFlips, ads.ads)
             is CeremonyStep.ShortSession -> RealSession(current.times, epoch, short = true, shortFlips) { checks++ }
             is CeremonyStep.LongSession -> RealSession(current.times, epoch, short = false, longFlips) { checks++ }
-            is CeremonyStep.Done -> Done(current.times, epoch, onClose)
+            is CeremonyStep.Done -> Done(current.times, epoch, ads.ads, onClose)
         }
     }
 }
@@ -161,7 +173,7 @@ private fun Info(title: String, text: String, onClose: () -> Unit) {
  * once the long ones are sent. Both in blocks, the app may close; until then the node must run.
  */
 @Composable
-private fun Done(times: CeremonyTimes, epoch: Int, onClose: () -> Unit) {
+private fun Done(times: CeremonyTimes, epoch: Int, ads: List<ChainAd>, onClose: () -> Unit) {
     val context = LocalContext.current
     var inBlocks by remember { mutableStateOf(false) }
     LaunchedEffect(epoch) {
@@ -172,7 +184,7 @@ private fun Done(times: CeremonyTimes, epoch: Int, onClose: () -> Unit) {
             if (!inBlocks) delay(5_000)
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(t(R.string.validation_answers_sent), style = MaterialTheme.typography.headlineSmall)
         val sentBefore = remember(epoch) {
             listOf(true, false).any { NodeSettings.answersSentBeforeFile(context, epoch, it).exists() }
@@ -186,22 +198,37 @@ private fun Done(times: CeremonyTimes, epoch: Int, onClose: () -> Unit) {
         }
         Text(t(R.string.validation_ends_at, dateTime(times.longEnd)))
         OutlinedButton(onClick = onClose) { Text(t(R.string.common_close)) }
+        WaitingAds(ads, Modifier.padding(top = 12.dp))
     }
 }
 
-/** Before the short session: when it starts, and the flips loaded so far. */
+/** Before the short session: when it starts, the time left, the flips loaded so far, and the ads. */
 @Composable
-private fun Waiting(times: CeremonyTimes, flips: SessionFlips) {
+private fun Waiting(times: CeremonyTimes, flips: SessionFlips, ads: List<ChainAd>) {
     val state = flips.watch(active = true)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val now by produceState(Instant.now()) {
+        while (true) {
+            delay(250)
+            value = Instant.now()
+        }
+    }
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(t(R.string.validation_title), style = MaterialTheme.typography.headlineSmall)
-        Text(t(R.string.validation_short_starts_at, dateTime(times.start), timeUntil(Instant.now(), times.start)))
+        Text(t(R.string.validation_short_starts_at, dateTime(times.start), timeUntil(now, times.start)))
+        Text(
+            countdownClock(now, times.start),
+            Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center,
+        )
         Text(t(R.string.validation_keep_open))
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (state.hashes.isNotEmpty()) {
             val regular = state.hashes.filter { !it.extra }
             Text(t(R.string.validation_flips_ready, regular.count { it.hash in state.loaded }, regular.size))
         }
+        WaitingAds(ads, Modifier.padding(top = 12.dp))
     }
 }
 

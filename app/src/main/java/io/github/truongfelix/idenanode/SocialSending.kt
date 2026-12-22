@@ -111,6 +111,8 @@ class PendingPost(
     val onSent: () -> Unit = {},
     /** For a message of contract v7: its kind ([KIND_PRIVATE], [KIND_CLEAR], [KIND_PUBLIC]), who can read it. */
     val privacy: String? = null,
+    /** For a like of a message: that message's id (messages are numbered apart from posts). */
+    val messageLikeOf: Long? = null,
 ) {
     val totalFee: BigDecimal
         get() = fee.fee + files.sumOf { it.fee }
@@ -218,20 +220,21 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
         prepareCall(t(R.string.social_what_delete), t(R.string.social_delete_detail)) { SocialPosting.deletePost(postId) }
 
     /**
-     * A message [text] to [recipients] (lowercase, the account left out) in the website's format of contract v7
+     * A message [body] to [recipients] (lowercase, the account left out) in the website's format of contract v7
      * ([messageContent]): [kind] private (recipients hidden), clear (recipients shown) or public; the two private kinds
      * need the recipients' public [keys] in the same order ([findPublicKey]). Sent with no coins.
+     * [likeOf]: it is a like of the message of that id.
      */
-    fun prepareMessage(recipients: List<String>, keys: List<String>, text: String, kind: String = KIND_PRIVATE, onSent: () -> Unit = {}) {
-        val what = if (kind == KIND_PUBLIC) t(R.string.social_what_public_message) else t(R.string.social_what_message)
+    fun prepareMessage(recipients: List<String>, keys: List<String>, body: MessageBody, kind: String = KIND_PRIVATE, likeOf: Long? = null, onSent: () -> Unit = {}) {
+        val what = if (likeOf != null) t(R.string.social_what_like) else if (kind == KIND_PUBLIC) t(R.string.social_what_public_message) else t(R.string.social_what_message)
         prepareWith(what) { posting, from ->
             val me = from.lowercase()
             val others = recipients.filter { it != me }.ifEmpty { listOf(me) }
-            val content = messageContent(kind, me, others, keys, text, ::ownPublicKey) { k, participants, plain -> Mobile.encryptMessage(k.toLong(), participants, plain) }
+            val content = messageContent(kind, me, others, keys, body, ::ownPublicKey) { k, participants, plain -> Mobile.encryptMessage(k.toLong(), participants, plain) }
             val call = SocialPosting.message17(content, kind == KIND_PUBLIC)
             val detail = if (kind == KIND_PUBLIC) tp(R.plurals.social_public_message_detail, others.size, others.size)
             else tp(R.plurals.social_message_detail, others.size, others.size)
-            PendingPost(what, call, from, posting.estimate(from, call), detail, onSent = onSent, privacy = kind)
+            PendingPost(what, call, from, posting.estimate(from, call), detail, onSent = onSent, privacy = kind, messageLikeOf = likeOf)
         }
     }
 
@@ -409,7 +412,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 textOnIpfs = false
                 draftTopic = ""
             }
-            sent.add(hash, pending.likeOf, pending.like)
+            sent.add(hash, pending.likeOf, pending.like, pending.messageLikeOf)
             report(t(R.string.social_send_waiting, pending.what, hash.take(10)))
             val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(rpc(context)), hash) }
             inFlight = inFlight.filter { it.hash != hash }
@@ -460,9 +463,9 @@ data class InFlight(val what: String, val call: SocialCall, val hash: String)
 
 /**
  * A sent action: its transaction, and for a like the post it likes (an unlike: [like] false); [height] is its block
- * once known.
+ * once known. [messageLikeOf]: for a like in a conversation, the message it likes.
  */
-data class Sent(val hash: String, val likeOf: Long?, val height: Long? = null, val like: Boolean = true)
+data class Sent(val hash: String, val likeOf: Long?, val height: Long? = null, val like: Boolean = true, val messageLikeOf: Long? = null)
 
 /**
  * The actions sent and not read by the scan yet ([SocialSending.sent]). A like or unlike stays here from its send
@@ -479,8 +482,12 @@ class SentList {
     val likes: Map<Long, Boolean>
         get() = items.mapNotNull { sent -> sent.likeOf?.let { it to sent.like } }.toMap()
 
-    fun add(hash: String, likeOf: Long?, like: Boolean = true) {
-        items = items + Sent(hash, likeOf, like = like)
+    /** The messages of a like in this list, by id. */
+    val messageLikes: Set<Long>
+        get() = items.mapNotNullTo(HashSet()) { it.messageLikeOf }
+
+    fun add(hash: String, likeOf: Long?, like: Boolean = true, messageLikeOf: Long? = null) {
+        items = items + Sent(hash, likeOf, like = like, messageLikeOf = messageLikeOf)
     }
 
     fun remove(hash: String) {
@@ -511,12 +518,11 @@ fun messageContent(
     me: String,
     others: List<String>,
     keys: List<String>,
-    text: String,
+    body: MessageBody,
     ownKey: () -> String?,
     encrypt: (Int, String, ByteArray) -> ByteArray,
 ): ByteArray {
     val participants = listOf(me) + others
-    val body = MessageBody(text)
     if (kind == KIND_PUBLIC) return encodePublicMessage(participants, body)
     if (keys.size != others.size || keys.any { it.isEmpty() }) throw IOException(t(R.string.social_error_no_key))
     val own = ownKey()?.takeIf { addressOfPublicKey(it) == me } ?: throw IOException(t(R.string.social_error_own_key))

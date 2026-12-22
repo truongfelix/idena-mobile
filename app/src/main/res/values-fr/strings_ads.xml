@@ -5,6 +5,11 @@
     <string name="ads_label_ads">Annonces</string>
     <string name="ads_paid_by">Une annonce Idena : %1$s…%2$s a brûlé %3$s au cours du dernier jour pour l\'afficher, et les oracles l\'ont approuvée.</string>
     <string name="ads_open_link">Ouvrir le lien</string>
+    <string name="ads_previous">Annonce précédente</string>
+    <string name="ads_next">Annonce suivante</string>
+    <string name="ads_sponsored_by">Sponsorisé par</string>
+    <string name="ads_burnt_last_day">Brûlé en 24 h</string>
+    <string name="ads_watching">Regarder les annonces donne de la valeur à votre monnaie !</string>
     <string name="ads_dev_note_title">Un mot du développeur</string>
     <string name="ads_dev_note_line">Travail communautaire, même chaîne que l\'original. Touchez pour lire.</string>
     <string name="ads_credit_idena_network">le code Idena d\'origine, qui n\'est plus maintenu</string>

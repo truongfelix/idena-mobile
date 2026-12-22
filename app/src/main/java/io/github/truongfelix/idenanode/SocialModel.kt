@@ -339,6 +339,9 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
 
     /** Each conversation's text not sent yet, by its key, while the app runs (emptied once the node took it). */
     val chatDrafts = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
+    /** By conversation key: the message the text being written answers (contract v7). */
+    val chatReplies = mutableStateMapOf<String, ChatMessage>()
     private val pageStates = HashMap<SocialPage, PageState>()
     val profileTabs = mutableStateMapOf<String, ProfileTab>()
     val feedState = LazyListState()
@@ -621,13 +624,25 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         messageKeys[lower] = publicKey
     }
 
-    /** Sends [text] to [others] (lowercase) once each one's public key is known. */
+    /** Sends [text] to [others] (lowercase) once each one's public key is known, answering the message picked ([chatReplies]). */
     fun sendMessage(others: List<String>, text: String, conversation: String) {
         // The conversation's kind (contract v7): a public message is not encrypted and needs no key.
         val kind = kindOfConversation(conversation)
         val keys = others.map { messageKeys[it].orEmpty() }
         if (kind != KIND_PUBLIC && keys.any { it.isEmpty() }) return
-        sending.prepareMessage(others, keys, text, kind) { chatDrafts.remove(conversation) }
+        val answered = chatReplies[conversation]
+        sending.prepareMessage(others, keys, MessageBody(text, replyToMessageId = answered?.messageId?.toString().orEmpty()), kind) {
+            chatDrafts.remove(conversation)
+            if (chatReplies[conversation] == answered) chatReplies.remove(conversation)
+        }
+    }
+
+    /** Likes [message] of the conversation with [others]: as on the website, an answer of [LIKE] alone, sent as a message. */
+    fun likeMessage(others: List<String>, message: ChatMessage, conversation: String) {
+        val kind = kindOfConversation(conversation)
+        val keys = others.map { messageKeys[it].orEmpty() }
+        if (!message.canAnswer || kind != KIND_PUBLIC && keys.any { it.isEmpty() }) return
+        sending.prepareMessage(others, keys, MessageBody(LIKE, replyToMessageId = message.messageId.toString()), kind, likeOf = message.messageId)
     }
 
     /** Opens the private conversation of the account with [others] (lowercase): a new group, as on the website. */

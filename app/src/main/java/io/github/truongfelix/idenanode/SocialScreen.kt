@@ -688,7 +688,7 @@ private fun RowScope.BarItem(label: String, icon: ImageVector, selected: Boolean
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        BadgedBox(badge = { if (badge > 0) Badge { Text("$badge") } }) {
+        BadgedBox(badge = { if (badge > 0) Badge { Text(if (badge > 99) "99+" else "$badge") } }) {
             if (picture != null) picture() else Icon(icon, contentDescription = null, tint = color)
         }
         Text(label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = if (selected) FontWeight.Bold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)

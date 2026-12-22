@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -127,6 +129,7 @@ fun NodeInfoDialog(model: NodeModel, onDismiss: () -> Unit) {
  * What lets the node run with the screen off, and the buttons to fix it: Android's battery optimization,
  * then the autostart and battery pages that some phones add (they may refuse to restart a stopped node).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BackgroundSettings(state: ScreenState) {
     val context = LocalContext.current
@@ -145,7 +148,7 @@ fun BackgroundSettings(state: ScreenState) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { openFirstOrAppSettings(context, autostartPages()) }) { Text(t(R.string.node_autostart)) }
             OutlinedButton(onClick = { openFirstOrAppSettings(context, batteryPages(context)) }) { Text(t(R.string.node_battery_saver)) }
         }

@@ -130,7 +130,7 @@ private const val DECRYPT_BATCH = 40
 /**
  * [store] with the calls of [calls] not tried yet decrypted by [decrypt] (a batch of social_decrypt answers: null, or
  * the indexes opened and the message) and read as [me] reads them ([acceptMessage], or a group's key message,
- * [acceptGroupKey]); then the one-part calls opened with the groups' keys ([readGroupMessages]).
+ * [acceptGroupKey]); a message kept in part by an earlier build ([ChatMessage.incomplete]) is read again; then the one-part calls opened with the groups' keys ([readGroupMessages]).
  */
 fun readNewMessages(
     store: ChatStore,
@@ -167,7 +167,11 @@ fun storedMessage(call: Message17Call, decoded: DecodedMessage): ChatMessage = C
     text = decoded.body.text,
     textPassword = decoded.body.textPassword,
     hasMedia = decoded.body.media.isNotEmpty(),
+    media = decoded.body.media,
+    mediaType = decoded.body.mediaType,
+    mediaPassword = decoded.body.mediaPassword,
     isReply = decoded.body.replyToMessageId.isNotEmpty(),
+    replyTo = decoded.body.replyToMessageId,
     format = decoded.kind,
     messageId = call.messageId,
 )
@@ -180,7 +184,8 @@ fun storedMessage(call: Message17Call, decoded: DecodedMessage): ChatMessage = C
  */
 fun readV17Messages(store: ChatStore, calls: List<Message17Call>, me: String, openKeys: (List<Message17Call>) -> List<JSONObject?>): ChatStore {
     val known = store.messages.mapTo(HashSet()) { it.hash }
-    val todo = calls.filter { it.hash !in store.tried && it.hash !in known }
+    val again = store.messages.filter { it.incomplete }.mapTo(HashSet()) { it.hash }
+    val todo = calls.filter { it.hash in again || it.hash !in store.tried && it.hash !in known }
     if (todo.isEmpty()) return store
     val found = ArrayList<ChatMessage>()
     val toOpen = ArrayList<Pair<Message17Call, ByteArray>>()
@@ -202,7 +207,7 @@ fun readV17Messages(store: ChatStore, calls: List<Message17Call>, me: String, op
             openPrivateMessage(content, call.from, me, key, entries)?.let { found += storedMessage(call, it) }
         }
     }
-    return store.copy(tried = store.tried + todo.map { it.hash }, messages = store.messages + found)
+    return store.copy(tried = store.tried + todo.map { it.hash }, messages = withRead(store.messages, found))
 }
 
 private fun readOlderMessages(
@@ -211,11 +216,12 @@ private fun readOlderMessages(
     me: String,
     decrypt: (List<MessageCall>) -> List<JSONObject?>,
 ): ChatStore {
-    val todo = calls.filter { it.parts.size > 1 && it.hash !in store.tried }
+    val again = store.messages.filter { it.incomplete }.mapTo(HashSet()) { it.hash }
+    val todo = calls.filter { it.parts.size > 1 && (it.hash in again || it.hash !in store.tried) }
     if (todo.isEmpty()) return readGroupMessages(store, calls, emptyList())
     var tried = store.tried
-    val messages = store.messages.toMutableList()
-    val known = messages.mapTo(HashSet()) { it.hash }
+    val found = ArrayList<ChatMessage>()
+    val known = store.messages.mapTo(HashSet()) { it.hash } - again
     val newKeys = ArrayList<GroupKey>()
     val knownKeys = store.groupKeys.mapTo(HashSet()) { it.hash }
     for (chunk in todo.chunked(DECRYPT_BATCH)) {
@@ -225,13 +231,13 @@ private fun readOlderMessages(
             if (answer != null && call.hash !in known && call.hash !in knownKeys) {
                 val indexes = answer.optJSONArray("indexes")?.let { a -> (0 until a.length()).map { a.getInt(it) } }.orEmpty()
                 val plain = answer.optString("message")
-                acceptMessage(call, plain, indexes, me)?.let { messages += it }
+                acceptMessage(call, plain, indexes, me)?.let { found += it }
                     ?: acceptGroupKey(call, plain, indexes, me)?.let { newKeys += it }
             }
         }
         tried = tried + chunk.map { it.hash }
     }
-    return readGroupMessages(store.copy(tried = tried, messages = messages, groupKeys = store.groupKeys + newKeys), calls, newKeys)
+    return readGroupMessages(store.copy(tried = tried, messages = withRead(store.messages, found), groupKeys = store.groupKeys + newKeys), calls, newKeys)
 }
 
 /**

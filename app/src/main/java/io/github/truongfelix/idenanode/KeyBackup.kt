@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
@@ -76,6 +78,7 @@ private enum class BackupStep { Password, Save, Check }
  * The backup in three steps. [newAccount]: a new key ([makeBackup] = Mobile.newKey), given to [onUse] once checked;
  * else the phone's key ([makeBackup] = Mobile.exportKey). [makeBackup] runs off the main thread.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun KeyBackupDialog(
     newAccount: Boolean,
@@ -132,7 +135,7 @@ fun KeyBackupDialog(
                         )
                         PasswordField(password, t(R.string.wallet_key_password), shown) { password = it; error = null }
                         PasswordField(again, t(R.string.wallet_key_password_again), shown) { again = it; error = null }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        FlowRow {
                             TextButton(onClick = {
                                 runCatching { Mobile.suggestPassword() }
                                     .onSuccess { password = it; again = it; shown = true; error = null }

@@ -2,6 +2,7 @@ package io.github.truongfelix.idenanode
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -79,6 +80,7 @@ class SocialMessagesTest {
         assertEquals("ipfs://bafkreiabc", message.text)
         assertEquals("a2V5", message.textPassword)
         assertTrue(message.hasMedia)
+        assertEquals(listOf("AAAA", "image/png", ""), listOf(message.media, message.mediaType, message.mediaPassword))
         assertTrue(message.isReply)
         assertEquals(message, ChatMessage.fromJson(JSONObject(message.toJson().toString())))
     }
@@ -90,6 +92,34 @@ class SocialMessagesTest {
         assertEquals(v.getString("text"), decryptIpfsText(blob, v.getString("key")))
         val other = java.util.Base64.getEncoder().encodeToString(ByteArray(32))
         assertNull("another key", decryptIpfsText(blob, other))
+        assertArrayEquals("a picture is a file as another", v.getString("text").toByteArray(), decryptIpfsFile(blob, v.getString("key")))
+        assertNull("not a key", decryptIpfsFile(blob, "a2V5"))
+        assertNull("too short", decryptIpfsFile(ByteArray(10), v.getString("key")))
+    }
+
+    @Test
+    fun aMessageKeptWithoutItsPictureIsReadAgainOnce() {
+        val plain = JSONArray(listOf(JSONArray(listOf(a, b)), "", "look", "", "", JSONArray(listOf("ipfs://bafkreiabc")), JSONArray(listOf("image/png")), "a2V5", JSONArray())).toString()
+        val call = call(a, 2, plain)
+        var asked = 0
+        val decrypt = { calls: List<MessageCall> ->
+            asked += calls.size
+            calls.map { JSONObject().put("message", plain).put("indexes", JSONArray(listOf(1))) as JSONObject? }
+        }
+        // As a build before pictures in chats kept it: no media, only that there is one.
+        val before = acceptMessage(call, plain, listOf(1), b)!!.copy(media = "", mediaType = "", mediaPassword = "")
+        assertTrue(before.lacksMedia)
+        val old = ChatStore.fromJson(ChatStore(tried = setOf(call.hash), messages = listOf(before)).toJson())
+        assertEquals("its call is not in the scan any more", old, readNewMessages(old, emptyList(), b, decrypt))
+
+        val store = readNewMessages(old, listOf(call), b, decrypt)
+        assertEquals(1, asked)
+        val message = store.messages.single()
+        assertEquals(listOf("look", "ipfs://bafkreiabc", "image/png", "a2V5"), listOf(message.text, message.media, message.mediaType, message.mediaPassword))
+        assertEquals(store, readNewMessages(store, listOf(call), b, decrypt))
+        assertEquals("not asked again", 1, asked)
+        assertEquals("the app's own read replaces what was saved", store.messages, withOpened(old, store).messages)
+        assertEquals("and never the reverse", store.messages, withOpened(store, old).messages)
     }
 
     private fun msg(from: String, participants: List<String>, height: Long, text: String = "x") =

@@ -8,6 +8,8 @@
     <string name="socialb_privacy_note">Only the people in the conversation can read the text. Who writes, when, how long the message is and how many people it goes to are public, on the chain for good; who gets it is not.</string>
     <string name="socialb_preview_ipfs">Text on IPFS</string>
     <string name="socialb_preview_picture">🖼 Picture</string>
+    <string name="socialb_preview_video">🎞 Video</string>
+    <string name="socialb_preview_sound">🎵 Sound</string>
     <string name="socialb_requests">Requests</string>
     <string name="socialb_messages">Messages</string>
     <string name="socialb_search_name_or_address">Search someone</string>
@@ -25,7 +27,7 @@
     <string name="socialb_looking_up_keys">Looking up the keys to encrypt for…</string>
     <string name="socialb_message_placeholder">Message</string>
     <string name="socialb_reply_note">↩ An answer to another message</string>
-    <string name="socialb_picture_not_shown">🖼 A picture, not shown here yet</string>
+    <string name="socialb_picture_not_shown">🖼 A picture, not shown here</string>
     <string name="socialb_clear">Clear</string>
     <string name="socialb_name_address">Name %1$s</string>
     <string name="socialb_rename">Rename %1$s</string>

@@ -5,6 +5,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +46,7 @@ import kotlinx.coroutines.withContext
  * The New ad form (or a draft's, [draftId]): title, description, link and one picture, from which the app makes the
  * thumbnail too ("Other thumbnail" picks another). Saved as a draft on the phone; checked when it goes to review.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdEditorScreen(draftId: String?, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -113,7 +116,7 @@ fun AdEditorScreen(draftId: String?, onClose: () -> Unit, modifier: Modifier = M
                 modifier = Modifier.weight(1f),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(if (media == null) t(R.string.ads_choose_picture) else t(R.string.ads_other_picture), enabled = note != t(R.string.ads_preparing_picture)) {
                 pictures.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }

@@ -5,6 +5,8 @@ import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -46,6 +48,7 @@ fun readOwnMessageCode(context: Context): String? =
     }
 
 /** The account's message code, to share: its text and QR code, Copy and Share (Android's share menu). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OwnMessageCodeDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -66,7 +69,7 @@ fun OwnMessageCodeDialog(onDismiss: () -> Unit) {
                     else -> {
                         Image(qrCode(shown), contentDescription = null, Modifier.size(220.dp).align(Alignment.CenterHorizontally))
                         Text(shown, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        FlowRow {
                             TextButton(onClick = {
                                 clipboard.setText(AnnotatedString(shown))
                                 copied = true

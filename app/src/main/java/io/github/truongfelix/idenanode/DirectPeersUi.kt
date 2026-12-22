@@ -5,6 +5,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -112,13 +114,14 @@ fun DirectPeersSection(state: ScreenState, onChanged: () -> Unit) {
 }
 
 /** The node's own [code], with Copy, Share (Android's share menu) and the name in it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OwnCode(code: String, unnamed: Boolean, onName: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var copied by remember(code) { mutableStateOf(false) }
     Text(code, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    FlowRow {
         TextButton(onClick = {
             clipboard.setText(AnnotatedString(code))
             copied = true

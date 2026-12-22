@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +66,7 @@ private enum class WalletDialog { Send, Receive, Stake }
  * until it is in a block. Sending and staking wait while the node syncs or a validation runs (the node
  * refuses a stake replenishment from the flip lottery on).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WalletCard(status: NodeStatus, people: Map<String, Person>, names: Map<String, String>, network: NetworkRewards?, onChanged: () -> Unit) {
     val context = LocalContext.current
@@ -125,7 +128,7 @@ fun WalletCard(status: NodeStatus, people: Map<String, Person>, names: Map<Strin
                 )
             }
             val padding = PaddingValues(horizontal = 14.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { dialog = WalletDialog.Send }, enabled = canTransact, contentPadding = padding) { Text(t(R.string.common_send)) }
                 OutlinedButton(onClick = { dialog = WalletDialog.Receive }, contentPadding = padding) { Text(t(R.string.wallet_receive)) }
                 OutlinedButton(

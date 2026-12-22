@@ -12,6 +12,8 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -91,6 +93,7 @@ fun editedFrame(original: ByteArray, edit: FrameEdit): ByteArray {
  * Picture [number] of the flip, from [original], full screen to place in its frame; [onDone] gets the new [FrameEdit],
  * [onClose] leaves it as it was.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FrameEditor(number: Int, original: ByteArray, start: FrameEdit, onClose: () -> Unit, onDone: (FrameEdit) -> Unit) {
     val source by produceState<Bitmap?>(null, original) {
@@ -140,7 +143,7 @@ fun FrameEditor(number: Int, original: ByteArray, start: FrameEdit, onClose: () 
                     if (bitmap == null) CircularProgressIndicator()
                 }
                 Text(t(R.string.flip_editor_help), style = MaterialTheme.typography.bodySmall)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { edit = edit.copy(turns = edit.turns + 1, panX = 0f, panY = 0f).normalized() }) {
                         Text(t(R.string.flip_editor_turn))
                     }

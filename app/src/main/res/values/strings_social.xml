@@ -217,7 +217,7 @@
     <string name="social_video_open_post">🎞 A video: open the post to play it.</string>
     <string name="social_audio_open_post">🎵 A sound: open the post to play it.</string>
     <string name="social_loading_media">Loading from IPFS through the node…</string>
-    <string name="social_media_not_as_declared">🎞 This file is not the video or sound the post says: it is not played.</string>
+    <string name="social_media_not_as_declared">🎞 This file is not the video or sound it is said to be: it is not played.</string>
     <string name="social_media_cannot_play">🎞 This phone cannot play this file.</string>
     <string name="social_media_play_video">▶ Play the video</string>
     <string name="social_media_play_audio">▶ Play the sound</string>
@@ -231,16 +231,17 @@
     <string name="social_image_cannot_show">🖼 An image this phone cannot show.</string>
     <string name="social_image_decoding">Decoding the image…</string>
     <string name="social_text_locked">🔒 This text on IPFS does not open with its key.</string>
+    <string name="social_media_locked">🔒 This file on IPFS does not open with its key.</string>
     <string name="social_ipfs_gone">No longer available on IPFS: no node has it.</string>
     <string name="social_retry">Retry</string>
     <string name="social_hidden_by_you">Hidden by you. Tap to show.</string>
     <string name="social_hidden_word">Hidden: a word of your list. Tap to show.</string>
-    <string name="social_tip_pill">🪙 Tip</string>
+    <string name="social_tip_pill">Tip</string>
     <string name="social_who_description">Who liked and tipped</string>
     <string name="social_who_title">Likes and tips</string>
     <string name="social_thread_missing">This post is not in the scanned blocks.</string>
     <string name="social_thread_older">From an earlier Idena Social contract (%1$s): read only.</string>
-    <string name="social_reply_pill">💬 Reply</string>
+    <string name="social_reply_pill">Reply</string>
     <string name="social_folded_hidden">Hidden</string>
     <string name="social_folded_muted">Muted</string>
     <string name="social_folded_picture">🖼 A picture: hidden</string>
@@ -350,4 +351,11 @@
         <item quantity="one">%1$d post in the posts read so far. Anyone can write in any topic.</item>
         <item quantity="other">%1$d posts in the posts read so far. Anyone can write in any topic.</item>
     </plurals>
+    <string name="chat_you_liked">%1$s You liked a message</string>
+    <string name="chat_liked">%1$s %2$s liked a message</string>
+    <string name="chat_you">You</string>
+    <string name="chat_reply_cancel">Do not answer this message</string>
+    <string name="chat_message_actions">Like, reply or copy</string>
+    <string name="chat_liked_already">Liked</string>
+    <string name="chat_copy">Copy</string>
 </resources>

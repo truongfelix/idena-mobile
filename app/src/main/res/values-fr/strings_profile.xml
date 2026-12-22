@@ -9,6 +9,8 @@
     <string name="socialb_privacy_note">Seules les personnes de la discussion peuvent lire le texte. Qui écrit, quand, la longueur du message et le nombre de personnes à qui il est envoyé sont publics, sur la chaîne pour toujours ; qui le reçoit ne l\'est pas.</string>
     <string name="socialb_preview_ipfs">Texte sur IPFS</string>
     <string name="socialb_preview_picture">🖼 Image</string>
+    <string name="socialb_preview_video">🎞 Vidéo</string>
+    <string name="socialb_preview_sound">🎵 Son</string>
     <string name="socialb_requests">Demandes</string>
     <string name="socialb_messages">Messages</string>
     <string name="socialb_search_name_or_address">Chercher quelqu\'un</string>
@@ -26,7 +28,7 @@
     <string name="socialb_looking_up_keys">Recherche des clés pour chiffrer…</string>
     <string name="socialb_message_placeholder">Message</string>
     <string name="socialb_reply_note">↩ Une réponse à un autre message</string>
-    <string name="socialb_picture_not_shown">🖼 Une image, pas encore affichée ici</string>
+    <string name="socialb_picture_not_shown">🖼 Une image, non affichée ici</string>
     <string name="socialb_clear">Effacer</string>
     <string name="socialb_name_address">Nommer %1$s</string>
     <string name="socialb_rename">Renommer %1$s</string>

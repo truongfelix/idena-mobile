@@ -1,6 +1,8 @@
 package io.github.truongfelix.idenanode
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,12 +18,16 @@ import java.util.Locale
 
 /**
  * The ads of the banner, read through the phone's own node (burns, profiles and ads on IPFS, review votes)
- * every 10 minutes while the app is shown and the node is synced with peers.
+ * every 10 minutes while the app is shown and the node is synced with peers. One for the app ([of]): the validation's
+ * screen shows at once the ads the main screen read.
  */
-class AdsModel(private val context: Context) {
+class AdsModel private constructor(private val context: Context) {
     /** The approved ads for this identity, best first (at most [MAX_ADS]). */
     var ads by mutableStateOf<List<ChainAd>>(emptyList())
         private set
+
+    // When [ads] was read ([SystemClock.elapsedRealtime]); null before the first read.
+    private var readAt: Long? = null
 
     /** Review votes that are over, which no longer change, by contract and ad. */
     private val reviewsOver = mutableMapOf<Pair<String, String>, Boolean>()
@@ -29,10 +35,17 @@ class AdsModel(private val context: Context) {
     suspend fun run(lifecycle: Lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
+                // Another screen may have read them less than 10 minutes ago.
+                val wait = readAt?.let { it + READ_EVERY_MS - SystemClock.elapsedRealtime() } ?: 0
+                if (wait > 0) delay(wait)
                 val read = withContext(Dispatchers.IO) { runCatching { read() }.getOrNull() }
-                if (read != null) ads = read
-                // A node still starting or syncing has the burns of an old block: try again soon.
-                delay(if (read != null) 10 * 60_000L else 60_000L)
+                if (read != null) {
+                    ads = read
+                    readAt = SystemClock.elapsedRealtime()
+                } else {
+                    // A node still starting or syncing has the burns of an old block: try again soon.
+                    delay(60_000L)
+                }
             }
         }
     }
@@ -65,6 +78,17 @@ class AdsModel(private val context: Context) {
         // The cid names a file: only letters and digits.
         if (ipfsCid("ipfs://$cid") == null) return null
         return IpfsStore.cached(context, cid) ?: IpfsStore.fetch(context, cid)
+    }
+
+    companion object {
+        private const val READ_EVERY_MS = 10 * 60_000L
+
+        // It holds the application's context only.
+        @SuppressLint("StaticFieldLeak")
+        private var shared: AdsModel? = null
+
+        /** The app's ads; on the main thread. */
+        fun of(context: Context): AdsModel = shared ?: AdsModel(context.applicationContext).also { shared = it }
     }
 }
 

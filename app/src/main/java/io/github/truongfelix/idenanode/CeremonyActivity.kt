@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -167,6 +169,7 @@ private fun PracticeSession(
     Session(title, flips, endsAt = endsAt, totalMs = durationMs, submitAt = endsAt, withKeywords = withKeywords, onSubmit = onSubmit)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Results(practice: Practice, short: Answers, long: Answers, onAgain: () -> Unit, onClose: () -> Unit) {
     val shortRight = practice.short.count { short.choice(it.flip.hash) == it.answer }
@@ -205,7 +208,7 @@ private fun Results(practice: Practice, short: Answers, long: Answers, onAgain: 
             val best = if (long.best == hash) " ★" else ""
             Text(t(R.string.ceremony_flip_line, i + 1, words, listOfNotNull(story, check).joinToString(", "), best))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onAgain) { Text(t(R.string.ceremony_practice_again)) }
             OutlinedButton(onClick = onClose) { Text(t(R.string.common_close)) }
         }

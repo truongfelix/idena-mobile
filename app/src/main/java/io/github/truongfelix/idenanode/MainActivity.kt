@@ -58,8 +58,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -147,7 +145,7 @@ private fun MainScreen(showActivity: Int, showNode: Int, showChat: Pair<Int, Str
     // The title row's Sync switch (B-132), as the panel's.
     val setSync = rememberSetSync(node)
     // The Idena ads, in the Social feed.
-    val ads = remember { AdsModel(context.applicationContext) }
+    val ads = remember { AdsModel.of(context) }
     val keep = remember { PanelKeep() }
     var nodeInfo by remember { mutableStateOf(false) }
     var socialInfo by remember { mutableStateOf(false) }
@@ -416,7 +414,7 @@ private fun Typography.scaled(factor: Float): Typography {
 /** The app's colors: light or dark as the phone's setting (the themes keep the phone's forced dark off). */
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors, content = content)
 }
 
 @Composable
