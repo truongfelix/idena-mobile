@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * The likes to show: [likes] as the scan read them, with the identity's own like or unlike that is sent but not read
@@ -57,8 +60,8 @@ sealed interface AnswerAction {
  * it or sent a like, which a tap takes back: [LocalUnlike]), the answer ([answer]), and the tip (not on one's own
  * posts, which show only their tipped total). The likes' count and the tipped total open who liked and tipped. The
  * words next to the icons ("Reply", "Tip"; longer in French) leave together when the line is too narrow for them: a
- * small phone, a large font or a deep comment. An older contract's post is read only: the answer then only opens its
- * thread ([answerEnabled] in the feed).
+ * small phone, a large font or a deep comment. Last, Share ([sharePost]), also of what can only be read. An older
+ * contract's post is read only: the answer then only opens its thread ([answerEnabled] in the feed).
  */
 @Composable
 fun ActionBar(
@@ -82,6 +85,10 @@ fun ActionBar(
     val who = t(R.string.social_who_description)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val mine = post.call.author == myAddress
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val publicName = LocalPublicName.current
+    val hidden = LocalHiding.current
     val actions: @Composable (Boolean) -> Unit = { words ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             PostAction(
@@ -105,6 +112,9 @@ fun ActionBar(
             if (!mine) PostAction(R.drawable.ic_tip, t(R.string.social_tip_pill).takeIf { words && !tipped }, t(R.string.social_tip_pill), act, muted, counted = tipped, onTip)
             else if (tipped) Icon(painterResource(R.drawable.ic_tip), contentDescription = null, Modifier.padding(start = ACTION_PADDING).size(ACTION_ICON), tint = muted)
             if (tipped) CountAction("${tipText(post.tipTotal)} iDNA", who, enabled = true, muted, onWho)
+        }
+        PostAction(R.drawable.ic_share, null, t(R.string.social_share), true, muted) {
+            scope.launch { sharePost(context, post, publicName(post.call.author), hidden) }
         }
     }
     WideOrCompact(

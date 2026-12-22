@@ -159,7 +159,6 @@
     <string name="socialb_title_you">%1$s (vous)</string>
     <string name="socialb_identity_line">%1$s · âge %2$d · stake %3$s iDNA</string>
     <string name="socialb_identity_no_answer">Identité : le nœud n\'a pas répondu (%1$s).</string>
-    <string name="socialb_identity_asking">Identité : demande au nœud…</string>
     <string name="socialb_likes_line">%1$s %2$s reçus · %3$s donnés</string>
     <string name="socialb_tips_line">🪙 %1$s reçus · %2$s donnés iDNA</string>
     <string name="socialb_n_following">%1$s abonnements</string>

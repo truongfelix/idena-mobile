@@ -42,7 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
  * its comments nested by what they answer ([commentTree]), each level foldable. Every item has its actions.
  * Opened at [focusId] (from a profile or the Activity), the thread scrolls to it once and marks it. The item a
  * reply is being written to ([answeringId]) is marked too; [footer] (the reply bar) stays under the list, over the
- * keyboard.
+ * keyboard. While the posts are first read ([loading]), a post not there yet is a placeholder.
  */
 @Composable
 fun ThreadView(
@@ -60,12 +60,13 @@ fun ThreadView(
     onTip: (SocialPost) -> Unit,
     onWho: (SocialPost) -> Unit,
     answeringId: Long? = null,
+    loading: Boolean = false,
     footer: @Composable (SocialPost) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().imePadding()) {
         header()
         if (post == null) {
-            Text(t(R.string.social_thread_missing), Modifier.padding(16.dp))
+            if (loading) ThreadPlaceholder(Modifier.padding(16.dp)) else Text(t(R.string.social_thread_missing), Modifier.padding(16.dp))
             return
         }
         LaunchedEffect(post.id) {

@@ -150,7 +150,6 @@
     <string name="socialb_title_you">%1$s (you)</string>
     <string name="socialb_identity_line">%1$s · age %2$d · stake %3$s iDNA</string>
     <string name="socialb_identity_no_answer">Identity: the node did not answer (%1$s).</string>
-    <string name="socialb_identity_asking">Identity: asking the node…</string>
     <string name="socialb_likes_line">%1$s %2$s received · %3$s given</string>
     <string name="socialb_tips_line">🪙 %1$s received · %2$s given iDNA</string>
     <string name="socialb_n_following">%1$s following</string>
