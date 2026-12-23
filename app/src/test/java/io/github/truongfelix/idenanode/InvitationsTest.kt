@@ -183,6 +183,11 @@ class InvitationsTest {
         val taken = SentInvite("", "0x1111000000000000000000000000000000000003", code, "0xt1", 230, 1, account = a)
         val row = inviteRows(listOf(taken), emptyList(), mapOf(a to "Undefined"), setOf("0xt1"), 230).single()
         assertEquals(a to a, row.address to row.account)
-        assertEquals("Undefined", row.state)
+        // Invited again: the first row has neither the state nor the Cancel of the second.
+        val again = taken.copy(txHash = "0xt2", sentAt = 2)
+        val rows = inviteRows(listOf(taken, again), listOf(Invitee("0xt2", a)), mapOf(a to "Candidate"), setOf("0xt1", "0xt2"), 230)
+        assertEquals(listOf("0xt2" to "Candidate", "0xt1" to null), rows.map { it.sent?.txHash to it.state })
+        assertEquals(listOf(true, false), rows.map { canCancelInvite(it.state, "None") })
+        assertEquals("cancelled", t(R.string.wallet_invite_status_cancelled), inviteStatus(rows[1]))
     }
 }

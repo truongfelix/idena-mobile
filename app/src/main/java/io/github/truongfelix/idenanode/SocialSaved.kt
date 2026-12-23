@@ -79,7 +79,8 @@ fun SavedPostsView(model: SocialModel, listState: LazyListState, modifier: Modif
         }
         // Until moderation's first read ends nothing is known to be hidden or not.
         if (model.moderation.loading && model.savedPosts.isNotEmpty()) {
-            item { EmptyNote(t(R.string.social_scan_loading)) }
+            // The reading's own state: with the node off or syncing, it says why this waits.
+            item { EmptyNote(model.scanStatus) }
             return@LazyColumn
         }
         if (entries.isEmpty()) item { EmptyNote(t(R.string.social_saved_none)) }
