@@ -80,4 +80,22 @@ class FlipStoryTest {
         assertEquals("Story planned", draft().glance().text())
         assertNull(FlipDraft(0, listOf(1, 2)).glance().text())
     }
+
+    @Test
+    fun noStepAfterThePicturesOpensWhileOneIsPrepared() {
+        val done = draft(0, 1, 2, 3).copy(shuffled = listOf(3, 2, 1, 0))
+        FlipStep.entries.forEach { now ->
+            assertFalse(canOpenStep(now, FlipStep.Shuffle, done, preparing = true))
+            assertFalse(canOpenStep(now, FlipStep.Submit, done, preparing = true))
+        }
+        assertTrue(canOpenStep(FlipStep.Frames, FlipStep.Words, done, preparing = true))
+        assertTrue(canOpenStep(FlipStep.Words, FlipStep.Frames, done, preparing = true))
+    }
+
+    @Test
+    fun whatTheCameraWasOpenedForIsKeptWithItsWords() {
+        val ask = PictureAsk(7, listOf(12, 3040), 2)
+        assertEquals(ask, PictureAsk.of(ask.saved()))
+        listOf(null, "", "7;2", "7;4;12-3040", "7;2;x").forEach { assertNull(PictureAsk.of(it)) }
+    }
 }

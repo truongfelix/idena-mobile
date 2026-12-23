@@ -18,10 +18,11 @@ enum class FlipStep(@StringRes val title: Int) {
 /**
  * Whether a tap opens step [to] from [now]: every step before it; after it, the pictures always, the shuffle once the
  * [draft]'s pictures are there (they are protected on the way), and the submission only from the shuffle with an order
- * that breaks the story.
+ * that breaks the story. While its pictures are [preparing], none after them: the one on its way must be in the flip.
  */
-fun canOpenStep(now: FlipStep, to: FlipStep, draft: FlipDraft): Boolean = when {
+fun canOpenStep(now: FlipStep, to: FlipStep, draft: FlipDraft, preparing: Boolean = false): Boolean = when {
     to == now -> false
+    preparing && to > FlipStep.Frames -> false
     to < now || to == FlipStep.Frames -> true
     to == FlipStep.Shuffle -> draft.complete
     else -> now == FlipStep.Shuffle && draft.complete && draft.shuffled?.let { isValidShuffle(it, draft.antiAi) } == true
@@ -67,6 +68,9 @@ fun FlipDraft.withoutPicture(slot: Int): FlipDraft = copy(
     edits = edits.toMutableList().also { it[slot] = FrameEdit() },
     noise = noise.toMutableList().also { it[slot] = null },
 )
+
+/** This draft with its anti-AI picture to make again when, made from [source], it takes the story pictures. */
+fun FlipDraft.refreshed(source: AdversarialSource): FlipDraft = if (antiAiUsesStory(source)) withoutAntiAi() else this
 
 /** This draft with the frame at [slot] moved one place by [by]: the anti-AI mark, the original, edit, noise and note move with it. */
 fun FlipDraft.withMoved(slot: Int, by: Int): FlipDraft {

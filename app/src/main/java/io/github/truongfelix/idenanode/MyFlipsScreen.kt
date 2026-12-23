@@ -108,7 +108,13 @@ fun MyFlipsScreen(onMake: (String?) -> Unit, onClose: () -> Unit, modifier: Modi
     var busy by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var otherWords by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(reads) { state = withContext(Dispatchers.IO) { runCatching { readMyFlips(context) } } }
+    // Pictures may still be on their way to a draft: the list is read again once they are there.
+    LaunchedEffect(reads, FlipWork.anyPreparing) {
+        // After the writes of a draft just left.
+        FlipWork.read { }
+        val next = withContext(Dispatchers.IO) { runCatching { readMyFlips(context) } }
+        if (next.isSuccess || state?.isSuccess != true || reads > 0) state = next
+    }
     BackHandler(onBack = onClose)
 
     val read = state?.getOrNull()
@@ -126,7 +132,7 @@ fun MyFlipsScreen(onMake: (String?) -> Unit, onClose: () -> Unit, modifier: Modi
     /** Opens the making on [pair]: at its pictures when some are made, else at its words. */
     fun make(pair: KeywordPair, started: Boolean) {
         scope.launch {
-            withContext(Dispatchers.IO) { runCatching { FlipDraftStore.setLast(context, pair.words) } }
+            FlipWork.read { runCatching { FlipDraftStore.setLast(context, pair.words) } }
             onMake(if (started) draftKey(pair.words) else null)
         }
     }

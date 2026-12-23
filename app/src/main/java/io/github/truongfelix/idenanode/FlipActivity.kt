@@ -6,6 +6,10 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -23,7 +27,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -178,6 +184,10 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
     // The account's flip sent last while the node does not count it yet ([SentFlip]); one send at a time.
     var sent by remember { mutableStateOf<SentFlip?>(null) }
     var sending by remember { mutableStateOf(false) }
+    // Why the node did not answer the last time, the state read before being kept on the screen: nothing is sent on it.
+    var silent by remember { mutableStateOf<String?>(null) }
+    // The answers of the node to [reads], good or not: what waits for the next one counts from here.
+    var answers by remember { mutableIntStateOf(0) }
 
     /** Leaves the draft shown, its flip being sent: it stays until the flip is in a block. */
     fun leaveDraft() {
@@ -197,21 +207,65 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
             // One sent while this was read is known here first.
             sent = if (it.sent == null || mine?.unsure == false) mine else it.sent
         }
-        node = read
+        silent = read.exceptionOrNull()?.message.toString().takeIf { read.isFailure }
+        if (read.isSuccess || node?.isSuccess != true) node = read
+        answers++
     }
     LaunchedEffect(reads) { show(withContext(Dispatchers.IO) { runCatching { readFlipState(context) } }) }
 
     fun update(next: FlipDraft) {
         draft = next
-        val ticket = FlipDraftStore.order(next.words).next()
-        scope.launch(Dispatchers.IO) { runCatching { FlipDraftStore.save(context, next, ticket) } }
+        FlipWork.save(context, next)
     }
 
-    /** Changes the draft of [words] as it is now, if it is still the one shown (a picture may be ready late). */
-    fun change(words: List<Int>, by: (FlipDraft) -> FlipDraft) {
-        val now = draft?.takeIf { it.words == words } ?: return
+    /** Changes the draft of [words] as it is now, if it is still the one shown (a picture may be ready late); whether it is. */
+    fun change(words: List<Int>, by: (FlipDraft) -> FlipDraft): Boolean {
+        val now = draft?.takeIf { it.words == words } ?: return false
         val next = by(now)
         if (next != now) update(next)
+        return true
+    }
+
+    DisposableEffect(Unit) {
+        val shown = ::change
+        FlipWork.screen = shown
+        onDispose { if (FlipWork.screen === shown) FlipWork.screen = null }
+    }
+
+    // The camera and the gallery, here and not in the pictures' step: their answer may come before the draft is opened
+    // again, the app having been stopped behind them. It goes to the draft they were opened for.
+    var asked by rememberSaveable { mutableStateOf<String?>(null) }
+    fun picturesFor(sources: (PictureAsk) -> List<() -> ByteArray>) {
+        PictureAsk.of(asked)?.let { FlipWork.add(context, it, sources(it)) }
+        asked = null
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        if (taken) picturesFor { ask -> FlipWork.cameraFile(context, ask.words).let { file -> listOf { file.readBytes() } } } else asked = null
+    }
+    val onePicture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) picturesFor { listOf { readImage(context, uri) } } else asked = null
+    }
+    val fits = (draft?.emptySlots?.size ?: 0).coerceAtLeast(2)
+    val severalPictures = rememberLauncherForActivityResult(remember(fits) { PickPictures(fits) }) { uris ->
+        // An older gallery may give more than asked.
+        if (uris.isNotEmpty()) picturesFor { uris.map { uri -> { readImage(context, uri) } } } else asked = null
+    }
+
+    fun choosePictures(slot: Int, from: PictureFrom) {
+        val now = draft ?: return
+        // In its file from now on: the answer may find it there only.
+        FlipWork.save(context, now)
+        asked = PictureAsk(now.pairId, now.words, slot).saved()
+        val images = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        when (from) {
+            PictureFrom.Gallery -> onePicture.launch(images)
+            PictureFrom.GallerySeveral -> severalPictures.launch(images)
+            PictureFrom.Camera -> {
+                val file = FlipWork.cameraFile(context, now.words)
+                file.parentFile?.mkdirs()
+                camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
+            }
+        }
     }
 
     fun open(next: FlipStep) {
@@ -222,7 +276,7 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
 
     /** Protects the pictures of the draft as they are now, then opens [next] (the shuffle, or the submission with a valid order). */
     fun protect(next: FlipStep) {
-        val current = draft?.takeIf { it.complete } ?: return
+        val current = draft?.takeIf { it.complete && !FlipWork.preparing(it.words) } ?: return
         if (working != null) return
         working = t(R.string.flip_protecting)
         message = null
@@ -259,8 +313,10 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
 
     // Until the node counts the flip sent, it is asked every 10 s ([checkSent]): a flip from another epoch,
     // or not counted after a long time, is forgotten (and may be made again).
-    LaunchedEffect(sent, node, sending) {
+    LaunchedEffect(sent, node, sending, silent) {
         val waiting = sent ?: return@LaunchedEffect
+        // A state the node did not confirm says nothing of the flip.
+        if (silent != null) return@LaunchedEffect
         val read = node?.getOrNull() ?: return@LaunchedEffect
         // Its answer is on its way.
         if (sending) return@LaunchedEffect
@@ -317,6 +373,13 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
         val waitingSent = sent?.takeIf { read.check(it) == SentFlipCheck.Wait }
         val (quota, pairs) = countSent(read.quota, read.pairs, waitingSent, read.epoch)
         val nodeState = FlipNodeState(quota, pairs, read.deadline, read.epoch, read.synced, read.address, read.sent, read.readAt)
+        silent?.let { why ->
+            ErrorNote(t(R.string.flip_node_no_answer, why)) { reads++ }
+            LaunchedEffect(answers) {
+                kotlinx.coroutines.delay(10_000)
+                reads++
+            }
+        }
         if (!quota.canMake) QuotaLine(nodeState)
         waitingSent?.takeUnless { sending }?.let {
             if (it.unsure) Text(t(R.string.wallet_send_unsure) + " " + t(R.string.wallet_send_held_minutes), color = MaterialTheme.colorScheme.error)
@@ -337,7 +400,7 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
         val current = draft?.takeIf { d -> free.any { it.words == d.words } }
         if (current == null) {
             LaunchedEffect(free) {
-                val opened = withContext(Dispatchers.IO) { FlipDraftStore.open(context, free, sent?.let { sentWords(it, read) }, read.address, read.epoch) }
+                val opened = FlipWork.read { runCatching { FlipDraftStore.open(context, free, sent?.let { sentWords(it, read) }, read.address, read.epoch) } }.getOrThrow()
                 // Another pair than the one the step was opened for: its words first.
                 if (opened == null || stepFor != draftKey(opened.words)) step = FlipStep.Words
                 draft = opened
@@ -349,12 +412,21 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
         val words = pairWords(pair, keywords)
         // Asked here once, for the pictures' step and the check before sending.
         val issues = rememberFlipIssues(current)
-        StepBar(step, canOpen = { canOpenStep(step, it, current) }) { if (it == FlipStep.Shuffle && it > step) protect(it) else open(it) }
+        val preparing = FlipWork.preparing(current.words)
+        // Pictures that went to another draft than the one shown, or nowhere, are said.
+        FlipWork.done?.let { done ->
+            LaunchedEffect(done, current.words) {
+                if (done.gone) message = t(R.string.flip_pictures_no_draft)
+                else if (done.words != current.words) message = t(R.string.flip_pictures_elsewhere, pairTitle(done.words, keywords))
+                FlipWork.done = null
+            }
+        }
+        StepBar(step, canOpen = { canOpenStep(step, it, current, preparing) }) { if (it == FlipStep.Shuffle && it > step) protect(it) else open(it) }
         message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        if (!nodeState.synced && step == FlipStep.Submit) {
+        if (!nodeState.synced && step == FlipStep.Submit && silent == null) {
             Text(t(R.string.flip_not_synced), color = MaterialTheme.colorScheme.error)
             // Reads the node again until it is synced.
-            LaunchedEffect(read) {
+            LaunchedEffect(answers) {
                 kotlinx.coroutines.delay(10_000)
                 reads++
             }
@@ -366,18 +438,21 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
                     if (!switching && next.words != current.words) {
                         switching = true
                         scope.launch {
-                            withContext(Dispatchers.IO) { runCatching { FlipDraftStore.switchTo(context, next) } }.onSuccess { draft = it }
+                            FlipWork.read { runCatching { FlipDraftStore.switchTo(context, next) } }.onSuccess { draft = it }
                             switching = false
                         }
                     }
                 }, onNext = { open(FlipStep.Frames) })
-                FlipStep.Frames -> FramesStep(current, words, issues, change = { by -> change(current.words, by) }, onNext = { protect(FlipStep.Shuffle) })
+                // What the step keeps (the frame chosen, the window of the notes) is of this draft only.
+                FlipStep.Frames -> key(draftKey(current.words)) {
+                    FramesStep(current, words, issues, preparing, change = { by -> change(current.words, by) }, onChoose = ::choosePictures, onNext = { protect(FlipStep.Shuffle) })
+                }
                 FlipStep.Shuffle, FlipStep.Submit -> {
                     // Not protected yet, the app having been stopped at this step: protected again, with the noise kept in the
                     // draft. Pictures changed since they were protected: back to the pictures.
                     if (protected == null || protectedFor != fingerprintOf(current)) {
                         val target = step
-                        LaunchedEffect(Unit) { if (working == null) { if (protected == null && current.complete) protect(target) else step = FlipStep.Frames } }
+                        LaunchedEffect(Unit) { if (working == null) { if (protected == null && current.complete && !preparing) protect(target) else step = FlipStep.Frames } }
                         return@Box
                     }
                     if (step == FlipStep.Shuffle) {
@@ -401,11 +476,11 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
                         }, onNoiseClosed = { noiseError = null }, onNext = { open(FlipStep.Submit) })
                         return@Box
                     }
-                    SubmitStep(current, words, protected.orEmpty(), issues, nodeState.deadline, enabled = !sending && sent == null && nodeState.synced, onPictures = { open(FlipStep.Frames) }) {
+                    SubmitStep(current, words, protected.orEmpty(), issues, nodeState.deadline, enabled = !sending && sent == null && nodeState.synced && silent == null && !preparing, onPictures = { open(FlipStep.Frames) }) {
                     val frames = protected ?: return@SubmitStep
                     val shuffled = current.shuffled?.takeIf { isValidShuffle(it, current.antiAi) } ?: return@SubmitStep
                     // One send at a time, and none while the last one is not counted.
-                    if (sending || sent != null || !nodeState.synced || !nodeState.quota.canMake || pairs.none { it.id == current.pairId && !it.used }) return@SubmitStep
+                    if (sending || sent != null || silent != null || FlipWork.preparing(current.words) || !nodeState.synced || !nodeState.quota.canMake || pairs.none { it.id == current.pairId && !it.used }) return@SubmitStep
                     sending = true
                     working = t(R.string.flip_sending)
                     message = null
