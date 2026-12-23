@@ -6,48 +6,48 @@ import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.annotation.StringRes
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -109,269 +109,129 @@ internal fun readReceipts(context: Context, txs: List<HistoryTx>): List<HistoryT
     return withReceipts(txs, receiptsRead)
 }
 
-private val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
-private val timeFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(ZoneId.systemDefault())
+/** A date without the time. */
+internal val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
 
 /** An amount with at most 4 decimals, without the unit (the label names it). */
-private fun amount(value: BigDecimal): String = value.setScale(4, RoundingMode.DOWN).stripTrailingZeros().toPlainString()
+internal fun amount(value: BigDecimal): String = value.setScale(4, RoundingMode.DOWN).stripTrailingZeros().toPlainString()
 
-private fun points(value: Double): String = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+/** The transaction open over the lists, kept through a recreated screen. */
+private val openSaver = Saver<OpenTx?, String>(save = { it?.let(::openTxToText) ?: "" }, restore = { openTxFromText(it) })
 
 @Composable
 fun HistoryScreen(first: HistoryTab, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(first) }
-    var state by remember { mutableStateOf<Result<IdentityHistory>?>(null) }
+    var history by remember { mutableStateOf<IdentityHistory?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    // The user asked for the read under way: only then the list shows that it is read again.
+    var asked by remember { mutableStateOf(false) }
+    var wait by remember { mutableLongStateOf(FIRST_WAIT) }
     var reads by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reads) { state = withContext(Dispatchers.IO) { runCatching { readHistory(context) } } }
+    // The reads that ended, well or not: one can end before the next frame (the node off), [reading] unseen.
+    var answers by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reads) {
+        reading = true
+        // What was read before stays when the node does not answer.
+        withContext(Dispatchers.IO) { runCatching { readHistory(context) } }
+            .onSuccess {
+                wait = nextWait(wait, found = it != history)
+                history = it
+                error = null
+            }
+            .onFailure {
+                wait = nextWait(wait, found = false)
+                error = it.message.toString()
+            }
+        reading = false
+        asked = false
+        answers++
+    }
+    // Read again while the node is still finding its ceremonies and the screen is in sight, also when an answer brought
+    // nothing new, but then more and more seldom: each read is much work for the node.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(answers, reading) {
+        if (!reading && history?.ceremoniesComplete == false) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                delay(wait)
+                reads++
+            }
+        }
+    }
+    // The transactions, the filter and the places in the lists stay when another tab or a transaction is shown.
+    val address = history?.address
+    val scope = rememberCoroutineScope()
+    val loaded = rememberSaveable { mutableIntStateOf(0) }
+    val txs = remember(address) { address?.let { TxLoader(context, scope, it, loaded) } }
+    val ceremoniesList = rememberLazyListState()
+    val txList = rememberLazyListState()
+    val miningList = rememberLazyListState()
+    var open by rememberSaveable(stateSaver = openSaver) { mutableStateOf(null) }
+    // Another account since: its transaction is not this one's.
+    val shown = open?.takeIf { address == null || it.account.equals(address, ignoreCase = true) }?.tx
+    var filter by rememberSaveable { mutableStateOf(TxFilter.All) }
+    var openEpoch by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pickedEpoch by rememberSaveable { mutableStateOf<Int?>(null) }
+    val names = rememberTxNames(txs, shown)
+    val file = rememberTxFile(txs)
+
+    if (shown != null && address != null) {
+        BackHandler { open = null }
+        // The one of the list may have its receipt by now.
+        TxDetails(txs?.pages?.txs?.firstOrNull { it.hash == shown.hash } ?: shown, address, names, onClose = { open = null }, modifier)
+        return
+    }
     BackHandler(onBack = onClose)
-    // Read again while the node is still finding its ceremonies.
-    val history = state?.getOrNull()
-    LaunchedEffect(history) {
-        if (history != null && !history.ceremoniesComplete) {
-            delay(5_000)
-            reads++
-        }
-    }
-
     ScreenFrame(t(R.string.wallet_history_title), onClose, modifier) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HistoryTab.entries.forEach {
-                FilterChip(selected = tab == it, onClick = { tab = it }, label = { Text(t(it.title), maxLines = 1) })
-            }
+        HistoryTabs(tab) { tab = it }
+        val known = history
+        error?.let { ErrorNote(t(R.string.wallet_node_no_answer, it)) { asked = true; reads++ } }
+        if (known == null || txs == null) {
+            if (error == null) BusyLine()
+            return@ScreenFrame
         }
-        val current = state
-        when {
-            current == null -> BusyLine()
-            current.isFailure -> {
-                ErrorNote(t(R.string.wallet_node_no_answer, current.exceptionOrNull()?.message.toString())) { reads++ }
+        val again = { asked = true; reads++; Unit }
+        when (tab) {
+            HistoryTab.Ceremonies -> HistoryList(ceremoniesList, asked, again, Modifier.weight(1f)) {
+                ceremonies(known, openEpoch) { openEpoch = if (openEpoch == it) null else it }
             }
-            else -> when (tab) {
-                HistoryTab.Ceremonies -> CeremoniesList(history!!, Modifier.weight(1f))
-                HistoryTab.Transactions -> TransactionsList(history!!.address, Modifier.weight(1f))
-                HistoryTab.Mining -> MiningList(history!!, Modifier.weight(1f))
-            }
+            HistoryTab.Transactions -> TransactionsTab(txs, names, file, filter, { filter = it }, txList, onOpen = { open = OpenTx(known.address, it) }, Modifier.weight(1f))
+            HistoryTab.Mining -> HistoryList(miningList, asked, again, Modifier.weight(1f)) { mining(known, pickedEpoch) { pickedEpoch = it } }
         }
     }
 }
 
+/** The lists to choose from, all in sight: side by side where they fit, else on two lines. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Note(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-private fun CeremoniesList(history: IdentityHistory, modifier: Modifier) {
-    var open by remember { mutableStateOf<Int?>(null) }
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-        if (!history.ceremoniesComplete) {
-            item { Note(t(R.string.wallet_history_finding)) }
-        }
-        if (history.ceremonies.isEmpty()) {
-            item { EmptyNote(t(R.string.wallet_history_no_validation)) }
-        }
-        items(history.ceremonies, key = { it.epoch }) { row ->
-            CeremonyCard(row, expanded = open == row.epoch, onClick = { open = if (open == row.epoch) null else row.epoch })
-        }
-        item {
-            LearnMore(t(R.string.wallet_history_ceremonies_note), t(R.string.wallet_history_ceremonies_note_more), title = t(R.string.wallet_history_tab_ceremonies), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun outcomeText(row: CeremonyRow): Pair<String, Color> {
-    val palette = statusPalette()
-    return when (row.outcome) {
-        CeremonyOutcome.Validated -> (row.state?.let { identityStatus(it) } ?: t(R.string.wallet_history_validated)) to palette(row.state ?: "Verified")
-        CeremonyOutcome.NotValidated -> (row.state?.let { identityStatus(it) } ?: t(R.string.wallet_history_not_validated)) to MaterialTheme.colorScheme.error
-        CeremonyOutcome.NoIdentity -> t(R.string.wallet_history_no_identity) to MaterialTheme.colorScheme.onSurfaceVariant
-        CeremonyOutcome.Failed -> t(R.string.wallet_history_failed) to MaterialTheme.colorScheme.error
-        CeremonyOutcome.Unknown -> t(R.string.wallet_history_unknown) to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-}
-
-@Composable
-private fun CeremonyCard(row: CeremonyRow, expanded: Boolean, onClick: () -> Unit) {
-    val report = row.report
-    AppCard(Modifier.fillMaxWidth(), onClick = onClick.takeIf { report != null }) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t(R.string.wallet_history_epoch, row.shownEpoch), style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.weight(1f))
-                Text(row.time?.let { dayFormat.format(Instant.ofEpochSecond(it)) } ?: "", style = MaterialTheme.typography.bodySmall)
-            }
-            val (text, color) = outcomeText(row)
-            val change = if (row.prevState != null && row.state != null && row.prevState != row.state) {
-                "${identityStatus(row.prevState)} → "
-            } else {
-                ""
-            }
-            Text(change + text, color = color, style = MaterialTheme.typography.bodyMedium)
-            val details = buildList {
-                row.score?.let { add(t(R.string.wallet_history_score, points(it.first), it.second)) }
-                if (row.flips > 0) add(t(R.string.wallet_history_flips, row.flips))
-                when {
-                    row.shortAnswersSent && row.longAnswersSent -> add(t(R.string.wallet_history_both_answers))
-                    row.shortAnswersSent -> add(t(R.string.wallet_history_short_answers))
-                    row.longAnswersSent -> add(t(R.string.wallet_history_long_answers))
-                }
-            }
-            if (details.isNotEmpty()) Note(details.joinToString(" · "))
-            if (report != null) {
-                val missed = report.missedRewards
-                Text(
-                    if (missed.signum() > 0) {
-                        t(R.string.wallet_history_rewards_missed, idna(report.earned.toPlainString()), amount(missed))
-                    } else {
-                        t(R.string.wallet_history_rewards, idna(report.earned.toPlainString()))
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (expanded) ReportDetails(report) else Note(t(R.string.wallet_history_tap_report))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReportDetails(report: ValidationReport) {
-    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (!report.participated) {
-            Note(t(R.string.wallet_history_not_candidate))
-            return@Column
-        }
-        PageLine(t(R.string.wallet_history_short), t(R.string.wallet_history_session_points, points(report.shortPoints), report.shortFlips, report.shortAnswers))
-        PageLine(t(R.string.wallet_history_long), t(R.string.wallet_history_session_points, points(report.longPoints), report.longFlips, report.longAnswers))
-        PageLine(t(R.string.wallet_history_flips_made), report.madeFlips.toString())
-        if (report.missed) Text(t(R.string.wallet_history_validation_missed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        if (!report.approved && !report.missed) {
-            Text(t(R.string.wallet_history_not_approved), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        }
-        if (report.penalized) {
-            Text(
-                if (report.penaltyReason.isNotEmpty()) t(R.string.wallet_history_penalized_reason, report.penaltyReason) else t(R.string.wallet_history_penalized),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
+private fun HistoryTabs(tab: HistoryTab, onPick: (HistoryTab) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        HistoryTab.entries.forEach {
+            FilterChip(
+                selected = tab == it,
+                onClick = { onPick(it) },
+                label = { Text(t(it.title), style = MaterialTheme.typography.labelMedium, maxLines = 1) },
             )
         }
-        if (report.wrongGrades) Note(t(R.string.wallet_history_wrong_grades))
-        Text(t(R.string.wallet_history_rewards_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
-        report.rewards.filter { it.earned.signum() != 0 || (it.missed?.signum() ?: 0) != 0 }.forEach { line ->
-            val missed = line.missed
-            val lost = if (missed != null && missed.signum() > 0) {
-                if (line.reason.isNotEmpty()) t(R.string.wallet_history_line_missed_reason, amount(missed), missedReason(line.reason)) else t(R.string.wallet_history_line_missed, amount(missed))
-            } else {
-                ""
-            }
-            PageLine(line.kind, amount(line.earned) + lost)
-        }
-        report.delegatee?.let { Note(t(R.string.wallet_history_pool_paid, idna(report.delegated.toPlainString()), shortAddress(it))) }
     }
 }
 
+/** A list of the History, read again when it is pulled down (a screen reader has it as an action of the list). */
 @Composable
-private fun TransactionsList(address: String, modifier: Modifier) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var txs by remember { mutableStateOf<List<HistoryTx>>(emptyList()) }
-    var token by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    fun load(next: String?) {
-        loading = true
-        scope.launch {
-            withContext(Dispatchers.IO) { runCatching { readTransactions(context, address, next) } }
-                .onSuccess { (page, nextToken) ->
-                    txs = txs + page
-                    token = nextToken
-                    error = null
-                    if (page.any { it.needsReceipt }) scope.launch {
-                        val known = withContext(Dispatchers.IO) { readReceipts(context, page) }.associateBy { it.hash }
-                        txs = txs.map { known[it.hash] ?: it }
-                    }
-                }
-                .onFailure { error = it.message }
-            loading = false
-        }
-    }
-    LaunchedEffect(address) { load(null) }
-    // The other sides' names, as the desktop's History (given in Social, else claimed): read again as pages come.
-    val names = rememberShownNames(txs.mapNotNull { it.counterParty(address) })
-
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-        error?.let {
-            // With transactions shown, "Show more" asks again.
-            item { ErrorNote(t(R.string.wallet_node_no_answer, it), onRetry = { load(null) }.takeIf { txs.isEmpty() && !loading }) }
-        }
-        if (!loading && txs.isEmpty() && error == null) item { EmptyNote(t(R.string.wallet_history_no_transactions)) }
-        items(txs, key = { it.hash }) { tx -> TxCard(tx, address, names) }
-        when {
-            loading -> item { BusyLine() }
-            token != null -> item { OutlinedButton(onClick = { load(token) }) { Text(t(R.string.wallet_history_show_more)) } }
-        }
+internal fun HistoryList(list: LazyListState, refreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
+    val action = t(R.string.wallet_history_refresh)
+    PullRefresh(refreshing, onRefresh, list, modifier) {
+        LazyColumn(
+            Modifier.fillMaxSize().semantics { customActions = listOf(CustomAccessibilityAction(action) { onRefresh(); true }) },
+            state = list,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
+            content = content,
+        )
     }
 }
 
+/** A note of a list. */
 @Composable
-private fun TxCard(tx: HistoryTx, address: String, names: Map<String, String>) {
-    AppCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(txTypeName(tx.type, tx.payload), Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleSmall)
-                val signed = tx.signedAmount(address)
-                if (signed.signum() != 0) {
-                    Text((if (signed.signum() > 0) "+" else "") + idna(signed.toPlainString()), style = MaterialTheme.typography.titleSmall)
-                }
-            }
-            Note(t(R.string.wallet_history_tx_time, timeFormat.format(Instant.ofEpochSecond(tx.timestamp)), tx.epoch))
-            tx.counterParty(address)?.let {
-                names[it.lowercase()]?.let { name -> Text(name, style = MaterialTheme.typography.bodyMedium) }
-                Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (tx.refused) Text(t(R.string.wallet_history_refused), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            if (tx.totalFee.signum() > 0) {
-                Note(t(if (tx.needsReceipt) R.string.wallet_history_fee_without_gas else R.string.wallet_history_fee, idna(tx.totalFee.toPlainString())))
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiningList(history: IdentityHistory, modifier: Modifier) {
-    val rows = history.mining
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-        if (rows.isEmpty()) {
-            item { EmptyNote(t(R.string.wallet_history_no_mining)) }
-            return@LazyColumn
-        }
-        item {
-            val total = rows.fold(BigDecimal.ZERO) { sum, row -> sum + row.total }
-            AppCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PageLine(t(R.string.wallet_history_total), idna(total.toPlainString()))
-                    PageLine(t(R.string.wallet_history_proposed), t(R.string.wallet_history_blocks, rows.sumOf { it.proposedBlocks }))
-                    PageLine(t(R.string.wallet_history_committee), t(R.string.wallet_history_blocks, rows.sumOf { it.committeeBlocks }))
-                }
-            }
-        }
-        items(rows, key = { it.epoch }) { row ->
-            AppCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row {
-                        Text(t(R.string.wallet_history_epoch, row.epoch), style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.weight(1f))
-                        Text(idna(row.total.toPlainString()), style = MaterialTheme.typography.titleSmall)
-                    }
-                    Note(t(R.string.wallet_history_proposed_line, row.proposedBlocks, amount(row.proposerReward)))
-                    Note(t(R.string.wallet_history_committee_line, row.committeeBlocks, amount(row.committeeReward)))
-                    if (row.penaltyBurnt.signum() > 0) {
-                        Text(t(R.string.wallet_history_burnt, amount(row.penaltyBurnt)), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-        if (history.epoch > 0) item { Note(t(R.string.wallet_history_current_epoch, history.epoch)) }
-    }
-}
+internal fun Note(text: String, modifier: Modifier = Modifier) = QuietText(text, modifier, MaterialTheme.typography.bodySmall)

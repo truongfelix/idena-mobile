@@ -1,11 +1,13 @@
 package io.github.truongfelix.idenanode
 
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.math.BigDecimal
 import java.nio.file.Files
 import java.time.Instant
@@ -18,7 +20,7 @@ class MyAdsTest {
     fun anAdGoesToReviewWithTheDesktopsLimits() {
         assertEquals(emptyList<String>(), adProblems(ready, hasPicture = true))
         assertEquals(
-            listOf("Write a title.", "Write a description.", "The link starts with https://, http:// or dna:.", "Choose a picture."),
+            listOf("Write a title.", "Write a description.", "Write a link.", "Choose a picture."),
             adProblems(AdDraft("b"), hasPicture = false),
         )
         assertEquals(
@@ -196,5 +198,141 @@ class MyAdsTest {
         store.delete(older.id)
         assertEquals(listOf(newer.id), store.list().map { it.id })
         assertThrows(IllegalArgumentException::class.java) { store.load("../escape") }
+    }
+
+    @Test
+    fun theFormSaysWhichFieldIsWrong() {
+        assertEquals(setOf(AdField.Link), adFieldProblems(ready.copy(url = "example.com"), true).keys)
+        assertEquals("https://example.com/a?b=1", completedLink(" example.com/a?b=1 "))
+        assertEquals("https://münchen.de", completedLink("münchen.de"))
+        listOf("", "example", "https://example.com", "dna://x", "a b.com", "me@example.com", "ftp://example.com").forEach { assertEquals(it, null, completedLink(it)) }
+        assertTrue(isBlankAd(AdDraft("a", title = " "), hasPicture = false))
+        assertFalse(isBlankAd(AdDraft("a"), hasPicture = true))
+        assertFalse(isBlankAd(AdDraft("a", url = "x"), hasPicture = false))
+    }
+
+    @Test
+    fun theStepsSayWhereAnAdIs() {
+        fun steps(stage: AdStageKind) = adSteps(stage).joinToString("") { it.name.take(1) }
+        assertEquals("CNNN", steps(AdStageKind.Draft))
+        assertEquals("DHNN", steps(AdStageKind.ReviewNotStarted))
+        assertEquals("DCNN", steps(AdStageKind.InReview))
+        assertEquals("DFNN", steps(AdStageKind.Rejected))
+        assertEquals("DDCN", steps(AdStageKind.Approved))
+        assertEquals("DDDC", steps(AdStageKind.Showing))
+        assertEquals("DDDH", steps(AdStageKind.NotShowing))
+    }
+
+    @Test
+    fun theBurnHelpRanksAsTheAppsDo() {
+        val all = AdTarget()
+        val fr = AdTarget(language = "fr")
+        val burns = listOf(AdBurn("0xB", "300", "b", all), AdBurn("0xC", "70.5", "c", all), AdBurn("0xD", "10", "d", all), AdBurn("0xE", "9999", "e", AdTarget(language = "de")))
+        val open = BurnHelp(burns.filter { it.cid != "e" }, "0xA", "a", all)
+        assertEquals(BigDecimal(301), open.toRank(1))
+        assertEquals(BigDecimal(11), open.toRank(3))
+        assertEquals(null, open.toRank(4))
+        // The amounts keep their word, and an equal burn does not pass.
+        assertEquals(listOf(1, 2, 3, 4), listOf("301", "300", "11", "10").map { open.rankWith(BigDecimal(it)) })
+        // A set language counts 22 times, and the German ad does not meet the French one.
+        val french = BurnHelp(burns, "0xA", "a", fr)
+        assertEquals(3, french.competition.ads)
+        assertEquals(BigDecimal(14), french.toRank(1))
+        assertEquals(1, french.rankWith(BigDecimal(14)))
+        assertEquals(2, french.rankWith(BigDecimal(13)))
+        // What was burnt for the same audience counts, for another one not.
+        val more = BurnHelp(burns.filter { it.cid != "e" } + AdBurn("0xa", "100", "a", all) + AdBurn("0xA", "50", "a", fr), "0xA", "a", all)
+        assertEquals(BigDecimal(100), more.already)
+        assertEquals(BigDecimal(201), more.toRank(1))
+        assertEquals(null, more.toRank(2))
+        assertEquals(null, BurnHelp(emptyList(), "0xA", "a", all).toRank(1))
+        // A set language of theirs weighs too.
+        assertEquals(BigDecimal(221), BurnHelp(listOf(AdBurn("0xB", "10", "b", fr)), "0xA", "a", all).toRank(1))
+    }
+
+    @Test
+    fun theFormNeverTouchesAnAdInReview() {
+        val store = AdDraftStore(Files.createTempDirectory("ads").toFile())
+        store.edit(AdDraft("a", "One"), byteArrayOf(1), byteArrayOf(2))
+        store.edit(AdDraft("a", "Two"))
+        assertEquals("Two", store.load("a").title)
+        assertEquals(listOf<Byte>(1), store.thumb("a")!!.toList())
+        store.save(store.load("a").copy(cid = "bafkreiad", contract = "0xc0"))
+        store.edit(AdDraft("a", "Three"), byteArrayOf(9))
+        assertEquals(AdDraft("a", "Two", cid = "bafkreiad", contract = "0xc0"), store.load("a"))
+        assertEquals(listOf<Byte>(1), store.thumb("a")!!.toList())
+    }
+
+    @Test
+    fun anAdsLinkOpensAsItIsWritten() {
+        assertEquals("example.com" to "https://example.com/a!", adWebLink("https://Example.com/a!")!!.let { it.host to it.address })
+        fun address(link: String) = adWebLink(link)?.address
+        // Punctuation after a path is the address's own; after the site alone it is dropped.
+        assertEquals("https://example.com/a_(b).", address("https://example.com/a_(b)."))
+        assertEquals("https://example.com/?q=1!?", address("https://example.com/?q=1!?"))
+        assertEquals("https://example.com", address("https://example.com."))
+        assertEquals("https://example.com", address("https://example.com”"))
+        assertEquals("https://example.com:8080/x", address("https://example.com:8080/x"))
+        // What follows would send the browser to another site than the one named.
+        listOf(
+            "https://bank.com@evil.com/", "https://bank.com\"@evil.com/x", "https://bank.com<@evil.com/x", "https://bank.com\u200B.evil.com/x",
+            "https://bank.com\\@evil.com/x", "https://bank.com/a\"@evil.com", "https://bank.com https://evil.com", "x https://bank.com",
+        ).forEach { assertEquals(it, null, address(it)) }
+    }
+
+    @Test
+    fun aDraftGoneOrReviewedIsNotPaidFor() {
+        val store = AdDraftStore(Files.createTempDirectory("ads").toFile())
+        assertThrows(IOException::class.java) { store.forReview("a") }
+        assertThrows(IOException::class.java) { store.keepCid("a", "bafkreiad") }
+        assertEquals(emptyList<AdDraft>(), store.list())
+        store.save(AdDraft("a", "Bread"))
+        store.keepCid("a", "bafkreiad")
+        assertEquals(AdDraft("a", "Bread", cid = "bafkreiad"), store.forReview("a"))
+        store.save(AdDraft("a", "Bread", cid = "bafkreiad", contract = "0xc0"))
+        assertThrows(IOException::class.java) { store.forReview("a") }
+        assertThrows(IOException::class.java) { store.keepCid("a", "bafkreiother") }
+        assertEquals(AdDraft("a", "Bread", cid = "bafkreiad", contract = "0xc0"), store.load("a"))
+    }
+
+    @Test
+    fun aResultIsAddedToWhatIsSaid() {
+        assertEquals(null, withLines(null, listOf(null)))
+        assertEquals("Saved", withLines("Saved", listOf(null)))
+        assertEquals("Burned", withLines(null, listOf("Burned")))
+        assertEquals("Saved\nBurned\nIn review", withLines("Saved", listOf("Burned", null, "In review")))
+    }
+
+    /** What is said of [sent] when the node has only [mined] in a block, and the transactions it was asked for. */
+    private fun shown(sent: ShowSent, vararg mined: String): Pair<String, List<String>> {
+        val asked = ArrayList<String>()
+        return runBlocking {
+            showResult("Bread", BigDecimal("5"), sent) { hash ->
+                asked += hash
+                if (hash in mined) InBlock(5, null) else null
+            }
+        } to asked
+    }
+
+    @Test
+    fun aBurnThatFailsAfterTheProfilesChangeSaysBoth() {
+        assertEquals("“Bread” is shown for 24 h: 5 iDNA burned." to listOf("0xburn"), shown(ShowSent("0xchange", Result.success("0xburn")), "0xchange", "0xburn"))
+        val refused = Result.failure<String>(RpcError("insufficient funds"))
+        assertEquals("Not sent: insufficient funds" to emptyList<String>(), shown(ShowSent(null, refused)))
+        // The change's block is waited for.
+        assertEquals(
+            "The audience of “Bread” is now set in your profile, but the burn did not go out. Not sent: insufficient funds" to listOf("0xchange"),
+            shown(ShowSent("0xchange", refused), "0xchange"),
+        )
+        assertEquals(
+            "The audience of “Bread” is now set in your profile, and the burn may have gone out. " + SendUnsure().message to listOf("0xchange"),
+            shown(ShowSent("0xchange", Result.failure(SendUnsure())), "0xchange"),
+        )
+        // The node dropped the burn, or both.
+        assertEquals(
+            "The audience of “Bread” is now set in your profile, but the burn did not go out. Not burned: $NOT_SENT" to listOf("0xburn", "0xchange"),
+            shown(ShowSent("0xchange", Result.success("0xburn")), "0xchange"),
+        )
+        assertEquals("Not burned: $NOT_SENT" to listOf("0xburn", "0xchange"), shown(ShowSent("0xchange", Result.success("0xburn"))))
     }
 }

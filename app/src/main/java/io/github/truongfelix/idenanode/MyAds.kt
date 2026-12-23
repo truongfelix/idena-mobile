@@ -1,6 +1,7 @@
 package io.github.truongfelix.idenanode
 
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Instant
 
 /*
@@ -42,15 +43,30 @@ data class AdDraft(
 
 private val AD_LINK = Regex("^(https?://[^\\s/]+\\S*|dna:\\S+)$", RegexOption.IGNORE_CASE)
 
-/** What keeps [draft] from going to review, in the order of the form; empty when it can go. */
-fun adProblems(draft: AdDraft, hasPicture: Boolean): List<String> = buildList {
+/** The parts of the ad's form. */
+enum class AdField { Title, Description, Link, Picture }
+
+/** What keeps [draft] from going to review, by field in the order of the form; empty when it can go. */
+fun adFieldProblems(draft: AdDraft, hasPicture: Boolean): Map<AdField, String> = buildMap {
     val title = draft.title.trim()
     val desc = draft.desc.trim()
-    if (title.isEmpty()) add(t(R.string.ads_write_title)) else if (title.length > AD_TITLE_MAX) add(t(R.string.ads_title_max, AD_TITLE_MAX))
-    if (desc.isEmpty()) add(t(R.string.ads_write_description)) else if (desc.length > AD_DESC_MAX) add(t(R.string.ads_desc_max, AD_DESC_MAX))
-    if (!AD_LINK.matches(draft.url.trim())) add(t(R.string.ads_link_format))
-    if (!hasPicture) add(t(R.string.ads_choose_picture_problem))
+    val url = draft.url.trim()
+    if (title.isEmpty()) put(AdField.Title, t(R.string.ads_write_title)) else if (title.length > AD_TITLE_MAX) put(AdField.Title, t(R.string.ads_title_max, AD_TITLE_MAX))
+    if (desc.isEmpty()) put(AdField.Description, t(R.string.ads_write_description)) else if (desc.length > AD_DESC_MAX) put(AdField.Description, t(R.string.ads_desc_max, AD_DESC_MAX))
+    if (url.isEmpty()) put(AdField.Link, t(R.string.ads_write_link)) else if (!AD_LINK.matches(url)) put(AdField.Link, t(R.string.ads_link_format))
+    if (!hasPicture) put(AdField.Picture, t(R.string.ads_choose_picture_problem))
 }
+
+/** The problems of [adFieldProblems] alone. */
+fun adProblems(draft: AdDraft, hasPicture: Boolean): List<String> = adFieldProblems(draft, hasPicture).values.toList()
+
+private val BARE_ADDRESS = Regex("^[\\p{L}\\p{N}-]+(\\.[\\p{L}\\p{N}-]+)*\\.\\p{L}{2,}(:\\d+)?([/?#]\\S*)?$")
+
+/** "https://example.com" for an address written without it ("example.com"), else null. */
+fun completedLink(url: String): String? = url.trim().takeIf(BARE_ADDRESS::matches)?.let { "https://$it" }
+
+/** Whether nothing was written in [draft]: a new ad left so is not kept. */
+fun isBlankAd(draft: AdDraft, hasPicture: Boolean): Boolean = !hasPicture && draft.title.isBlank() && draft.desc.isBlank() && draft.url.isBlank()
 
 /**
  * The review voting of the ad [cid] titled [adTitle]: the desktop's ad review, its fee [reviewFee] sent at launch.
@@ -77,6 +93,23 @@ fun adReviewForm(adTitle: String, cid: String, reviewFee: BigDecimal, params: Ad
 enum class AdStageKind { Draft, ReviewNotStarted, InReview, Approved, Rejected, Showing, NotShowing }
 
 data class AdStage(val kind: AdStageKind, val text: String)
+
+/** One step of an ad's way: passed, the one it is at, held until something is done, ended there, or still to come. */
+enum class AdStep { Done, Current, Held, Failed, Next }
+
+/** The four steps of an ad's way (draft, review, approved, showing) at [stage]. */
+fun adSteps(stage: AdStageKind): List<AdStep> {
+    val (at, step) = when (stage) {
+        AdStageKind.Draft -> 0 to AdStep.Current
+        AdStageKind.ReviewNotStarted -> 1 to AdStep.Held
+        AdStageKind.InReview -> 1 to AdStep.Current
+        AdStageKind.Rejected -> 1 to AdStep.Failed
+        AdStageKind.Approved -> 2 to AdStep.Current
+        AdStageKind.Showing -> 3 to AdStep.Current
+        AdStageKind.NotShowing -> 3 to AdStep.Held
+    }
+    return List(4) { if (it < at) AdStep.Done else if (it == at) step else AdStep.Next }
+}
 
 /**
  * The stage of an ad: a draft without a review voting ([contract] empty); in the profile, showing while it has burns
@@ -130,6 +163,29 @@ fun competitionText(c: Competition): String =
     if (c.ads == 0) t(R.string.ads_no_competition) else
         tp(R.plurals.ads_competitors, c.ads, c.ads, idna(c.topBurn!!.toPlainString()))
 
+/**
+ * What a burn for [cid] shown to [target] meets, from the approved [burns] of the last day: the [competition], what
+ * [me] already burnt for this ad and audience ([already]: the node adds a new burn to it), and the scores ([adScore])
+ * of the competing ads, the best first.
+ */
+class BurnHelp(burns: List<AdBurn>, me: String, cid: String, private val target: AdTarget) {
+    val competition: Competition = competition(burns, cid, target)
+    val already: BigDecimal = burntFor(burns.filter { it.target == target }, me, cid)
+    private val weight = adScore(AdBurn(me, "1", cid, target))
+    private val scores = burns.filter { it.cid != cid && competes(it.target, target) }
+        .groupBy { it.address.lowercase() to it.cid }.values.map { ad -> ad.maxOf(::adScore) }.sortedDescending()
+
+    /** The least whole iDNA to burn now to rank [place] (1 the first) before all but [place] - 1 of them; null when any burn does. */
+    fun toRank(place: Int): BigDecimal? {
+        val score = scores.getOrNull(place - 1) ?: return null
+        val above = score.divide(weight, 18, RoundingMode.UP) - already
+        return if (above.signum() < 0) null else above.setScale(0, RoundingMode.FLOOR) + BigDecimal.ONE
+    }
+
+    /** The place the ad would have with [amount] more burnt, an equal score counting as before it. */
+    fun rankWith(amount: BigDecimal): Int = 1 + scores.count { it >= (already + amount) * weight }
+}
+
 /** The iDNA [address] burnt for [cid] over the last day, from bcn_burntCoins' items. */
 fun burntFor(burns: List<AdBurn>, address: String, cid: String): BigDecimal =
     burns.filter { it.cid == cid && it.address.equals(address, ignoreCase = true) }
@@ -140,6 +196,10 @@ fun withProfileEntry(entries: List<ProfileEntry>, entry: ProfileEntry): List<Pro
     val at = entries.indexOfFirst { it.cid == entry.cid }
     return if (at < 0) entries + entry else entries.toMutableList().apply { set(at, entry) }
 }
+
+/** The audience the profile's [entry] names, null when it cannot be read. */
+fun entryTarget(entry: ProfileEntry): AdTarget? =
+    if (entry.target.isEmpty()) AdTarget() else runCatching { decodeTarget(hexToBytes(entry.target)) }.getOrNull()
 
 /** "French · Android · age 5+ · stake 100+ iDNA", or "Anyone" for an open audience. */
 fun audienceText(target: AdTarget): String = listOfNotNull(

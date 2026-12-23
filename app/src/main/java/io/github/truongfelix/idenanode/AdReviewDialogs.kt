@@ -36,11 +36,11 @@ private class ReviewCheck(val plan: ReviewPlan?, val costs: ReviewCosts?, val ba
  * whatever is shown ([Publications]), and the ad's card follows it.
  */
 @Composable
-fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
+fun ReviewDialog(ad: MyAd, me: String, form: AdDialogForm, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lock = rememberPhoneLock()
-    var feeText by remember { mutableStateOf(DEFAULT_REVIEW_FEE.toPlainString()) }
+    val feeText = form["fee"] ?: DEFAULT_REVIEW_FEE.toPlainString()
     var check by remember { mutableStateOf<ReviewCheck?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -58,7 +58,8 @@ fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
                     else -> {
                         OutlinedTextField(
                             value = feeText,
-                            onValueChange = { feeText = it.trim(); error = null },
+                            onValueChange = { form["fee"] = it.trim(); error = null },
+                            enabled = busy == null,
                             label = { Text(t(R.string.ads_review_fee_field)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -127,9 +128,12 @@ private fun checkReview(context: Context, me: String, draft: AdDraft, fee: BigDe
 internal suspend fun sendReview(context: Context, me: String, draft: AdDraft, plan: ReviewPlan, status: (String) -> Unit): PublishOutcome {
     val stored = withContext(Dispatchers.IO) {
         runCatching {
+            // The list it was sent from may be older than its voting, whose name it would lose.
+            adStore(context).forReview(draft.id)
+            myAdsNode(context).stillUses(me)
             // The storage has its own fee: not paid again for a voting that is not sent again.
             if (VotingOwnerNode(rpc(context)).firstTry(me, plan.publish) == null) myAdsNode(context).storeAd(plan)
-            adStore(context).save(draft.copy(cid = plan.cid))
+            adStore(context).keepCid(draft.id, plan.cid)
         }
     }
     stored.exceptionOrNull()?.let { return PublishOutcome(null, sendFailureText(it) { reason -> t(R.string.ads_not_sent_to_review, reason) }) }
@@ -156,7 +160,7 @@ private class LaunchCheck(val voting: OracleVoting, val amount: BigDecimal, val 
 
 /** "Start the review…": the voting is deployed, not launched; the launch sends the deposit and the review fee. */
 @Composable
-fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String?) -> Unit) {
+fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lock = rememberPhoneLock()
@@ -181,6 +185,7 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String
                     OutlinedTextField(
                         value = feeText,
                         onValueChange = { feeText = it.trim(); error = null },
+                        enabled = busy == null,
                         label = { Text(t(R.string.ads_review_fee_field)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -216,31 +221,28 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String
                 else -> TextButton(onClick = {
                     lock.ask(LockedAction.PayAd) {
                         if (busy != null) return@ask
-                        busy = t(R.string.ads_starting_review)
-                        scope.launch {
-                            val sent = withContext(Dispatchers.IO) {
+                        val app = context.applicationContext
+                        AdSends.start(ad, t(R.string.ads_starting_review)) {
+                            withContext(Dispatchers.IO) {
                                 runCatching {
-                                    val rpc = rpc(context)
-                                    val hash = VotingOwnerNode(rpc).send(VotingAction.Launch, me, ready.voting, ready.amount, ready.cost)
-                                    waitForBlock(NodeTxLookup(context), hash).also {
-                                        if (it != null && it.error == null) runCatching { VotingFunds.remove(context, ad.contract) }
+                                    myAdsNode(app).stillUses(me)
+                                    val hash = VotingOwnerNode(rpc(app)).send(VotingAction.Launch, me, ready.voting, ready.amount, ready.cost)
+                                    waitForBlock(NodeTxLookup(app), hash).also {
+                                        if (it != null && it.error == null) runCatching { VotingFunds.remove(app, ad.contract) }
                                     }
                                 }
-                            }
-                            busy = null
-                            onDone(
-                                sent.fold(
-                                    onSuccess = { block ->
-                                        when {
-                                            block == null -> t(R.string.ads_not_started, NOT_SENT)
-                                            block.error != null -> t(R.string.ads_contract_refused, block.error.toString())
-                                            else -> t(R.string.ads_review_started, ad.title)
-                                        }
-                                    },
-                                    onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_started, it) } },
-                                ),
+                            }.fold(
+                                onSuccess = { block ->
+                                    when {
+                                        block == null -> t(R.string.ads_not_started, NOT_SENT)
+                                        block.error != null -> t(R.string.ads_contract_refused, block.error.toString())
+                                        else -> t(R.string.ads_review_started, ad.title)
+                                    }
+                                },
+                                onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_started, it) } },
                             )
                         }
+                        onClose()
                     }
                 }) { Text(t(R.string.ads_start)) }
             }

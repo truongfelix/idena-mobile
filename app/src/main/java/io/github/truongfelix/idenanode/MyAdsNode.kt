@@ -38,7 +38,8 @@ class ReviewPlan(val adBytes: ByteArray, val cid: String, val storeFee: BigDecim
 
 /**
  * A "Show my ad" or "Burn more" ready to send: the new profile list when it changes ([profile], its cid and the
- * fees of storing it and of the change), then the burn of [amount] with [key].
+ * fees of storing it and of the change), then the burn of [amount] with [key]. [target]: the audience both name, what the
+ * confirmation shows.
  */
 class ShowPlan(
     val profile: ByteArray?,
@@ -47,6 +48,7 @@ class ShowPlan(
     val key: String,
     val amount: BigDecimal,
     val burnFee: BigDecimal,
+    val target: AdTarget,
 ) {
     val fees: BigDecimal
         get() = profileFees + burnFee
@@ -64,6 +66,11 @@ class MyAdsNode(private val rpc: NodeRpc, private val ipfs: (String) -> ByteArra
     private val reviewsOver = mutableMapOf<Pair<String, String>, Boolean>()
 
     fun me(): String = (rpc.call("dna_getCoinbaseAddr") as String).lowercase()
+
+    /** Throws unless the node still uses [planned], the account a send was planned and confirmed for: asked before anything is sent. */
+    fun stillUses(planned: String) {
+        if (!me().equals(planned, ignoreCase = true)) throw IOException(t(R.string.ads_other_account))
+    }
 
     /** The ads of [store] and of the profile of [me], with their stages. */
     fun list(store: AdDraftStore, me: String): MyAds {
@@ -118,11 +125,9 @@ class MyAdsNode(private val rpc: NodeRpc, private val ipfs: (String) -> ByteArra
         }
     }
 
-    /** The other ads competing with [cid] for [target]: the approved ones only (the banner's check). */
-    fun competition(cid: String, target: AdTarget): Competition {
-        val approved = adBurns().filter { it.cid != cid }.filter { runCatching { approvedAd(rpc, it, ::read, reviewsOver) }.getOrNull() != null }
-        return competition(approved, cid, target)
-    }
+    /** The burns of the last day for the ad [cid] and for the approved other ads (the banner's check), for [BurnHelp]. */
+    fun approvedBurns(cid: String): List<AdBurn> =
+        adBurns().filter { it.cid == cid || runCatching { approvedAd(rpc, it, ::read, reviewsOver) }.getOrNull() != null }
 
     /**
      * Plans the review of [draft] with its pictures and [reviewFee]: the ad's cid, storage fee and voting. [params]: the
@@ -159,22 +164,23 @@ class MyAdsNode(private val rpc: NodeRpc, private val ipfs: (String) -> ByteArra
         val fees = posting.estimateStore(me, profileCid, profile.size) +
             estimate(JSONObject().put("type", CHANGE_PROFILE_TX).put("from", me).put("payload", bytesToHex(changeProfilePayload(profileCid))))
         val burn = planBurn(me, entry, amount)
-        return ShowPlan(profile, profileCid, fees, burn.key, amount, burn.burnFee)
+        return ShowPlan(profile, profileCid, fees, burn.key, amount, burn.burnFee, target)
     }
 
     /** Plans a burn of [amount] for the profile's [entry] ("Burn more"): its key names the audience as the profile does. */
     fun planBurn(me: String, entry: ProfileEntry, amount: BigDecimal): ShowPlan {
         val key = adBurnKey(entry.cid, entry.target)
         val fee = estimate(burnArgs(me, key, amount))
-        return ShowPlan(null, "", BigDecimal.ZERO, key, amount, fee)
+        return ShowPlan(null, "", BigDecimal.ZERO, key, amount, fee, entryTarget(entry) ?: AdTarget())
     }
 
-    /** Sends [plan]: the profile (stored on IPFS, then the change) when it changes, then the burn; returns the burn. */
-    fun sendShow(me: String, plan: ShowPlan): String {
+    /** Sends [plan]: the profile (stored on IPFS, then the change) when it changes, then the burn. Throws when the burn was not tried. */
+    fun sendShow(me: String, plan: ShowPlan): ShowSent {
+        stillUses(me)
         val burn = burnArgs(me, plan.key, plan.amount)
         // Nothing is paid before a burn that is not sent again.
-        if (plan.profile != null && rpc.firstTry { txTrace(burn) } == null) changeProfile(me, plan.profile, plan.profileCid)
-        return send(burn)
+        val change = if (plan.profile != null && rpc.firstTry { txTrace(burn) } == null) changeProfile(me, plan.profile, plan.profileCid) else null
+        return ShowSent(change, runCatching { send(burn) })
     }
 
     /** Stores [profile] (unless empty) and makes it the profile of [me]; returns the change. Nothing is stored for a change that is not sent again. */
@@ -207,7 +213,10 @@ class MyAdsNode(private val rpc: NodeRpc, private val ipfs: (String) -> ByteArra
     }
 
     /** Sends [plan]: the profile list to IPFS and its storage (unless empty), then the profile change; returns the change. */
-    fun sendRemoval(me: String, plan: RemovalPlan): String = changeProfile(me, plan.profile, plan.profileCid)
+    fun sendRemoval(me: String, plan: RemovalPlan): String {
+        stillUses(me)
+        return changeProfile(me, plan.profile, plan.profileCid)
+    }
 
     private fun burnArgs(me: String, key: String, amount: BigDecimal) = JSONObject()
         .put("type", BURN_TX).put("from", me).put("amount", amount.toPlainString()).put("payload", bytesToHex(burnPayload(key)))

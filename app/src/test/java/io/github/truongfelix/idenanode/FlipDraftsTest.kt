@@ -268,4 +268,59 @@ class FlipDraftsTest {
         assertNull(drafts.load(a))
         assertNull(drafts.load(c))
     }
+
+    @Test
+    fun theNotesStayInTheDraftOnly() {
+        val drafts = FlipDrafts(folder.root)
+        val notes = listOf("a cat", "", "it \"jumps\"", "é")
+        drafts.save(drafts.open(listOf(a))!!.copy(notes = notes))
+        assertEquals(notes, drafts.load(a)!!.notes)
+        val file = File(folder.root, "drafts/${draftKey(a.words)}/draft.json")
+        // A draft of an older build has none.
+        file.writeText("""{"adversarial":3,"sources":0}""")
+        assertEquals(List(FLIP_FRAMES) { "" }, drafts.load(a)!!.notes)
+        // Without notes the file is as before.
+        drafts.save(drafts.load(a)!!)
+        assertFalse(org.json.JSONObject(file.readText()).has("notes"))
+    }
+
+    @Test
+    fun aGlanceSaysWhatADraftHolds() {
+        val drafts = FlipDrafts(folder.root)
+        assertNull(drafts.glance(a))
+        val draft = withFrame(drafts.open(listOf(a))!!.copy(adversarial = 2, notes = listOf("a", "", "", "")), 0, "a")
+        drafts.save(draft)
+        val glance = drafts.glance(a)!!
+        assertEquals(1, glance.made)
+        assertEquals(3, glance.needed)
+        assertTrue(glance.notes)
+        assertArrayEquals("a".toByteArray(), glance.frames[0])
+        drafts.save(draft.copy(ownPicture = true))
+        assertEquals(4, drafts.glance(a)!!.needed)
+    }
+
+    @Test
+    fun aLatePictureGoesToItsDraftUnlessItWasCleared() {
+        val drafts = FlipDrafts(folder.root)
+        val order = DraftWriteOrder()
+        val put = { draft: FlipDraft -> withFrame(draft, 2, "late") }
+        val since = order.next()
+        assertFalse("no draft: none is made", changeDraft(drafts, order, a, since, put))
+        assertNull(drafts.load(a))
+        drafts.save(withFrame(drafts.open(listOf(a, b))!!, 0, "a"))
+        val older = order.next()
+        assertTrue(changeDraft(drafts, order, a, since, put))
+        assertArrayEquals("a".toByteArray(), drafts.load(a)!!.frames[0])
+        assertArrayEquals("late".toByteArray(), drafts.load(a)!!.frames[2])
+        assertFalse("a write asked before does not undo it", order.claim(older))
+        // Its flip in a block: the draft is cleared, and stays so.
+        order.clear()
+        drafts.clear(a.words)
+        assertFalse(changeDraft(drafts, order, a, since, put))
+        assertNull(drafts.load(a))
+        // Nor does it touch a draft made for the words since.
+        drafts.save(withFrame(FlipDraft(a.id, a.words), 0, "new"))
+        assertFalse(changeDraft(drafts, order, a, since, put))
+        assertNull(drafts.load(a)!!.frames[2])
+    }
 }

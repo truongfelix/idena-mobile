@@ -10,13 +10,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -24,9 +22,8 @@ import kotlinx.coroutines.withContext
  * phone keeps its copy: the approved ad can be shown again.
  */
 @Composable
-fun RemoveFromProfileDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String?) -> Unit) {
+fun RemoveFromProfileDialog(ad: MyAd, me: String, onClose: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var plan by remember { mutableStateOf<RemovalPlan?>(null) }
     var busy by remember { mutableStateOf<String?>(t(R.string.ads_reading_profile)) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -53,23 +50,14 @@ fun RemoveFromProfileDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (
         confirmButton = {
             if (ready != null && busy == null) {
                 TextButton(onClick = {
-                    busy = t(R.string.ads_updating_profile)
-                    scope.launch {
-                        val sent = withContext(Dispatchers.IO) {
-                            runCatching {
-                                waitForBlock(NodeTxLookup(context), myAdsNode(context).sendRemoval(me, ready))
-                            }
-                        }
-                        busy = null
-                        onDone(
-                            sent.fold(
-                                onSuccess = { block ->
-                                    if (block == null) t(R.string.ads_not_removed, NOT_SENT) else t(R.string.ads_removed, ad.title)
-                                },
-                                onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_sent, it) } },
-                            ),
+                    val app = context.applicationContext
+                    AdSends.start(ad, t(R.string.ads_updating_profile)) {
+                        withContext(Dispatchers.IO) { runCatching { waitForBlock(NodeTxLookup(app), myAdsNode(app).sendRemoval(me, ready)) } }.fold(
+                            onSuccess = { block -> if (block == null) t(R.string.ads_not_removed, NOT_SENT) else t(R.string.ads_removed, ad.title) },
+                            onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_sent, it) } },
                         )
                     }
+                    onClose()
                 }, colors = dangerText()) { Text(t(R.string.common_remove)) }
             }
         },

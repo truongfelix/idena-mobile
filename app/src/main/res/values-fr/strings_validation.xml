@@ -161,12 +161,12 @@
         <item quantity="other">S\'il manque encore %1$d flips obligatoires à la validation, l\'identité passe à l\'état %2$s.</item>
         <item quantity="many">S\'il manque encore %1$d flips obligatoires à la validation, l\'identité passe à l\'état %2$s.</item>
     </plurals>
-    <string name="flip_words_intro">Racontez une courte histoire en quatre images qui utilise les deux mots :</string>
+    <string name="flip_words_intro">Choisissez deux mots, puis racontez une courte histoire en quatre images qui utilise les deux.</string>
     <string name="flip_words_rules">Des humains doivent comprendre l\'histoire, pas un ordinateur : l\'ordre des images doit compter. Pas de texte, de lettres, de chiffres ni de violence. L\'une des quatre sera une image « anti-IA » sans signification.</string>
-    <string name="flip_other_words">Autres mots</string>
+    <string name="flip_other_words">Autres mots (%1$d)</string>
     <string name="flip_android_cannot_read">Android ne peut pas lire cette image</string>
     <string name="flip_preparing_picture">Préparation de l\'image…</string>
-    <string name="flip_story_in_order">L\'histoire, dans l\'ordre. Touchez une image pour la changer.</string>
+    <string name="flip_picture_not_coming">L\'image n\'est pas arrivée à temps. Réessayez, ou enregistrez-la d\'abord sur le téléphone.</string>
     <string name="flip_anti_ai">Anti-IA</string>
     <string name="flip_adversarial_info">Voici l\'image sans signification qui rend le flip difficile pour l\'IA. Déplacez-la avec ◀ ▶.</string>
     <string name="flip_made_from">Faite à partir de</string>
@@ -198,13 +198,11 @@
     <string name="flip_back_confirm">Oui, retirer mon image</string>
     <string name="flip_back_keep_mine">Garder mon image</string>
     <string name="flip_new_anti_ai">Créer une nouvelle image anti-IA</string>
-    <string name="flip_picture_n">Image %1$d :</string>
     <string name="flip_camera">Appareil photo</string>
     <string name="flip_gallery">Galerie</string>
     <string name="flip_image_search">Recherche d\'images</string>
     <string name="flip_image_search_sources">Openverse, Wikimedia · images seulement</string>
     <string name="flip_next_protect">Suivant : protéger et mélanger</string>
-    <string name="flip_choose_pictures">Choisissez les %1$d images de l\'histoire</string>
     <string name="flip_search_ask_title">Activer la recherche d\'images ?</string>
     <string name="flip_search_ask_text">Ce téléphone envoie les mots recherchés à Openverse et à Wikimedia Commons. Chacun voit aussi l\'adresse internet du téléphone.</string>
     <string name="flip_search_ask_text_more">Seules des images s\'affichent, jamais de pages web, et chacune vient du service qui l\'a trouvée.\n\nEn dehors de cette recherche et de la vérification des nouvelles versions, l\'application n\'interroge aucun autre service internet : tout passe par votre propre nœud.</string>
@@ -288,4 +286,63 @@
     <string name="reminder_next_unknown_text">La synchronisation est coupée depuis la dernière validation. Activez-la : votre nœud lira la prochaine date, et l\'application pourra vous prévenir à temps.</string>
     <string name="reminder_keep_sync">Laissez la synchronisation activée et le téléphone chargé.</string>
     <string name="reminder_open_now">Ouvrez l\'application maintenant et restez-y.</string>
+    <string name="flip_step_of">Étape %1$d sur %2$d : %3$s</string>
+    <string name="flip_step_done">Terminée</string>
+    <string name="flip_continue">Continuer</string>
+    <string name="flip_drafts">Brouillons</string>
+    <string name="flip_free_words">Mots au choix (%1$d)</string>
+    <string name="flip_made_list">Créés pour cette époque</string>
+    <string name="flip_send_before">À envoyer avant le %1$s.</string>
+    <string name="flip_draft_ready">Images prêtes</string>
+    <string name="flip_draft_pictures">Images : %1$d sur %2$d</string>
+    <string name="flip_draft_notes">Histoire préparée</string>
+    <string name="flip_anti_ai_picture">Image anti-IA</string>
+    <string name="flip_tile_auto">Faite par l\'app</string>
+    <string name="flip_tile_empty">Pas encore d\'image</string>
+    <string name="flip_making_anti_ai">Création de l\'image anti-IA…</string>
+    <string name="flip_anti_ai_failed">L\'image anti-IA n\'a pas pu être créée. Touchez-la, puis « Créer une nouvelle image anti-IA ».</string>
+    <string name="flip_replace_with">Remplacer par</string>
+    <string name="flip_picture_removed">Image %1$d retirée.</string>
+    <string name="flip_undo">Annuler</string>
+    <string name="flip_plan">Préparer l\'histoire</string>
+    <string name="flip_plan_text">Écrivez quelques mots pour chaque image, si cela vous aide. Chacune doit découler de la précédente, pour qu\'un seul ordre ait du sens.</string>
+    <string name="flip_plan_local">Ces notes restent sur ce téléphone. Elles ne sont jamais envoyées.</string>
+    <string name="flip_plan_begin">Le début</string>
+    <string name="flip_plan_happens">Ce qui se passe</string>
+    <string name="flip_plan_then">Ce qui se passe ensuite</string>
+    <string name="flip_plan_end">La fin</string>
+    <string name="flip_the_story">L\'histoire</string>
+    <string name="flip_shuffled_story">Mélangée</string>
+    <string name="flip_check_title">Regardez à nouveau ces images</string>
+    <string name="flip_check_same">Les images %1$d et %2$d semblent identiques.</string>
+    <string name="flip_check_dark">L\'image %1$d est très sombre.</string>
+    <string name="flip_check_bright">L\'image %1$d est très claire : on y voit peu de choses.</string>
+    <string name="flip_check_blank">L\'image %1$d est presque vide.</string>
+    <string name="flip_check_small">L\'image %1$d a peu de pixels : elle sera floue.</string>
+    <string name="flip_check_fix">Vous pouvez les changer, ou envoyer le flip tel quel.</string>
+    <string name="flip_check_change">Changer les images</string>
+    <string name="flip_check_self">Les validateurs le signaleraient-ils ?</string>
+    <string name="flip_check_self_text">Un flip signalé perd ses récompenses. Vérifiez que le vôtre n\'a rien de tout cela :</string>
+    <plurals name="flip_pictures_missing">
+        <item quantity="one">Ajoutez encore %1$d image</item>
+        <item quantity="other">Ajoutez encore %1$d images</item>
+        <item quantity="many">Ajoutez encore %1$d images</item>
+    </plurals>
+    <plurals name="flip_some_unreadable">
+        <item quantity="one">%1$d image n\'a pas pu être lue.</item>
+        <item quantity="other">%1$d images n\'ont pas pu être lues.</item>
+        <item quantity="many">%1$d images n\'ont pas pu être lues.</item>
+    </plurals>
+    <plurals name="flip_pictures_left_out">
+        <item quantity="one">%1$d image n\'a pas été ajoutée : aucun cadre libre.</item>
+        <item quantity="other">%1$d images n\'ont pas été ajoutées : aucun cadre libre.</item>
+        <item quantity="many">%1$d images n\'ont pas été ajoutées : aucun cadre libre.</item>
+    </plurals>
+    <plurals name="flip_gallery_several">
+        <item quantity="one">Choisissez %1$d image dans la galerie pour le cadre libre.</item>
+        <item quantity="other">Choisissez jusqu\'à %1$d images à la fois dans la galerie : elles remplissent les cadres libres dans l\'ordre.</item>
+        <item quantity="many">Choisissez jusqu\'à %1$d images à la fois dans la galerie : elles remplissent les cadres libres dans l\'ordre.</item>
+    </plurals>
+    <string name="flip_pictures_elsewhere">Les images ont été ajoutées au brouillon de %1$s.</string>
+    <string name="flip_pictures_no_draft">Les images n\'ont pas été ajoutées : leur brouillon n\'existe plus.</string>
 </resources>

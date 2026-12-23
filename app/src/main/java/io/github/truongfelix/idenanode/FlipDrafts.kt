@@ -52,6 +52,20 @@ class FlipDrafts(private val flipsDir: File) {
             edits = kept.map { it?.second ?: FrameEdit() },
             ownPicture = json.optBoolean("ownPicture", false),
             noise = loadNoise(json.optJSONArray("noise"), frames),
+            notes = loadNotes(json),
+        )
+    }.getOrNull()
+
+    private fun loadNotes(json: JSONObject): List<String> = json.optJSONArray("notes").let { a -> List(FLIP_FRAMES) { a?.optString(it).orEmpty() } }
+
+    /** What a list shows of the draft of [pair], without its originals; null when it has none. */
+    fun glance(pair: KeywordPair): DraftGlance? = runCatching {
+        val dir = dir(pair.words)
+        val json = JSONObject(File(dir, "draft.json").readText())
+        DraftGlance(
+            (0 until FLIP_FRAMES).map { File(dir, "frame$it.jpg").takeIf { f -> f.exists() }?.readBytes() },
+            if (json.optBoolean("ownPicture", false)) null else json.getInt("adversarial"),
+            loadNotes(json).any { it.isNotBlank() },
         )
     }.getOrNull()
 
@@ -86,6 +100,8 @@ class FlipDrafts(private val flipsDir: File) {
             )
         }
         json.put("noise", noise)
+        // A build of 0.4.5 or earlier ignores the notes, and rewrites draft.json without them.
+        if (draft.notes.any { it.isNotBlank() }) json.put("notes", JSONArray(draft.notes))
         File(dir, "draft.json").writeText(json.toString())
     }
 
@@ -164,6 +180,19 @@ class FlipDrafts(private val flipsDir: File) {
     private companion object {
         const val PAIRS = "pairs-"
     }
+}
+
+/**
+ * Changes the saved draft of [pair] [by]; false, with nothing written, when it was cleared after [since] was given, or has
+ * no draft any more: a late picture never brings back the draft of a flip sent.
+ */
+fun changeDraft(drafts: FlipDrafts, order: DraftWriteOrder, pair: KeywordPair, since: DraftWriteOrder.Ticket, by: (FlipDraft) -> FlipDraft): Boolean {
+    val ticket = order.next()
+    if (ticket.generation != since.generation) return false
+    val draft = drafts.load(pair) ?: return false
+    if (!order.claim(ticket)) return false
+    drafts.save(by(draft))
+    return true
 }
 
 /** The saved noise effects ([FlipDraft.noise]) of each slot, kept only while it holds the frame they were for. */

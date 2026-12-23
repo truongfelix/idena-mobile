@@ -12,7 +12,10 @@ import java.math.BigDecimal
 enum class CeremonyOutcome { Validated, NotValidated, NoIdentity, Failed, Unknown }
 
 /** One reward kind of a validation summary: earned, missed (null when the node cannot tell) and why. */
-data class RewardLine(val kind: String, val earned: BigDecimal, val missed: BigDecimal?, val reason: String)
+data class RewardLine(val kind: String, val earned: BigDecimal, val missed: BigDecimal?, val reason: String) {
+    /** Something was lost, and the node does not say how much. */
+    val lostUnknown: Boolean get() = missed == null && reason.isNotEmpty()
+}
 
 /** dna_validationSummary of one ceremony, the fields the report shows. */
 data class ValidationReport(
@@ -34,7 +37,10 @@ data class ValidationReport(
     val delegated: BigDecimal,
 ) {
     val earned: BigDecimal get() = rewards.fold(BigDecimal.ZERO) { sum, r -> sum + r.earned }
+
+    /** The rewards missed as far as the node gives them: more was lost when [missedMore]. */
     val missedRewards: BigDecimal get() = rewards.fold(BigDecimal.ZERO) { sum, r -> sum + (r.missed ?: BigDecimal.ZERO) }
+    val missedMore: Boolean get() = rewards.any { it.lostUnknown }
 }
 
 data class CeremonyRow(
@@ -98,6 +104,9 @@ private val rewardKinds = listOf(
     "validation" to R.string.wallet_history_reward_validation,
 )
 
+/** The flips an identity must make at most; those past them are the extra ones. */
+private const val REQUIRED_FLIPS = 3
+
 internal fun parseValidationReport(json: JSONObject): ValidationReport {
     val rewards = json.optJSONObject("rewards")
     val short = json.optJSONObject("shortAnswers")
@@ -120,7 +129,10 @@ internal fun parseValidationReport(json: JSONObject): ValidationReport {
         rewards = rewardKinds.mapNotNull { (key, label) ->
             val reward = rewards?.optJSONObject(key) ?: return@mapNotNull null
             val missed = if (reward.isNull("missed")) null else decimal(reward.opt("missed"))
-            RewardLine(t(label), decimal(reward.opt("earned")), missed, reward.optString("reason"))
+            // The node gives the reason for both kinds of flips, also to who made none, or none past the three required.
+            val made = json.optInt("madeFlips")
+            val nothingToLose = missed == null && (key == "flips" && made == 0 || key == "extraFlips" && made <= REQUIRED_FLIPS)
+            RewardLine(t(label), decimal(reward.opt("earned")), missed, if (nothingToLose) "" else reward.optString("reason"))
         },
         delegatee = delegatee?.optString("address")?.ifEmpty { null },
         delegated = decimal(delegatee?.opt("amount")),
@@ -210,14 +222,20 @@ fun parseIdentityHistory(json: JSONObject): IdentityHistory {
     )
 }
 
-/** What the contract made of a transaction, from its receipt: the [gasCost], paid on top of the fee, and whether it was [refused]. */
-data class ContractReceipt(val gasCost: BigDecimal, val refused: Boolean)
+/**
+ * What the contract made of a transaction, from its receipt: the [gasCost], paid on top of the fee, whether it was
+ * [refused] and the [error] it gave then, and the [method] called.
+ */
+data class ContractReceipt(val gasCost: BigDecimal, val refused: Boolean, val method: String = "", val error: String = "")
 
 /** A receipt as bcn_txReceipt gives it; null without one. */
-fun parseContractReceipt(json: JSONObject?): ContractReceipt? = json?.let { ContractReceipt(decimal(it.opt("gasCost")), !it.optBoolean("success")) }
+fun parseContractReceipt(json: JSONObject?): ContractReceipt? = json?.let {
+    fun text(key: String) = if (it.isNull(key)) "" else it.optString(key)
+    ContractReceipt(decimal(it.opt("gasCost")), !it.optBoolean("success"), text("method"), text("error"))
+}
 
 /** The transactions a contract runs: their gas and its verdict are only in their receipt. */
-private val CONTRACT_TYPES = setOf("deployContract", "callContract", "terminateContract")
+internal val CONTRACT_TYPES = setOf("deployContract", "callContract", "terminateContract")
 
 /** A transaction of the own address (bcn_transactions). */
 data class HistoryTx(
@@ -232,6 +250,8 @@ data class HistoryTx(
     val timestamp: Long,
     /** A contract transaction's receipt, once read ([needsReceipt] until then). */
     val receipt: ContractReceipt? = null,
+    /** What the sender paid on top of the fee. */
+    val tips: BigDecimal = BigDecimal.ZERO,
 ) {
     /** Whether the fee is still without its gas, and the contract's verdict unknown. */
     val needsReceipt: Boolean get() = type in CONTRACT_TYPES && receipt == null
@@ -247,23 +267,26 @@ data class HistoryTx(
 fun withReceipts(txs: List<HistoryTx>, receipts: Map<String, ContractReceipt>): List<HistoryTx> =
     txs.map { tx -> receipts[tx.hash]?.takeIf { tx.needsReceipt }?.let { tx.copy(receipt = it) } ?: tx }
 
+/** One transaction as bcn_transactions gives it. */
+internal fun historyTx(tx: JSONObject) = HistoryTx(
+    hash = tx.optString("hash"),
+    type = tx.optString("type"),
+    payload = tx.optString("payload"),
+    from = tx.optString("from"),
+    to = if (tx.isNull("to")) null else tx.optString("to").ifEmpty { null },
+    amount = decimal(tx.opt("amount")),
+    fee = decimal(tx.opt("usedFee")),
+    epoch = tx.optInt("epoch"),
+    timestamp = tx.optLong("timestamp"),
+    tips = decimal(tx.opt("tips")),
+)
+
 /** One page of bcn_transactions: the transactions and the token of the next page (null: the last one). */
 fun parseTransactions(json: JSONObject?): Pair<List<HistoryTx>, String?> {
     if (json == null) return emptyList<HistoryTx>() to null
     val list = json.optJSONArray("transactions") ?: JSONArray()
     val txs = (0 until list.length()).mapNotNull { i ->
-        val tx = list.optJSONObject(i) ?: return@mapNotNull null
-        HistoryTx(
-            hash = tx.optString("hash"),
-            type = tx.optString("type"),
-            payload = tx.optString("payload"),
-            from = tx.optString("from"),
-            to = if (tx.isNull("to")) null else tx.optString("to").ifEmpty { null },
-            amount = decimal(tx.opt("amount")),
-            fee = decimal(tx.opt("usedFee")),
-            epoch = tx.optInt("epoch"),
-            timestamp = tx.optLong("timestamp"),
-        )
+        list.optJSONObject(i)?.let { historyTx(it) }
     }
     val token = if (json.isNull("token")) null else json.optString("token").ifEmpty { null }
     return txs to token
@@ -301,10 +324,6 @@ fun txTypeName(type: String, payload: String): String =
         txTypeNames[type]?.let { t(it) } ?: type
     }
 
-/** The amount seen from the address: negative when it sent the coins, none when the contract gave them back. */
-fun HistoryTx.signedAmount(address: String): BigDecimal =
-    if (refused) BigDecimal.ZERO else if (from.equals(address, ignoreCase = true)) amount.negate() else amount
-
 /** The other side of the transaction, seen from the address. */
 fun HistoryTx.counterParty(address: String): String? = if (from.equals(address, ignoreCase = true)) to else from
 
@@ -316,3 +335,57 @@ fun missedReason(reason: String): String = when (reason) {
     "grades_ignored" -> t(R.string.wallet_history_reason_grades_ignored)
     else -> reason
 }
+
+/** Why the identity was penalized, as the summary names it; null when the node does not know. */
+fun penaltyText(reason: String): String? = when (reason) {
+    "", "Unknown" -> null
+    "NoQualifiedFlips" -> t(R.string.wallet_history_penalty_no_qualified)
+    "QualifiedByNone" -> t(R.string.wallet_history_penalty_by_none)
+    "WrongWords" -> t(R.string.wallet_history_penalty_wrong_words)
+    else -> reason
+}
+
+/**
+ * What the ceremonies listed add up to, each number only over those the node knows it for: [validated] of [known]
+ * results, the short answers' [points] of [flips] over [scored] ceremonies, and the rewards [earned] and [missed] over
+ * the [reports] recorded ([missed] null when no report gives one, and only a part of the losses when [missedMore]);
+ * [toPool] is the part of [earned] that went to a pool instead of the identity.
+ */
+data class CeremonySummary(
+    val validated: Int,
+    val known: Int,
+    val points: Double,
+    val flips: Int,
+    val scored: Int,
+    val earned: BigDecimal,
+    val missed: BigDecimal?,
+    val reports: Int,
+    val missedMore: Boolean = false,
+    val toPool: BigDecimal = BigDecimal.ZERO,
+)
+
+/** The [CeremonySummary] of [rows]; a ceremony that failed for everyone, or before which there was no identity, is no result. */
+fun ceremonySummary(rows: List<CeremonyRow>): CeremonySummary {
+    val results = rows.filter { it.outcome == CeremonyOutcome.Validated || it.outcome == CeremonyOutcome.NotValidated }
+    val scores = rows.mapNotNull { it.score }
+    val reports = rows.mapNotNull { it.report }.filter { it.participated }
+    val missed = reports.flatMap { it.rewards }.mapNotNull { it.missed }
+    return CeremonySummary(
+        validated = results.count { it.outcome == CeremonyOutcome.Validated },
+        known = results.size,
+        points = scores.sumOf { it.first },
+        flips = scores.sumOf { it.second },
+        scored = scores.size,
+        earned = reports.fold(BigDecimal.ZERO) { sum, r -> sum + r.earned },
+        missed = if (missed.isEmpty()) null else missed.fold(BigDecimal.ZERO, BigDecimal::add),
+        reports = reports.size,
+        missedMore = reports.any { it.missedMore },
+        toPool = reports.fold(BigDecimal.ZERO) { sum, r -> sum + r.delegated },
+    )
+}
+
+/** How long to wait before asking again a node that is still finding its past validations: twice as long each time, up to a minute; from the start when it [found] more. */
+fun nextWait(wait: Long, found: Boolean): Long = if (found) FIRST_WAIT else minOf(wait * 2, LONGEST_WAIT)
+
+const val FIRST_WAIT = 5_000L
+private const val LONGEST_WAIT = 60_000L
