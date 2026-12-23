@@ -247,7 +247,7 @@ private fun MainScreen(showActivity: Int, showNode: Int, showIdentity: Int, show
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 PageFade(page, modifier.fillMaxSize()) {
                     Covered(page != AppPage.Social) {
-                        SocialHome(node, social, ads.ads, setSync, onMenu = { focus.clearFocus(); scope.launch { menu.open() } }, onPage = ::show)
+                        SocialHome(node, social, keep, shown = onSocial, ads.ads, setSync, onMenu = { focus.clearFocus(); scope.launch { menu.open() } }, onPage = ::show)
                     }
                     if (page != AppPage.Social) {
                         AppPageView(page, node, social, ads.ads, keep, setSync, onReading = { socialInfo = true }, onPage = ::show)
@@ -287,7 +287,7 @@ private fun Covered(covered: Boolean, content: @Composable () -> Unit) {
 
 /** Social with the app's title row over it: the node's dot, the menu, and one strip while something needs the person ([titleNotice]). */
 @Composable
-private fun SocialHome(node: NodeModel, social: SocialModel, ads: List<ChainAd>, setSync: (Boolean) -> Unit, onMenu: () -> Unit, onPage: (AppPage) -> Unit) {
+private fun SocialHome(node: NodeModel, social: SocialModel, keep: PageKeep, shown: Boolean, ads: List<ChainAd>, setSync: (Boolean) -> Unit, onMenu: () -> Unit, onPage: (AppPage) -> Unit) {
     var guideShown by remember { mutableStateOf(false) }
     val state = node.state
     // A conversation, a thread or the editor keeps its room: the flips to make are told over the lists only.
@@ -326,10 +326,16 @@ private fun SocialHome(node: NodeModel, social: SocialModel, ads: List<ChainAd>,
     val stepSince = remember(step) { SystemClock.elapsedRealtime() }
     val stepMs = SystemClock.elapsedRealtime() - stepSince
     val guide = syncGuide(guideInput, stepMs)
+    val ready = state.status?.takeUnless { it.accountPending }
+    ready?.let { key(it.address) { InviteReads(it, social, keep.invites(it.address), watched = shown && social.view == SocialView.Contacts) } }
     CompositionLocalProvider(LocalOpenIdentity provides { onPage(AppPage.Identity) }) {
         SocialScreen(
             social, ads, titleBar, Modifier.fillMaxSize(),
             myTask = quota?.let { { FlipsDueCard(it) } },
+            contacts = { place ->
+                if (ready == null) EmptyNote(t(R.string.contact_after_sync))
+                else key(ready.address) { ContactsView(ready, social, keep.invites(ready.address), keep.scope, shown, onChanged = { keep.scope.launch { node.refresh() } }, place) }
+            },
             guide = {
                 DisposableEffect(Unit) {
                     guideShown = true
@@ -366,13 +372,9 @@ private fun AppPageView(
     ) {
         when (page) {
             AppPage.Social -> Unit
-            AppPage.Identity -> IdentityPage(node, social, keep, setSync, onPage)
+            AppPage.Identity -> IdentityPage(node, social, keep, setSync, onContacts = { onPage(AppPage.Social); social.showContacts() })
             AppPage.Wallet -> WalletPage(node, social, keep, setSync)
             AppPage.Node -> NodePage(node, keep, setSync, onReading, onPage)
-            AppPage.Invitations -> PageCard {
-                if (ready == null) Text(t(R.string.menu_after_sync), style = MaterialTheme.typography.bodyMedium)
-                else key(ready.address) { InvitationsSection(ready, social.people, keep.invites(ready.address), keep.scope) { keep.scope.launch { node.refresh() } } }
-            }
             AppPage.Advanced -> AdvancedSettings(
                 node.state,
                 delegation = { DelegationSection(it, keep.mining(it.address)) },
@@ -392,7 +394,6 @@ private val AppPage.title: String
         AppPage.Identity -> t(R.string.profile_identity)
         AppPage.Wallet -> t(R.string.wallet_title)
         AppPage.Node -> t(R.string.node_tab_node)
-        AppPage.Invitations -> t(R.string.wallet_invite_invitations)
         AppPage.Advanced -> t(R.string.node_advanced_settings)
     }
 

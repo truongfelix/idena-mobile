@@ -38,11 +38,12 @@
     <string name="socialb_remove_name">Retirer le nom</string>
     <string name="socialb_save">Enregistrer</string>
     <string name="socialb_notifications">Notifications</string>
-    <string name="socialb_notifications_note">Vous êtes prévenu de chaque nouveau j\'aime, commentaire ou pourboire sur vos publications, pour les types sélectionnés. Tous sont listés ici.\n\nMessages : quand l\'application est fermée, une notification par discussion avec de nouveaux messages, jamais pour une discussion masquée.</string>
+    <string name="socialb_notifications_note">Vous êtes prévenu de chaque nouveau j\'aime, commentaire ou pourboire sur vos publications, et de chaque texte avec @ et votre nom ou adresse, pour les types sélectionnés. Tous sont listés ici.\n\nMessages : quand l\'application est fermée, une notification par discussion avec de nouveaux messages, jamais pour une discussion masquée.</string>
     <string name="socialb_no_activity">Aucun j\'aime, réponse ou pourboire sur vos publications pour l\'instant.</string>
     <string name="socialb_activity_liked">"%1$s a aimé votre publication  ·  %2$s"</string>
     <string name="socialb_activity_replied">"%1$s a répondu à votre publication  ·  %2$s"</string>
     <string name="socialb_activity_commented">"%1$s a commenté votre publication  ·  %2$s"</string>
+    <string name="socialb_activity_mentioned">"%1$s vous a mentionné  ·  %2$s"</string>
     <string name="socialb_activity_tipped">"%1$s vous a donné un pourboire de %3$s iDNA pour votre publication  ·  %2$s"</string>
     <string name="socialb_new">Nouveau</string>
     <string name="socialb_offer_vouch">%1$s propose de se porter garant de vous.</string>
@@ -151,13 +152,18 @@
         <item quantity="many">%1$d publications masquées et sujets bloqués</item>
     </plurals>
     <string name="socialb_imported">Importé : %1$s, modifiées : %2$d ; ajoutés aussi : %3$s, %4$s et %5$s.</string>
+    <plurals name="socialb_n_saved_posts">
+        <item quantity="one">%1$d publication enregistrée ajoutée.</item>
+        <item quantity="other">%1$d publications enregistrées ajoutées.</item>
+        <item quantity="many">%1$d publications enregistrées ajoutées.</item>
+    </plurals>
     <string name="socialb_export_failed">Échec de l\'export : %1$s</string>
     <string name="socialb_import_failed">Échec de l\'import : %1$s</string>
     <string name="socialb_lists_title">Vos noms, abonnements, blocages et éléments masqués</string>
     <string name="socialb_export">Exporter</string>
     <string name="socialb_import">Importer</string>
     <string name="socialb_lists_note">Enregistrez ces listes dans un fichier, ou déplacez-les vers un autre téléphone. Quiconque reçoit le fichier les voit.</string>
-    <string name="socialb_lists_note_more">Le fichier contient les noms que vous avez donnés, les personnes et les sujets que vous suivez, les comptes en sourdine, les comptes et sujets bloqués, et les mots et publications masqués.\n\nUne importation ajoute à ces listes ; rien n\'est retiré.</string>
+    <string name="socialb_lists_note_more">Le fichier contient les noms que vous avez donnés, les personnes et les sujets que vous suivez, les comptes en sourdine, les comptes et sujets bloqués, les mots et publications masqués, et vos publications enregistrées.\n\nUne importation ajoute à ces listes ; rien n\'est retiré.</string>
     <string name="socialb_nothing_here">Rien ici pour l\'instant.</string>
     <string name="socialb_message_button">Message</string>
     <string name="socialb_title_you">%1$s (vous)</string>
@@ -190,7 +196,6 @@
     <string name="profile_my_flips">Mes flips</string>
     <string name="profile_practice_validation">Validation d\'entraînement</string>
     <string name="profile_history">Validations passées</string>
-    <string name="profile_my_ads">Mes annonces</string>
     <string name="profile_validation_now">Validation · en cours</string>
     <string name="profile_next_validation">Prochaine validation</string>
     <string name="profile_date">Date</string>
@@ -206,7 +211,6 @@
         <item quantity="many">Faites encore %1$d flips avant le tirage des flips, 5 minutes avant la validation ; sinon l\'identité devient %2$s.</item>
     </plurals>
     <string name="profile_make_flip">Faire un flip</string>
-    <string name="profile_oracle_votings">Votes oracle</string>
     <string name="profile_list_trusted_by">A la confiance de</string>
     <string name="profile_list_trusts_given">Confiances données</string>
     <string name="profile_list_members">Membres</string>

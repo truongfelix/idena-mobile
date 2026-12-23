@@ -137,10 +137,10 @@ private fun withoutBlocked(post: SocialPost, blocked: Set<String>, me: String?):
 fun feedPosts(posts: List<SocialPost>, hiding: Hiding, me: String?): List<SocialPost> =
     if (hiding.muted.isEmpty() && hiding.pictures != PicturesMode.Hide) posts else posts.filterNot { hiding.leavesFeeds(it, me) }
 
-/** [items] without those made by a blocked account, nor answers hidden ([Hiding.hidesText]). */
+/** [items] without those made by a blocked account, in its thread or in a blocked topic (a mention), nor answers hidden ([Hiding.hidesText]). */
 fun visibleActivity(items: List<ActivityItem>, hiding: Hiding, me: String?): List<ActivityItem> =
     if (hiding.isEmpty) items
-    else items.filter { it.actor !in hiding.blocked && it.answer?.let { answer -> hiding.hidesText(answer, me) } != true }
+    else items.filter { it.actor !in hiding.blocked && it.threadAuthor !in hiding.blocked && it.topic !in hiding.topics && it.answer?.let { answer -> hiding.hidesText(answer, me) } != true }
 
 /**
  * The thread of post [id] as shown when opened: from the whole [feed], since a post hidden, with a hidden word or in a

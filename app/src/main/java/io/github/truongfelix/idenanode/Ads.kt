@@ -142,6 +142,8 @@ fun adLink(url: String): String? =
  * (`https://bank.com"@evil.com`), so only punctuation may, and it is kept only after a path, where it cannot change the site.
  */
 fun adWebLink(link: String): WebLink? {
+    // An ad gives its whole address, "https://" included.
+    if (!link.startsWith("http://", ignoreCase = true) && !link.startsWith("https://", ignoreCase = true)) return null
     val found = webLinks(link).firstOrNull { it.start == 0 } ?: return null
     val rest = link.substring(found.end)
     if (!rest.all { it in ".,;:!?'*…»”’)]}" }) return null

@@ -203,7 +203,7 @@ fun ListsBackup(model: SocialModel) {
                         tp(R.plurals.socialb_n_topics, result.topicsAdded, result.topicsAdded),
                         tp(R.plurals.socialb_n_hidden_words, result.wordsAdded, result.wordsAdded),
                         tp(R.plurals.socialb_n_hidden_posts_or_topics, result.othersAdded, result.othersAdded),
-                    )
+                    ) + if (result.savedAdded > 0) " " + tp(R.plurals.socialb_n_saved_posts, result.savedAdded, result.savedAdded) else ""
                 },
                 { t(R.string.socialb_import_failed, "${it.message}") },
             )

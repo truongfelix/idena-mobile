@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,10 +91,14 @@ fun Editor(model: SocialModel, draft: Draft, canPost: Boolean) {
             AppCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${displayName(it.author, model.names)}  ·  ${ago(it.time)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    PostContent(it, MaterialTheme.typography.bodyLarge, selectable = true, inThread = true)
+                    // The editor covers the pages: a profile opened from here would not be seen.
+                    CompositionLocalProvider(LocalMentions provides null) {
+                        PostContent(it, MaterialTheme.typography.bodyLarge, selectable = true, inThread = true)
+                    }
                 }
             }
         }
+        UnfinishedDraft(model.sending, draft, enabled = !picker.preparing && !voice.recording)
         OutlinedTextField(
             value = text,
             onValueChange = { model.sending.draftText = it },

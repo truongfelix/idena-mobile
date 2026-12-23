@@ -87,11 +87,20 @@ sealed interface SocialPage {
     /** The hidden words ([HiddenWordsView]). */
     data object HiddenWords : SocialPage
 
+    /** The posts saved ([SavedPostsView]). */
+    data object SavedPosts : SocialPage
+
     /** The posts hidden ([HiddenPostsView]). */
     data object HiddenPosts : SocialPage
 
     /** The topics blocked ([BlockedTopicsView]). */
     data object BlockedTopics : SocialPage
+}
+
+/** Whether [next], opened over [pages], is the thread of another post than the thread last opened there. */
+fun leavesThread(pages: List<SocialPage>, next: SocialPage): Boolean {
+    val from = pages.filterIsInstance<SocialPage.Thread>().lastOrNull() ?: return false
+    return next is SocialPage.Thread && next.postId != from.postId
 }
 
 /** What an open page keeps while another page is opened over it: its place in its list. */
@@ -105,8 +114,8 @@ class PageState {
     val collapsed = androidx.compose.runtime.mutableStateMapOf<Long, Boolean>()
 }
 
-/** The tab's lists: the feed, the identity's own profile, the activity on its posts (Notifications) and the messages. */
-enum class SocialView { Feed, Me, Activity, Messages }
+/** The tab's lists: the feed, the identity's own profile, the activity on its posts (Notifications), the messages and the people invited. */
+enum class SocialView { Feed, Me, Activity, Messages, Contacts }
 
 /** The lists of a profile, as idena.social's profile page has them. */
 enum class ProfileTab(@StringRes private val titleId: Int) {
@@ -310,9 +319,44 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         savePeople()
     }
 
+    /**
+     * Moves the names of the invitations whose person has an account to the People list ([namesToSocial]); answers [rows]
+     * without them. The invitations lose theirs once the list is saved.
+     */
+    fun moveInviteNames(rows: List<InviteRow>): List<InviteRow> {
+        val (next, moved) = namesToSocial(rows, people)
+        if (moved.isEmpty()) return rows
+        people = next
+        scope.launch(Dispatchers.IO) {
+            peopleSave.withLock {
+                runCatching {
+                    SocialStore.setPeople(context, people)
+                    InviteStore.rename(context, moved, "")
+                }
+            }
+        }
+        return rows.map { row -> if (row.sent?.txHash in moved) row.copy(sent = row.sent?.copy(name = "")) else row }
+    }
+
     /** The names, the people and the topics followed, and what is hidden, as Social's settings export them ([socialListsToJson]). */
     val lists: SocialLists
-        get() = SocialLists(people, followedTopics, hidden.words, hidden.posts, hidden.topics)
+        get() = SocialLists(people, followedTopics, hidden.words, hidden.posts, hidden.topics, savedPosts)
+
+    /** The transaction hashes of the posts saved, lowercase, the last saved last. */
+    var savedPosts by mutableStateOf(SocialStore.savedPosts(context))
+        private set
+
+    /** Saves the post, reply or comment of [hash] for later, or takes it out ([save] false). */
+    fun setPostSaved(hash: String, save: Boolean) {
+        val key = txHashOf(hash) ?: return
+        changeSaved(if (save) savedPosts - key + key else savedPosts - key)
+    }
+
+    private fun changeSaved(next: List<String>) {
+        if (next == savedPosts) return
+        savedPosts = next
+        scope.launch(Dispatchers.IO) { peopleSave.withLock { runCatching { SocialStore.setSavedPosts(context, savedPosts) } } }
+    }
 
     /** Merges an exported file's lists into these ([mergeLists]) and saves them. */
     fun importLists(imported: SocialLists): ListsImport {
@@ -324,6 +368,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         hidden.changeWords(result.lists.words)
         hidden.changePosts(result.lists.hiddenPosts)
         hidden.changeTopics(result.lists.blockedTopics)
+        changeSaved(result.lists.savedPosts)
         return result
     }
 
@@ -394,6 +439,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     val feedState = LazyListState()
     val activityState = LazyListState()
     val messagesState = LazyListState()
+    val contactsState = LazyListState()
     val myProfileState = LazyListState()
 
     /** Counts the sent actions found in a block and the pulls of a profile: its page reads the contract again at each. */
@@ -468,6 +514,14 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         if (myAddress?.let { isChatOf(key, it) } != false) open(SocialPage.Chat(key))
     }
 
+    /** Shows the people invited (the Identity page's link). */
+    fun showContacts() {
+        stacks.getValue(SocialView.Contacts).clear()
+        dropClosedPageStates()
+        sending.draft = null
+        view = SocialView.Contacts
+    }
+
     /** Shows the Activity from a notice: its list, not a page over it nor the editor (the draft's text stays). */
     fun showActivity() {
         stacks.getValue(SocialView.Activity).clear()
@@ -516,6 +570,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         SocialView.Me -> myProfileState
         SocialView.Activity -> activityState
         SocialView.Messages -> messagesState
+        SocialView.Contacts -> contactsState
     }
 
     private val viewingActivity: Boolean
@@ -540,6 +595,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     fun openTopic(name: String) = open(SocialPage.Topic(name))
 
     fun open(page: SocialPage) {
+        // A reply started in another thread would be sent there: its target goes, its text stays (as in [back]).
+        if (sending.draft?.target?.let { it != PostTarget.NEW_POST } == true && leavesThread(pages, page)) sending.draft = null
         if (pages.lastOrNull() != page) pages += page
     }
 
@@ -548,6 +605,14 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         // Already shown: the identity's own profile.
         if (pages.isEmpty() && view == SocialView.Me && lower == myAddress) return
         open(SocialPage.Profile(lower))
+    }
+
+    /** Opens the post, reply or comment whose page on the website [url] is, when it was read ([linkedPost]); else false. */
+    fun openPostLink(url: String): Boolean {
+        val id = linkedPost(url) ?: return false
+        val thread = threadOf(feed, id, hiding, myAddress) ?: return false
+        open(SocialPage.Thread(thread.id, id.takeIf { it != thread.id }))
+        return true
     }
 
     fun back() {
@@ -581,8 +646,10 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
             withContext(Dispatchers.IO) { runCatching { NodeSocialSource(rpc(context)).identityStates(unknown) }.getOrNull() }
                 ?.let { states.putAll(it) }
         }
-        // The authors, the account and the people named or followed on the phone (contacts, chats).
-        val noProfile = (authors + listOfNotNull(myAddress) + people.keys).map { it.lowercase() }.distinct().filter { it !in profiles }
+        // The authors, the account and the people named or followed on the phone (contacts, chats),
+        // and those a text calls by their address.
+        val called = withContext(Dispatchers.Default) { feed.flatMap { withReplies(it) }.flatMap { calledAddresses(it.call.message) } }
+        val noProfile = (authors + listOfNotNull(myAddress) + people.keys + called).map { it.lowercase() }.distinct().filter { it !in profiles }
         if (noProfile.isNotEmpty()) {
             withContext(Dispatchers.IO) { runCatching { NodeProfilesSource(rpc(context)).profiles(noProfile) }.getOrNull() }
                 ?.let { profiles.putAll(it) }
@@ -825,7 +892,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         if (moderation.loading) return
         refreshOffers()
         val current = moderated
-        allActivity = withContext(Dispatchers.Default) { moderatedActivity(current, me) }
+        val myName = shownNames(shownProfiles)[me]
+        allActivity = withContext(Dispatchers.Default) { moderatedActivity(current, me, myName) }
         val through = cache?.authorsHeight ?: return
         if (seenThrough == null) {
             // The first scan: what is there already is not news.

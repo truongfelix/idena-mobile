@@ -90,6 +90,10 @@
     <string name="social_tab_feed">Home</string>
     <string name="social_tab_messages">Messages</string>
     <string name="social_tab_notifications">Notifications</string>
+    <string name="social_tab_contacts">Contacts</string>
+    <string name="contact_none">No contacts yet. The people you invite to Idena show here.</string>
+    <string name="contact_no_identity">No identity now</string>
+    <string name="contact_after_sync">After the sync: the node has to be up to date first.</string>
     <string name="social_tab_profile">You</string>
     <string name="social_draft_back">The draft is back in the editor.</string>
     <string name="social_draft_not_back">The editor holds another draft, so this one was not put back.</string>
@@ -222,8 +226,6 @@
     <string name="social_reply_animation">Moving picture · %1$s</string>
     <string name="social_video_tap">A video. Tap to show it.</string>
     <string name="social_audio_tap">A sound. Tap to show it.</string>
-    <string name="social_video_open_post">A video: open the post to play it.</string>
-    <string name="social_audio_open_post">A sound: open the post to play it.</string>
     <string name="social_loading_media">Loading…</string>
     <string name="social_media_not_as_declared">This file is not the video or sound it is said to be: it is not played.</string>
     <string name="social_media_cannot_play">This phone cannot play this file.</string>
@@ -376,4 +378,20 @@
     <string name="link_title">Open this link?</string>
     <string name="link_warning">Anyone can post a link. Never type your key or your password on a site opened this way.</string>
     <string name="link_open">Open</string>
+    <string name="social_draft_unfinished">This is your unfinished draft.</string>
+    <string name="social_draft_discard">Discard it</string>
+    <string name="social_save">Save the post</string>
+    <string name="social_unsave">Remove from saved</string>
+    <string name="social_copy_link">Copy link</string>
+    <string name="social_saved_posts">Saved posts</string>
+    <string name="social_saved_note">For you alone: kept on this phone, never published.</string>
+    <string name="social_saved_none">Nothing is saved yet. To save a post, tap the bookmark under it.</string>
+    <string name="social_saved_blocked">From an account you blocked, or in its thread. Unblock it in Social settings to see it.</string>
+    <string name="social_notify_mentions">Mentions</string>
+    <string name="social_notice_mentioned">%1$s mentioned you</string>
+    <string name="social_notice_many_kinds">%1$d new: %2$s</string>
+    <plurals name="social_notice_mentions">
+        <item quantity="one">%1$d mention</item>
+        <item quantity="other">%1$d mentions</item>
+    </plurals>
 </resources>

@@ -22,7 +22,7 @@ import java.io.File
 /**
  * The activity not seen yet after reading the blocks after [base] up to the node's head (nothing is saved: the
  * app's files stay the app's): the scan read further, and the news on [me]'s posts after [seenThrough] of the
- * [notify] kinds, newest first, without what the Notifications page hides ([hiding], Community moderation's decisions).
+ * [notify] kinds ([myName]: the claimed one, for the mentions), newest first, without what the Notifications page hides ([hiding], Community moderation's decisions).
  */
 fun backgroundNews(
     base: SocialCache,
@@ -33,9 +33,10 @@ fun backgroundNews(
     hiding: Hiding = Hiding.None,
     moderation: ModerationState = ModerationState.None,
     epoch: Long? = null,
+    myName: String? = null,
 ): Pair<SocialCache, List<ActivityItem>> {
     val next = checkNewBlocks(base, source) {}
-    return next to newActivity(visibleActivity(moderatedActivity(moderatedFeed(next.feed(), moderation, epoch), me), hiding, me), seenThrough, notify)
+    return next to newActivity(visibleActivity(moderatedActivity(moderatedFeed(next.feed(), moderation, epoch), me, myName), hiding, me), seenThrough, notify)
 }
 
 /** What the notification shows after a check: [count] news, a sound when [alert]; [alertedThrough] is the newest block announced. */
@@ -151,7 +152,9 @@ object SocialBadge {
         val people = SocialStore.people(context)
         val (decisions, epoch) = moderation(context, rpc) ?: return
         val hiding = SocialStore.hiding(context, people)
-        val (next, news) = backgroundNews(base, NodeSocialSource(rpc), me, seenThrough, notify, hiding, decisions, epoch)
+        val myName = if (NotifyKind.Mentions !in notify) null
+        else runCatching { shownNames(NodeProfilesSource(rpc).profiles(listOf(me)).values)[me] }.getOrNull()
+        val (next, news) = backgroundNews(base, NodeSocialSource(rpc), me, seenThrough, notify, hiding, decisions, epoch, myName)
         scanned = next
         // A node that fails to open the messages leaves the other news as they are.
         if (NotifyKind.Messages in notify) {

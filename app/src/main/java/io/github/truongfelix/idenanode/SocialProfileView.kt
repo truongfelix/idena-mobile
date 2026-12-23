@@ -195,7 +195,7 @@ fun ProfileList(
  * What the identity's own profile adds: how many people ([people]) and topics ([topics]) it follows, a tap opening the
  * list ([onFollowing], true for the topics), and ⚙ for Social settings.
  */
-class MyProfileLinks(val people: Int, val topics: Int, val onFollowing: (topics: Boolean) -> Unit, val onSettings: () -> Unit)
+class MyProfileLinks(val people: Int, val topics: Int, val onFollowing: (topics: Boolean) -> Unit, val onSettings: () -> Unit, val onSaved: () -> Unit)
 
 /**
  * The identity of a profile, on the whole width as the usual social apps': the avatar with the full address and copy,
@@ -234,7 +234,7 @@ private fun ProfileHeader(
             Text(address, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = muted)
             CopyAddressButton(address)
             // The account's own edits and settings are in ⚙ (B-79, user 2026-10-17).
-            mine?.let { OwnProfileMenu(onEdit = onEditProfile, onName = { onName(person) }, onSettings = it.onSettings) }
+            mine?.let { OwnProfileMenu(onEdit = onEditProfile, onName = { onName(person) }, onSettings = it.onSettings, onSaved = it.onSaved) }
             if (!isMe && person.blocked) OutlinedButton(onClick = { onBlock(person.copy(blocked = false)) }) { Text(t(R.string.socialb_unblock)) }
             else if (!isMe) BlockMenu(person, onBlock, onName = { onName(person) })
         }

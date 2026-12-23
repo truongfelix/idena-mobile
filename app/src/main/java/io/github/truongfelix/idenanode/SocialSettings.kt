@@ -28,7 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 /**
- * Social settings (the ⚙ of the identity's profile): the people and topics followed, the muted and blocked accounts,
+ * Social settings (the ⚙ of the identity's profile): the people and topics followed, the posts saved, the muted and blocked accounts,
  * the hidden words and posts, the blocked topics, the hidden conversations, "Pictures in posts", and the lists'
  * export and import.
  */
@@ -38,6 +38,7 @@ fun SocialSettingsView(model: SocialModel, modifier: Modifier = Modifier) {
         SettingsLinks(
             SettingsLink(Icons.Filled.Person, t(R.string.social_people_i_follow), followedPeople(model.people).size) { model.open(SocialPage.Following(topics = false)) },
             SettingsLink(AppIcons.Tag, t(R.string.social_topics_i_follow), model.followedTopics.size) { model.open(SocialPage.Following(topics = true)) },
+            SettingsLink(AppIcons.Saved, t(R.string.social_saved_posts), model.savedPosts.size) { model.open(SocialPage.SavedPosts) },
         )
         SettingsLinks(
             SettingsLink(AppIcons.Muted, t(R.string.social_settings_muted), model.muted.size) { model.open(SocialPage.Muted) },
@@ -61,10 +62,10 @@ fun SocialSettingsView(model: SocialModel, modifier: Modifier = Modifier) {
 
 /**
  * ⚙ on the account's own profile (B-79): Edit your public profile ([onEdit], the profiles contract), Name on this
- * phone ([onName]), the Identity page ([LocalOpenIdentity]) and Social settings.
+ * phone ([onName]), the Identity page ([LocalOpenIdentity]), the posts saved and Social settings.
  */
 @Composable
-fun OwnProfileMenu(onEdit: (() -> Unit)?, onName: () -> Unit, onSettings: () -> Unit) {
+fun OwnProfileMenu(onEdit: (() -> Unit)?, onName: () -> Unit, onSettings: () -> Unit, onSaved: () -> Unit) {
     val openIdentity = LocalOpenIdentity.current
     var open by remember { mutableStateOf(false) }
     Box {
@@ -77,6 +78,7 @@ fun OwnProfileMenu(onEdit: (() -> Unit)?, onName: () -> Unit, onSettings: () -> 
             }
             DropdownMenuItem(text = { Text(t(R.string.social_name_on_phone)) }, onClick = { open = false; onName() })
             openIdentity?.let { DropdownMenuItem(text = { Text(t(R.string.social_open_identity)) }, onClick = { open = false; it() }) }
+            DropdownMenuItem(text = { Text(t(R.string.social_saved_posts)) }, onClick = { open = false; onSaved() })
             DropdownMenuItem(text = { Text(t(R.string.social_settings_title)) }, onClick = { open = false; onSettings() })
         }
     }

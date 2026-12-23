@@ -81,7 +81,7 @@ internal fun profileOf(address: String, profile: ContractProfile?): ContractProf
  * what the identity has and does, the key and the phone's lock. Without a key at its opening, the key comes first.
  */
 @Composable
-fun IdentityPage(model: NodeModel, social: SocialModel, keep: PageKeep, setSync: (Boolean) -> Unit, onPage: (AppPage) -> Unit) {
+fun IdentityPage(model: NodeModel, social: SocialModel, keep: PageKeep, setSync: (Boolean) -> Unit, onContacts: () -> Unit) {
     val context = LocalContext.current
     val state = model.state
     val ready = state.status?.takeUnless { it.accountPending }
@@ -95,7 +95,7 @@ fun IdentityPage(model: NodeModel, social: SocialModel, keep: PageKeep, setSync:
         if (it.identityState == "Undefined") PageCard { key(it.address) { ActivateCodeSection(it, keep.invites(it.address), keep.scope, changed) } }
         if (it.identityState == "Invite") PageCard { key(it.address) { AcceptInvitationSection(it, keep.invites(it.address), keep.scope, changed) } }
     }
-    IdentityLinks(ready, onPage)
+    IdentityLinks(ready, onContacts)
     if (!keyFirst) AccountKey(model, keep, setSync)
     if (state.hasKey) PageCard { PhoneLockRow() }
 }
@@ -167,7 +167,7 @@ private fun rememberContract(address: String, ready: NodeStatus): ContractProfil
 
 /** The screens behind the identity. */
 @Composable
-private fun IdentityLinks(ready: NodeStatus?, onPage: (AppPage) -> Unit) {
+private fun IdentityLinks(ready: NodeStatus?, onContacts: () -> Unit) {
     val context = LocalContext.current
     fun open(activity: Class<*>) = context.startActivity(Intent(context, activity))
     // During the validation, only its own button: no practice next to it.
@@ -179,10 +179,9 @@ private fun IdentityLinks(ready: NodeStatus?, onPage: (AppPage) -> Unit) {
             if (validating) null else ({ PageLink(AppIcons.Practice, t(R.string.profile_practice_validation)) { open(CeremonyActivity::class.java) } }),
             ready?.let { { PageLink(AppIcons.History, t(R.string.profile_history)) { HistoryActivity.open(context, HistoryTab.Ceremonies) } } },
             ready?.takeIf(::showInvitations)?.let {
-                { PageLink(AppIcons.Invite, t(R.string.wallet_invite_invitations), tp(R.plurals.wallet_invite_left, it.invites, it.invites)) { onPage(AppPage.Invitations) } }
+                { PageLink(AppIcons.People, t(R.string.social_tab_contacts), tp(R.plurals.wallet_invite_left, it.invites, it.invites)) { onContacts() } }
             },
-            account?.let { { OracleVotingsLink(it) } },
-            account?.let { { PageLink(AppIcons.Ads, t(R.string.profile_my_ads)) { open(MyAdsActivity::class.java) } } },
+            account?.let { { OraclesLink(it) } },
         ),
     )
 }
@@ -333,11 +332,11 @@ private fun ReminderSwitch() {
 }
 
 /**
- * The link to the oracle votings, with how many open votings of the identity's committees it has not voted in
+ * The link to the oracle votings and the ads, with how many open votings of the identity's committees it has not voted in
  * yet: read from the node once it is synced, each time the app comes back and every 10 minutes.
  */
 @Composable
-private fun OracleVotingsLink(status: NodeStatus) {
+private fun OraclesLink(status: NodeStatus) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var toVote by remember(status.address) { mutableStateOf<String?>(null) }
@@ -352,7 +351,7 @@ private fun OracleVotingsLink(status: NodeStatus) {
             }
         }
     }
-    PageLink(AppIcons.Votes, t(R.string.profile_oracle_votings), toVote) { context.startActivity(Intent(context, OracleVotingsActivity::class.java)) }
+    PageLink(AppIcons.Votes, t(R.string.oracles_title), toVote) { context.startActivity(Intent(context, OraclesActivity::class.java)) }
 }
 
 /** The periods in which the validation screens open: the flip lottery and both sessions. */

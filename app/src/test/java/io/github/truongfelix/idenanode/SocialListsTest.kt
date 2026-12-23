@@ -20,7 +20,7 @@ class SocialListsTest {
             setOf("scam_topic"),
         )
         val json = socialListsToJson(lists)
-        assertEquals(4, json.getInt("version"))
+        assertEquals(5, json.getInt("version"))
         assertEquals("sorted", "[\"free coins\",\"spam\"]", json.getJSONArray("hiddenWords").toString())
         assertEquals("sorted", "[\"flips\",\"idena\"]", json.getJSONArray("topics").toString())
         assertEquals(lists, socialListsFromJson(JSONObject(json.toString())))
@@ -81,6 +81,23 @@ class SocialListsTest {
     fun invalidHiddenWordsAreLeftOutOfAFile() {
         val json = JSONObject("""{"version":3,"people":[],"hiddenWords":["spam","   ","  free   coins "]}""")
         assertEquals(setOf("spam", "free coins"), socialListsFromJson(json)!!.words)
+    }
+
+    @Test
+    fun theSavedPostsKeepTheirOrderAndAnImportAddsToThem() {
+        fun hash(digits: String) = "0x" + digits.repeat(32)
+        val current = SocialLists(emptyMap(), emptySet(), savedPosts = listOf(hash("cc"), hash("aa")))
+        val json = socialListsToJson(current)
+        assertEquals("""["${hash("cc")}","${hash("aa")}"]""", json.getJSONArray("savedPosts").toString())
+        assertEquals(current, socialListsFromJson(JSONObject(json.toString())))
+        val file = socialListsFromJson(JSONObject("""{"version":5,"people":[],"savedPosts":["${hash("BB")}","0x12",7,"${hash("aa")}","${hash("bb")}"]}"""))!!
+        assertEquals("valid ones, lowercase, each once", listOf(hash("bb"), hash("aa")), file.savedPosts)
+        val result = mergeLists(current, file)
+        assertEquals(listOf(hash("cc"), hash("aa"), hash("bb")), result.lists.savedPosts)
+        assertEquals(1, result.savedAdded)
+        // A file of an older version removes none.
+        val old = socialListsFromJson(JSONObject("""{"version":4,"people":[]}"""))!!
+        assertEquals(current.savedPosts, mergeLists(current, old).lists.savedPosts)
     }
 
     @Test

@@ -392,6 +392,16 @@ object SocialStore {
         hiddenPostsFile(context).writeText(hashes.sorted().joinToString("\n"))
     }
 
+    private fun savedPostsFile(context: Context) = File(dir(context), "saved_posts")
+
+    /** The transaction hashes of the posts saved, lowercase, in the order saved. */
+    fun savedPosts(context: Context): List<String> =
+        runCatching { savedPostsFile(context).readLines() }.getOrDefault(emptyList()).mapNotNull(::txHashOf).distinct()
+
+    fun setSavedPosts(context: Context, hashes: List<String>) {
+        savedPostsFile(context).writeText(hashes.joinToString("\n"))
+    }
+
     private fun blockedTopicsFile(context: Context) = File(dir(context), "topics_blocked")
 
     /** The topics blocked ([Hiding.topics]): one name per line. */

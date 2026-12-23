@@ -74,7 +74,7 @@ fun ActivityList(model: SocialModel, modifier: Modifier, onOpen: (ActivityItem) 
         items(model.offersToMe, key = { "offer:${it.address}" }) { offer -> OfferCard(offer.address, onProfile = model::openProfile) }
         if (items.isEmpty() && model.firstLoad) item { ActivityPlaceholder() }
         else if (items.isEmpty()) item { Text(t(R.string.socialb_no_activity), style = MaterialTheme.typography.bodyMedium) }
-        items(items, key = { "${it.kind}:${it.height}:${it.index}:${it.what.hash}" }) { item ->
+        items(items, key = { "${it.kind}:${it.height}:${it.index}:${(it.what ?: it.answer)?.hash}" }) { item ->
             ActivityCard(item, isNew = newAfter != null && item.height > newAfter, onProfile = model::openProfile) { onOpen(item) }
         }
     }
@@ -89,6 +89,7 @@ private fun ActivityCard(item: ActivityItem, isNew: Boolean, onProfile: (String)
         ActivityKind.Reply -> t(R.string.socialb_activity_replied, ADDRESS_MARK, ago(item.time))
         ActivityKind.Comment -> t(R.string.socialb_activity_commented, ADDRESS_MARK, ago(item.time))
         ActivityKind.Tip -> t(R.string.socialb_activity_tipped, ADDRESS_MARK, ago(item.time), "${item.amount?.let(::tipText)}")
+        ActivityKind.Mention -> t(R.string.socialb_activity_mentioned, ADDRESS_MARK, ago(item.time))
     }
     AppCard(Modifier.fillMaxWidth(), onClick = onOpen) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -106,9 +107,9 @@ private fun ActivityCard(item: ActivityItem, isNew: Boolean, onProfile: (String)
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            PostContent(item.what, MaterialTheme.typography.bodyMedium, maxLines = 2, showMedia = false)
+            item.what?.let { PostContent(it, MaterialTheme.typography.bodyMedium, maxLines = 2, showMedia = false) }
             item.answer?.let {
-                HorizontalDivider()
+                if (item.what != null) HorizontalDivider()
                 PostContent(it, MaterialTheme.typography.bodyLarge, maxLines = 4, showMedia = false)
             }
         }

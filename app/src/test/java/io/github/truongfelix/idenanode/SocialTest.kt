@@ -214,7 +214,7 @@ class SocialTest {
             items.map { it.kind to it.actor },
         )
         assertEquals("the tip on my reply", BigDecimal("2"), items[0].amount)
-        assertEquals("my reply was tipped", "my reply to b", items[0].what.message)
+        assertEquals("my reply was tipped", "my reply to b", items[0].what!!.message)
         assertEquals("every item opens post 1's thread", setOf(1L), items.map { it.threadId }.toSet())
         assertEquals("at the answer, or at what was liked or tipped", listOf(5L, 8L, 6L, 1L, 2L), items.map { it.focusId })
     }
@@ -298,6 +298,30 @@ class SocialTest {
         assertEquals("post 2 was tipped last, post 1 commented on before", listOf(2L, 5L, 1L), sortFeed(feed, FeedSort.Activity).map { it.id })
         assertEquals(400L, lastActivityHeight(feed.first { it.id == 1L }))
         assertTrue(sortFeed(emptyList(), FeedSort.Activity).isEmpty())
+    }
+
+    @Test
+    fun aMentionIsAnothersPostWithTheClaimedNameOrTheAddress() {
+        val me = "0x" + "a1".repeat(20)
+        val posts = listOf(
+            post("p1", me, "mine", 100),
+            post("p2", b, "thanks @Alice!", 110, channel = "r/idena"),
+            post("p3", b, "@alice agreed", 120, replyTo = "1"),
+            post("p4", me, "I am @alice", 130),
+            post("p5", c, "not @alice_2 nor me@alice nor $me", 140),
+            post("p6", c, "and @${me.uppercase().replace("0X", "0x")}", 150, replyTo = "2"),
+        )
+        val feed = socialFeed(posts, posts.mapIndexed { i, p -> (i + 1).toLong() to p.author }.toMap())
+        val items = socialActivity(feed, me, "@alice")
+        assertEquals(listOf(ActivityKind.Mention to 150L, ActivityKind.Reply to 120L, ActivityKind.Mention to 110L), items.map { it.kind to it.height })
+        assertEquals("by the address alone", listOf(150L, 120L), socialActivity(feed, me).map { it.height })
+        assertEquals("an answer too", 3, newActivity(items, 100, setOf(NotifyKind.Mentions)).size)
+        assertEquals(listOf(120L), newActivity(items, 100, setOf(NotifyKind.Comments)).map { it.height })
+        assertEquals(listOf(120L), visibleActivity(items, Hiding(topics = setOf("idena")), me).map { it.height })
+        assertEquals("in a blocked account's thread", emptyList<ActivityItem>(), visibleActivity(items, Hiding(blocked = setOf(b)), me))
+        val short = { address: String -> address.take(6) }
+        assertEquals("0xcccc mentioned you", noticeText(items.take(1), short))
+        assertEquals("3 new: 1 reply, 2 mentions", noticeText(items, short))
     }
 
     private fun activity(kind: ActivityKind, actor: String, height: Long, amount: Int? = null) =

@@ -72,16 +72,9 @@
             android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
 
-        <!-- The oracle votings of the identity's committees, and the vote. -->
+        <!-- Oracles: the oracle votings and the vote; my ads, their review votings, showing them. -->
         <activity
-            android:name=".OracleVotingsActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
-
-        <!-- My ads: drafts, their review votings, showing them. -->
-        <activity
-            android:name=".MyAdsActivity"
+            android:name=".OraclesActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />

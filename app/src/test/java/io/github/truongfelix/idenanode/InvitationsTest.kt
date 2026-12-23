@@ -126,4 +126,68 @@ class InvitationsTest {
         assertEquals("The node refused the invitation: no invites", inviteFailureText(RpcError("no invites"), withCode = true))
         assertEquals(SendNotMade().message, inviteFailureText(SendNotMade(), withCode = true))
     }
+
+    @Test
+    fun whoJoinedStaysAContactAfterTheEpoch() {
+        val a = "0xaaaa000000000000000000000000000000000001"
+        val b = "0xbbbb000000000000000000000000000000000002"
+        val joined = SentInvite("", "0x1111000000000000000000000000000000000003", code, "0xt1", 229, 1, account = a)
+        val again = joined.copy(txHash = "0xt0", epoch = 228, sentAt = 0)
+        val never = SentInvite("Eve", "0x2222000000000000000000000000000000000004", code, "0xt2", 229, 2)
+        val now = SentInvite("Bob", b, null, "0xt3", 230, 3)
+        val kept = parseSentInvites(sentInvitesJson(listOf(again, joined, never, now)), 230)
+        assertEquals("the code of an epoch before is of no use", listOf(again.copy(code = null), joined.copy(code = null), now), kept)
+        val rows = inviteRows(kept, emptyList(), mapOf(a to "Newbie", b to "Invite"), setOf("0xt3"), 230)
+        assertEquals("each person once", listOf(b, a), rows.map { it.address })
+        assertEquals(listOf(false, true), rows.map { it.past })
+        assertEquals(identityStateText("Newbie"), inviteStatus(rows[1]))
+        assertEquals("No identity now", inviteStatus(rows[1].copy(state = "Undefined")))
+    }
+
+    @Test
+    fun aNameMovesToSocialOnceThePersonHasAnAccount() {
+        val a = "0xaaaa000000000000000000000000000000000001"
+        val b = "0xbbbb000000000000000000000000000000000002"
+        val receiver = "0x1111000000000000000000000000000000000003"
+        val byCode = SentInvite("Alice", receiver, code, "0xt1", 230, 1)
+        val byAddress = SentInvite("Bob", b, null, "0xt2", 230, 2)
+        val waiting = InviteRow(byCode, receiver, "Invite", pending = false)
+        val accepted = InviteRow(byCode, a, "Candidate", pending = false)
+        assertEquals(null, waiting.account)
+        assertEquals("a code taken back is nobody's account", null, waiting.copy(state = "Killed").account)
+        assertEquals(a, accepted.account)
+        assertEquals(null, InviteRow(byAddress, b, "Invite", pending = false).account)
+        assertEquals(b, InviteRow(byAddress, b, "Candidate", pending = false).account)
+
+        assertEquals(emptyMap<String, Person>() to emptySet<String>(), namesToSocial(listOf(waiting), emptyMap()))
+        val (people, moved) = namesToSocial(listOf(accepted, InviteRow(byAddress, b, "Newbie", pending = false)), mapOf(b to Person(b, "Robert", following = true)))
+        assertEquals(mapOf(a to Person(a, "Alice"), b to Person(b, "Robert", following = true)), people)
+        assertEquals("also the one named in Social: that name stays", setOf("0xt1", "0xt2"), moved)
+        assertEquals("Alice", givenName(waiting, emptyMap()))
+        assertEquals("Robert", givenName(InviteRow(byAddress, b, "Newbie", pending = false), people))
+    }
+
+    @Test
+    fun anInviteeOfAnEpochBeforeIsStillThisPhonesContact() {
+        val a = "0xaaaa000000000000000000000000000000000001"
+        val joined = SentInvite("", "0x1111000000000000000000000000000000000003", null, "0xt1", 229, 1, account = a)
+        // The node keeps an invitee until it is Verified.
+        val row = inviteRows(listOf(joined), listOf(Invitee("0xt1", a)), mapOf(a to "Newbie"), emptySet(), 230).single()
+        assertEquals(joined, row.sent)
+        assertTrue(row.past)
+    }
+
+    @Test
+    fun anAcceptedInvitationThenCancelledKeepsItsAccount() {
+        val a = "0xaaaa000000000000000000000000000000000001"
+        val taken = SentInvite("", "0x1111000000000000000000000000000000000003", code, "0xt1", 230, 1, account = a)
+        val row = inviteRows(listOf(taken), emptyList(), mapOf(a to "Undefined"), setOf("0xt1"), 230).single()
+        assertEquals(a to a, row.address to row.account)
+        // Invited again: the first row has neither the state nor the Cancel of the second.
+        val again = taken.copy(txHash = "0xt2", sentAt = 2)
+        val rows = inviteRows(listOf(taken, again), listOf(Invitee("0xt2", a)), mapOf(a to "Candidate"), setOf("0xt1", "0xt2"), 230)
+        assertEquals(listOf("0xt2" to "Candidate", "0xt1" to null), rows.map { it.sent?.txHash to it.state })
+        assertEquals(listOf(true, false), rows.map { canCancelInvite(it.state, "None") })
+        assertEquals("cancelled", t(R.string.wallet_invite_status_cancelled), inviteStatus(rows[1]))
+    }
 }
