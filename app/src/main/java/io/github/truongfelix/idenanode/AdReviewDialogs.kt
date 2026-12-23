@@ -59,6 +59,7 @@ fun ReviewDialog(ad: MyAd, me: String, form: AdDialogForm, onClose: () -> Unit) 
                         OutlinedTextField(
                             value = feeText,
                             onValueChange = { form["fee"] = it.trim(); error = null },
+                            enabled = busy == null,
                             label = { Text(t(R.string.ads_review_fee_field)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -127,9 +128,12 @@ private fun checkReview(context: Context, me: String, draft: AdDraft, fee: BigDe
 internal suspend fun sendReview(context: Context, me: String, draft: AdDraft, plan: ReviewPlan, status: (String) -> Unit): PublishOutcome {
     val stored = withContext(Dispatchers.IO) {
         runCatching {
+            // The list it was sent from may be older than its voting, whose name it would lose.
+            adStore(context).forReview(draft.id)
+            myAdsNode(context).stillUses(me)
             // The storage has its own fee: not paid again for a voting that is not sent again.
             if (VotingOwnerNode(rpc(context)).firstTry(me, plan.publish) == null) myAdsNode(context).storeAd(plan)
-            adStore(context).save(draft.copy(cid = plan.cid))
+            adStore(context).keepCid(draft.id, plan.cid)
         }
     }
     stored.exceptionOrNull()?.let { return PublishOutcome(null, sendFailureText(it) { reason -> t(R.string.ads_not_sent_to_review, reason) }) }
@@ -181,6 +185,7 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
                     OutlinedTextField(
                         value = feeText,
                         onValueChange = { feeText = it.trim(); error = null },
+                        enabled = busy == null,
                         label = { Text(t(R.string.ads_review_fee_field)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -220,6 +225,7 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
                         AdSends.start(ad, t(R.string.ads_starting_review)) {
                             withContext(Dispatchers.IO) {
                                 runCatching {
+                                    myAdsNode(app).stillUses(me)
                                     val hash = VotingOwnerNode(rpc(app)).send(VotingAction.Launch, me, ready.voting, ready.amount, ready.cost)
                                     waitForBlock(NodeTxLookup(app), hash).also {
                                         if (it != null && it.error == null) runCatching { VotingFunds.remove(app, ad.contract) }

@@ -67,6 +67,8 @@ private fun ShowDialog(ad: MyAd, me: String, balance: BigDecimal?, burnOnly: Boo
         burns = withContext(Dispatchers.IO) { runCatching { myAdsNode(context).approvedBurns(ad.cid) } }
     }
     val ready = plan
+    // Nothing is written while a plan is made of it.
+    val writable = busy == null
     AppDialog(
         onDismissRequest = { if (busy == null) onClose() },
         properties = DialogProperties(dismissOnClickOutside = false),
@@ -74,23 +76,24 @@ private fun ShowDialog(ad: MyAd, me: String, balance: BigDecimal?, burnOnly: Boo
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (ready != null) {
-                    Text(showConfirmText(ad.title, target, ready.amount, ready.profile != null, ready.fees))
+                    Text(showConfirmText(ad.title, ready.target, ready.amount, ready.profile != null, ready.fees))
                 } else {
                     if (burnOnly) {
                         Text(t(R.string.ads_shown_to, ad.title, audiencePhrase(target)))
                     } else {
                         Text(t(R.string.ads_who_sees_it), style = MaterialTheme.typography.titleSmall)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Choice(t(R.string.ads_language), language, listOf("" to t(R.string.ads_any_language)) + AD_LANGUAGES.map { it to languageName(it) }) { form["language"] = it }
-                            Choice(t(R.string.ads_os), os, listOf("" to t(R.string.ads_any_os)) + AD_OSES) { form["os"] = it }
+                            Choice(t(R.string.ads_language), language, listOf("" to t(R.string.ads_any_language)) + AD_LANGUAGES.map { it to languageName(it) }, writable) { form["language"] = it }
+                            Choice(t(R.string.ads_os), os, listOf("" to t(R.string.ads_any_os)) + AD_OSES, writable) { form["os"] = it }
                         }
-                        NumberField(t(R.string.ads_min_age), ageText) { form["age"] = it }
-                        NumberField(t(R.string.ads_min_stake), stakeText) { form["stake"] = it }
+                        NumberField(t(R.string.ads_min_age), ageText, writable) { form["age"] = it }
+                        NumberField(t(R.string.ads_min_stake), stakeText, writable) { form["stake"] = it }
                         QuietText(t(R.string.ads_audience_help), style = MaterialTheme.typography.bodySmall)
                     }
                     OutlinedTextField(
                         value = amountText,
                         onValueChange = { form["amount"] = it.trim(); error = null },
+                        enabled = writable,
                         label = { Text(t(R.string.ads_burn_field)) },
                         supportingText = balance?.let { ({ Text(t(R.string.ads_balance, idna(it.toPlainString()))) }) },
                         singleLine = true,
@@ -103,7 +106,7 @@ private fun ShowDialog(ad: MyAd, me: String, balance: BigDecimal?, burnOnly: Boo
                         read.isFailure -> ErrorNote(t(R.string.ads_other_ads_not_read, read.exceptionOrNull()?.message.toString())) { reads++ }
                         else -> {
                             val help = remember(read, target) { BurnHelp(read.getOrThrow(), me, ad.cid, target) }
-                            BurnHelpLines(help, parseIdna(amountText)) { form["amount"] = it.toPlainString(); error = null }
+                            BurnHelpLines(help, parseIdna(amountText), writable) { form["amount"] = it.toPlainString(); error = null }
                         }
                     }
                     QuietText(t(R.string.ads_burn_help, MAX_ADS), style = MaterialTheme.typography.bodySmall)
@@ -134,10 +137,8 @@ private fun ShowDialog(ad: MyAd, me: String, balance: BigDecimal?, burnOnly: Boo
                         if (busy != null) return@ask
                         val app = context.applicationContext
                         AdSends.start(ad, if (ready.profile != null) t(R.string.ads_burning_with_profile) else t(R.string.ads_burning)) {
-                            withContext(Dispatchers.IO) { runCatching { waitForBlock(NodeTxLookup(app), myAdsNode(app).sendShow(me, ready)) } }.fold(
-                                onSuccess = { block ->
-                                    if (block == null) t(R.string.ads_not_burnt, NOT_SENT) else t(R.string.ads_shown_for_day, ad.title, idna(ready.amount.toPlainString()))
-                                },
+                            withContext(Dispatchers.IO) { runCatching { showResult(ad.title, ready.amount, myAdsNode(app).sendShow(me, ready)) { waitForBlock(NodeTxLookup(app), it) } } }.fold(
+                                onSuccess = { it },
                                 onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_sent, it) } },
                             )
                         }
@@ -152,19 +153,19 @@ private fun ShowDialog(ad: MyAd, me: String, balance: BigDecimal?, burnOnly: Boo
 
 /**
  * What a burn gets against the other ads ([help]): how many compete, amounts that rank the ad (a tap writes one in the
- * field, none is chosen beforehand), and the place [amount] would give.
+ * field unless not [enabled], none is chosen beforehand), and the place [amount] would give.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun BurnHelpLines(help: BurnHelp, amount: BigDecimal?, onPick: (BigDecimal) -> Unit) {
+internal fun BurnHelpLines(help: BurnHelp, amount: BigDecimal?, enabled: Boolean = true, onPick: (BigDecimal) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(competitionText(help.competition), style = MaterialTheme.typography.bodyMedium)
         if (help.already.signum() > 0) QuietText(t(R.string.ads_already_burnt, idna(help.already.toPlainString())), style = MaterialTheme.typography.bodySmall)
         val first = help.toRank(1)
         val shown = help.toRank(MAX_ADS)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            first?.let { Pill(t(R.string.ads_burn_for_first, exactIdna(it)), enabled = true) { onPick(it) } }
-            shown?.takeIf { it != first }?.let { Pill(t(R.string.ads_burn_for_shown, MAX_ADS, exactIdna(it)), enabled = true) { onPick(it) } }
+            first?.let { Pill(t(R.string.ads_burn_for_first, exactIdna(it)), enabled) { onPick(it) } }
+            shown?.takeIf { it != first }?.let { Pill(t(R.string.ads_burn_for_shown, MAX_ADS, exactIdna(it)), enabled) { onPick(it) } }
         }
         if (help.competition.ads in 1 until MAX_ADS) QuietText(t(R.string.ads_any_burn_shows, MAX_ADS), style = MaterialTheme.typography.bodySmall)
         if (amount != null && help.competition.ads > 0) {
@@ -182,12 +183,12 @@ private fun planShow(context: Context, me: String, ad: MyAd, burnOnly: Boolean, 
 
 /** A choice among [options] (code to name), as an outlined button opening a menu. */
 @Composable
-private fun Choice(label: String, value: String, options: List<Pair<String, String>>, onPick: (String) -> Unit) {
+private fun Choice(label: String, value: String, options: List<Pair<String, String>>, enabled: Boolean, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
         Text(label, style = MaterialTheme.typography.bodySmall)
         Box {
-            MenuButton(options.firstOrNull { it.first == value }?.second ?: value) { open = true }
+            MenuButton(options.firstOrNull { it.first == value }?.second ?: value, enabled = enabled) { open = true }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { (code, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onPick(code) }) }
             }
@@ -196,10 +197,11 @@ private fun Choice(label: String, value: String, options: List<Pair<String, Stri
 }
 
 @Composable
-private fun NumberField(label: String, value: String, onChange: (String) -> Unit) {
+private fun NumberField(label: String, value: String, enabled: Boolean, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = { onChange(it.filter(Char::isDigit).take(9)) },
+        enabled = enabled,
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

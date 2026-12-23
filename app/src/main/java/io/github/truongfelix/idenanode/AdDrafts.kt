@@ -2,6 +2,7 @@ package io.github.truongfelix.idenanode
 
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -58,6 +59,16 @@ class AdDraftStore(private val root: File) {
         if (saved?.contract.isNullOrEmpty()) save(draft.copy(cid = saved?.cid.orEmpty(), contract = ""), thumb, media)
     }
 
+    /** The draft [id] as it is now, to be sent to review; throws when it was deleted or has its voting already: nothing is paid for it then. */
+    fun forReview(id: String): AdDraft = synchronized(WRITES) {
+        val saved = runCatching { load(id) }.getOrNull() ?: throw IOException(t(R.string.ads_draft_gone))
+        if (saved.contract.isNotEmpty()) throw IOException(t(R.string.ads_draft_reviewed))
+        saved
+    }
+
+    /** Keeps the [cid] the draft [id] was stored under for its review; throws as [forReview], and then writes nothing. */
+    fun keepCid(id: String, cid: String) = synchronized(WRITES) { save(forReview(id).copy(cid = cid)) }
+
     fun thumb(id: String): ByteArray? = File(dir(id), THUMB).takeIf { it.exists() }?.readBytes()
 
     fun media(id: String): ByteArray? = File(dir(id), MEDIA).takeIf { it.exists() }?.readBytes()
@@ -67,7 +78,7 @@ class AdDraftStore(private val root: File) {
     private fun write(file: File, bytes: ByteArray) {
         val next = File(file.parentFile, file.name + ".tmp")
         next.writeBytes(bytes)
-        if (!next.renameTo(file)) throw java.io.IOException("cannot save ${file.name}")
+        if (!next.renameTo(file)) throw IOException("cannot save ${file.name}")
     }
 
     companion object {

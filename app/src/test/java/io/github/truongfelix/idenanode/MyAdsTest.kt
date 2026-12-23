@@ -1,11 +1,13 @@
 package io.github.truongfelix.idenanode
 
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.math.BigDecimal
 import java.nio.file.Files
 import java.time.Instant
@@ -276,5 +278,61 @@ class MyAdsTest {
             "https://bank.com@evil.com/", "https://bank.com\"@evil.com/x", "https://bank.com<@evil.com/x", "https://bank.com\u200B.evil.com/x",
             "https://bank.com\\@evil.com/x", "https://bank.com/a\"@evil.com", "https://bank.com https://evil.com", "x https://bank.com",
         ).forEach { assertEquals(it, null, address(it)) }
+    }
+
+    @Test
+    fun aDraftGoneOrReviewedIsNotPaidFor() {
+        val store = AdDraftStore(Files.createTempDirectory("ads").toFile())
+        assertThrows(IOException::class.java) { store.forReview("a") }
+        assertThrows(IOException::class.java) { store.keepCid("a", "bafkreiad") }
+        assertEquals(emptyList<AdDraft>(), store.list())
+        store.save(AdDraft("a", "Bread"))
+        store.keepCid("a", "bafkreiad")
+        assertEquals(AdDraft("a", "Bread", cid = "bafkreiad"), store.forReview("a"))
+        store.save(AdDraft("a", "Bread", cid = "bafkreiad", contract = "0xc0"))
+        assertThrows(IOException::class.java) { store.forReview("a") }
+        assertThrows(IOException::class.java) { store.keepCid("a", "bafkreiother") }
+        assertEquals(AdDraft("a", "Bread", cid = "bafkreiad", contract = "0xc0"), store.load("a"))
+    }
+
+    @Test
+    fun aResultIsAddedToWhatIsSaid() {
+        assertEquals(null, withLines(null, listOf(null)))
+        assertEquals("Saved", withLines("Saved", listOf(null)))
+        assertEquals("Burned", withLines(null, listOf("Burned")))
+        assertEquals("Saved\nBurned\nIn review", withLines("Saved", listOf("Burned", null, "In review")))
+    }
+
+    /** What is said of [sent] when the node has only [mined] in a block, and the transactions it was asked for. */
+    private fun shown(sent: ShowSent, vararg mined: String): Pair<String, List<String>> {
+        val asked = ArrayList<String>()
+        return runBlocking {
+            showResult("Bread", BigDecimal("5"), sent) { hash ->
+                asked += hash
+                if (hash in mined) InBlock(5, null) else null
+            }
+        } to asked
+    }
+
+    @Test
+    fun aBurnThatFailsAfterTheProfilesChangeSaysBoth() {
+        assertEquals("“Bread” is shown for 24 h: 5 iDNA burned." to listOf("0xburn"), shown(ShowSent("0xchange", Result.success("0xburn")), "0xchange", "0xburn"))
+        val refused = Result.failure<String>(RpcError("insufficient funds"))
+        assertEquals("Not sent: insufficient funds" to emptyList<String>(), shown(ShowSent(null, refused)))
+        // The change's block is waited for.
+        assertEquals(
+            "The audience of “Bread” is now set in your profile, but the burn did not go out. Not sent: insufficient funds" to listOf("0xchange"),
+            shown(ShowSent("0xchange", refused), "0xchange"),
+        )
+        assertEquals(
+            "The audience of “Bread” is now set in your profile, and the burn may have gone out. " + SendUnsure().message to listOf("0xchange"),
+            shown(ShowSent("0xchange", Result.failure(SendUnsure())), "0xchange"),
+        )
+        // The node dropped the burn, or both.
+        assertEquals(
+            "The audience of “Bread” is now set in your profile, but the burn did not go out. Not burned: $NOT_SENT" to listOf("0xburn", "0xchange"),
+            shown(ShowSent("0xchange", Result.success("0xburn")), "0xchange"),
+        )
+        assertEquals("Not burned: $NOT_SENT" to listOf("0xburn", "0xchange"), shown(ShowSent("0xchange", Result.success("0xburn"))))
     }
 }

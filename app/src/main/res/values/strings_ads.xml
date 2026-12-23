@@ -92,6 +92,11 @@
     <string name="ads_burning">Burning…</string>
     <string name="ads_not_burnt">Not burned: %1$s</string>
     <string name="ads_shown_for_day">“%1$s” is shown for 24 h: %2$s burned.</string>
+    <string name="ads_audience_set_not_burnt">The audience of “%1$s” is now set in your profile, but the burn did not go out. %2$s</string>
+    <string name="ads_audience_set_burn_unsure">The audience of “%1$s” is now set in your profile, and the burn may have gone out. %2$s</string>
+    <string name="ads_other_account">the node now uses another account than the one you confirmed for.</string>
+    <string name="ads_draft_gone">this draft is no longer on this phone.</string>
+    <string name="ads_draft_reviewed">this ad already has its review voting.</string>
     <string name="ads_show_it_ellipsis">Show it…</string>
     <string name="ads_burn">Burn</string>
     <string name="ads_show_it">Show it</string>

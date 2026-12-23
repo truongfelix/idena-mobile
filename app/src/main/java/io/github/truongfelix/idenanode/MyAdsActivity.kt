@@ -81,21 +81,23 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     var reloads by rememberSaveable { mutableIntStateOf(0) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     var read by remember { mutableStateOf<Result<Pair<String, MyAds>>?>(null) }
-    var acting by remember { mutableStateOf<Pair<AdAction, MyAd>?>(null) }
+    var acting by remember { mutableStateOf<Acting?>(null) }
     // The dialog to open once the list is read, as "<action> <ad>": the form's "Send to review", or the one a rotation
     // closed. Never one that began to send.
     var asked by rememberSaveable { mutableStateOf<String?>(null) }
     // What is written in the dialog [asked] names.
     val form = rememberSaveable(saver = AdDialogForm.Saver) { AdDialogForm() }
-    // The list stays while it is read again. Its next steps wait for the new one ([reading]), unless a pull asked for it
-    // ([refreshing]): what was just sent may have changed them.
-    var reading by remember { mutableStateOf(true) }
+    // The list stays while it is read again. What was sent or written may have changed its steps: each time counts in
+    // [changes], and they stay shut until a read begun after the last one succeeds ([asOf]). A pull counts for nothing.
+    var changes by remember { mutableIntStateOf(0) }
+    var asOf by remember { mutableIntStateOf(-1) }
     var refreshing by remember { mutableStateOf(false) }
     // As last read: a dialog stays open whatever a later read gives.
     var me by remember { mutableStateOf<String?>(null) }
     var balance by remember { mutableStateOf<BigDecimal?>(null) }
     val list = rememberLazyListState()
     LaunchedEffect(reloads) {
+        val from = changes
         val now = withContext(Dispatchers.IO) {
             runCatching {
                 val node = myAdsNode(context)
@@ -103,30 +105,43 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 address to node.list(adStore(context), address)
             }
         }
-        now.onSuccess { (address, ads) -> me = address; balance = ads.balance }
+        now.onSuccess { (address, ads) ->
+            me = address
+            balance = ads.balance
+            asOf = from
+            // What the dialog shows and plans is another account's.
+            if (acting?.let { it.address != address } == true) {
+                acting = null
+                asked = null
+                form.clear()
+            }
+        }
         read = now
-        reading = false
         refreshing = false
     }
-    val load = { pulled: Boolean -> reading = true; refreshing = pulled; reloads++ }
-    LaunchedEffect(read, reading, asked) {
+    val load = { pulled: Boolean -> if (!pulled) changes++; refreshing = pulled; reloads++ }
+    // What ended ([Publications], [AdSends]), from here or before the app was stopped, and is not said yet.
+    val ended = Publications.endedAds()
+    val updating = asOf != changes || ended.isNotEmpty()
+    LaunchedEffect(read, updating, asked) {
         val wanted = asked ?: return@LaunchedEffect
-        if (reading || acting != null) return@LaunchedEffect
-        val ads = read?.getOrNull()?.second?.ads ?: return@LaunchedEffect
+        if (updating || acting != null) return@LaunchedEffect
+        val (address, mine) = read?.getOrNull() ?: return@LaunchedEffect
+        val ads = mine.ads
         val found = ads.firstOrNull { wanted == asking(mainAction(it.stage.kind).second, it) && !it.sending() }
         if (found != null) {
-            acting = mainAction(found.stage.kind).second to found
+            acting = Acting(mainAction(found.stage.kind).second, found, address)
         } else {
             asked = null
             form.clear()
         }
     }
     LaunchedEffect(Unit) { Publications.resume(context) }
-    // A send ended ([Publications], [AdSends]), from here or before the app was stopped: said once, and the list read again.
-    val ended = Publications.endedAds()
-    LaunchedEffect(ended) {
-        if (ended.isEmpty()) return@LaunchedEffect
-        ended.values.mapNotNull { it.message }.takeIf { it.isNotEmpty() }?.let { message = it.joinToString("\n") }
+    // Said once, after what the list says already, and the list read again: not under the form or a voting, where nobody sees it.
+    val listed = editing == null && votingOf == null
+    LaunchedEffect(ended, listed) {
+        if (ended.isEmpty() || !listed) return@LaunchedEffect
+        message = withLines(message, ended.values.map { it.message })
         ended.keys.forEach(Publications::seen)
         load(false)
     }
@@ -134,7 +149,7 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
         acting = null
         asked = null
         form.clear()
-        text?.let { message = it }
+        message = withLines(message, listOf(text))
         load(false)
     }
 
@@ -168,8 +183,7 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 ErrorNote(t(R.string.ads_node_no_answer, current.exceptionOrNull()?.message.toString())) { read = null; load(false) }
             }
             else -> {
-                val ads = current.getOrThrow().second
-                val updating = reading && !refreshing
+                val (readFor, ads) = current.getOrThrow()
                 Text(if (updating) t(R.string.social_scan_loading) else t(R.string.ads_balance, idna(ads.balance.toPlainString())), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ads.profileError?.let {
                     Text(t(R.string.ads_profile_unreadable, it), color = MaterialTheme.colorScheme.error)
@@ -187,7 +201,7 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                                     }
                                     else -> {
                                         form.clear()
-                                        acting = action to ad
+                                        acting = Acting(action, ad, readFor)
                                         asked = asking(action, ad).takeIf { action in REOPENED }
                                     }
                                 }
@@ -201,20 +215,23 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    val (action, ad) = acting ?: return
-    if (address == null) return
+    val open = acting ?: return
+    val ad = open.ad
     val close = { acting = null; asked = null; form.clear() }
-    when (action) {
+    when (open.action) {
         AdAction.Preview -> AdPreviewDialog(ad, close)
         AdAction.Delete -> DeleteDialog(ad, onClose = close) { reload(t(R.string.ads_deleted, ad.title)) }
-        AdAction.SendToReview -> ReviewDialog(ad, address, form, onClose = close)
-        AdAction.StartReview -> StartReviewDialog(ad, address, onClose = close)
-        AdAction.Show -> ShowAdDialog(ad, address, balance, form, onClose = close)
-        AdAction.BurnMore -> BurnMoreDialog(ad, address, balance, form, onClose = close)
-        AdAction.RemoveFromProfile -> RemoveFromProfileDialog(ad, address, onClose = close)
+        AdAction.SendToReview -> ReviewDialog(ad, open.address, form, onClose = close)
+        AdAction.StartReview -> StartReviewDialog(ad, open.address, onClose = close)
+        AdAction.Show -> ShowAdDialog(ad, open.address, balance, form, onClose = close)
+        AdAction.BurnMore -> BurnMoreDialog(ad, open.address, balance, form, onClose = close)
+        AdAction.RemoveFromProfile -> RemoveFromProfileDialog(ad, open.address, onClose = close)
         else -> close()
     }
 }
+
+/** The dialog open on the list: [action] for [ad], planned and sent from [address], the account the list was read for. */
+private class Acting(val action: AdAction, val ad: MyAd, val address: String)
 
 /** The dialogs a rotation opens again. */
 private val REOPENED = setOf(AdAction.SendToReview, AdAction.Show, AdAction.BurnMore)

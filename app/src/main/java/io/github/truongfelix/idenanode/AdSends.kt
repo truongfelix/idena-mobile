@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
+import java.math.BigDecimal
 
 /** What names an ad on this phone: its draft, else its content. */
 val MyAd.key: String get() = draft?.id ?: cid
@@ -34,6 +35,28 @@ object AdSends {
             }
         }
         return true
+    }
+}
+
+/** [said] with [more] under it, one line each; null when there is nothing to say. */
+fun withLines(said: String?, more: List<String?>): String? = (listOf(said) + more).filterNotNull().joinToString("\n").ifEmpty { null }
+
+/** What [MyAdsNode.sendShow] sent: the profile's change, when there was one to make, then the [burn] or why it did not go. */
+class ShowSent(val change: String?, val burn: Result<String>)
+
+/**
+ * Follows [sent] to its end and says what became of it. When the burn did not come through, the profile's change is
+ * waited for too: another profile planned before its block would undo it. [inBlock]: [waitForBlock] for a transaction.
+ */
+suspend fun showResult(title: String, amount: BigDecimal, sent: ShowSent, inBlock: suspend (String) -> InBlock?): String {
+    if (sent.burn.getOrNull()?.let { inBlock(it) } != null) return t(R.string.ads_shown_for_day, title, idna(amount.toPlainString()))
+    val changed = sent.change?.let { inBlock(it) } != null
+    val error = sent.burn.exceptionOrNull()
+    val why = if (error == null) t(R.string.ads_not_burnt, NOT_SENT) else sendFailureText(error) { t(R.string.ads_not_sent, it) }
+    return when {
+        !changed -> why
+        (error as? SendFailure)?.maySend == true -> t(R.string.ads_audience_set_burn_unsure, title, why)
+        else -> t(R.string.ads_audience_set_not_burnt, title, why)
     }
 }
 
