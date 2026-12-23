@@ -56,6 +56,8 @@ class LinksTest {
         val site = "idena.io.a-very-long-name.of-another.long-named.site"
         assertEquals("the site is never cut", "$site…", label("https://$site/abc"))
         assertTrue(label("https://p\u0430ypal.com/x").startsWith("xn--"))
+        val long = "https://idena.io/" + "x".repeat(200)
+        assertEquals("a text to select and copy keeps the address", long, linkLabel(webLinks(long).single(), whole = true))
     }
 
     @Test

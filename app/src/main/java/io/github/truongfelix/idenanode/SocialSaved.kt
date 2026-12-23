@@ -77,6 +77,11 @@ fun SavedPostsView(model: SocialModel, listState: LazyListState, modifier: Modif
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // Until moderation's first read ends nothing is known to be hidden or not.
+        if (model.moderation.loading && model.savedPosts.isNotEmpty()) {
+            item { EmptyNote(t(R.string.social_scan_loading)) }
+            return@LazyColumn
+        }
         if (entries.isEmpty()) item { EmptyNote(t(R.string.social_saved_none)) }
         items(entries, key = { it.hash }) { entry ->
             Column {

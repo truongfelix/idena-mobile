@@ -104,8 +104,12 @@ fun webLinks(text: String): List<WebLink> = ADDRESS.findAll(text).mapNotNull { m
 /** The longest link shown whole; a longer one keeps its site and the beginning of the rest. */
 private const val MAX_LABEL = 40
 
-/** How [link] shows in a text: the site it opens, without "https://" nor a "/" alone after it, and a long one cut. */
-fun linkLabel(link: WebLink): String {
+/**
+ * How [link] shows in a text: the site it opens, without "https://" nor a "/" alone after it, and a long one cut;
+ * its [whole] address in a text that can be selected, where it is copied as it shows.
+ */
+fun linkLabel(link: WebLink, whole: Boolean = false): String {
+    if (whole) return link.address
     val label = link.address.removePrefix("https://").let { if (it.indexOf('/') == it.length - 1) it.dropLast(1) else it }
     // The site's end says whose it is: never cut.
     val least = label.indexOf(link.host) + link.host.length
@@ -216,23 +220,23 @@ fun previewLine(text: String, max: Int = 300): String {
  * [text] with its web addresses to tap ([webLinks]): the dialog first ([OpenLinkDialog]); and the accounts it calls
  * ([mentionsIn]), whose profile a tap opens. A very long text would stop
  * the screen while it is laid out: a preview ([maxLines]) takes its beginning only, the whole text shows by parts
- * ([textPart]), the next one on a tap.
+ * ([textPart]), the next one on a tap. [selectable]: links show whole ([linkLabel]).
  */
 @Composable
-fun LinkedText(text: String, style: TextStyle, maxLines: Int = Int.MAX_VALUE) {
+fun LinkedText(text: String, style: TextStyle, maxLines: Int = Int.MAX_VALUE, selectable: Boolean = false) {
     if (maxLines < Int.MAX_VALUE) {
-        LinkedPart(remember(text) { text.substring(0, textPart(text, 0, PREVIEW_PART)) }, style, maxLines)
+        LinkedPart(remember(text) { text.substring(0, textPart(text, 0, PREVIEW_PART)) }, style, maxLines, selectable)
         return
     }
     val first = remember(text) { textPart(text, 0) }
     if (first == text.length) {
-        LinkedPart(text, style)
+        LinkedPart(text, style, selectable = selectable)
         return
     }
     var parts by remember(text) { mutableStateOf(listOf(text.substring(0, first))) }
     var end by remember(text) { mutableIntStateOf(first) }
     Column {
-        parts.forEach { LinkedPart(it.removeSuffix("\n"), style) }
+        parts.forEach { LinkedPart(it.removeSuffix("\n"), style, selectable = selectable) }
         if (end < text.length) DisableSelection {
             TextButton(onClick = {
                 val next = textPart(text, end)
@@ -247,7 +251,7 @@ fun LinkedText(text: String, style: TextStyle, maxLines: Int = Int.MAX_VALUE) {
 private const val PREVIEW_PART = 5_000
 
 @Composable
-private fun LinkedPart(text: String, style: TextStyle, maxLines: Int = Int.MAX_VALUE) {
+private fun LinkedPart(text: String, style: TextStyle, maxLines: Int = Int.MAX_VALUE, selectable: Boolean = false) {
     val links = remember(text) { webLinks(text) }
     val people = LocalMentions.current
     val called = remember(text, people?.addressOf, people?.nameOf) { people?.let { mentionsIn(text, links, it.addressOf, it.nameOf) }.orEmpty() }
@@ -259,7 +263,7 @@ private fun LinkedPart(text: String, style: TextStyle, maxLines: Int = Int.MAX_V
     val color = MaterialTheme.colorScheme.primary
     val openProfile by rememberUpdatedState(people?.open)
     val openPost by rememberUpdatedState(people?.openPost)
-    val shown = remember(text, color, called) {
+    val shown = remember(text, color, called, selectable) {
         val styles = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))
         val names = TextLinkStyles(SpanStyle(color = color, fontWeight = FontWeight.Medium))
         buildAnnotatedString {
@@ -267,7 +271,7 @@ private fun LinkedPart(text: String, style: TextStyle, maxLines: Int = Int.MAX_V
             for (item in (links + called).sortedBy { if (it is WebLink) it.start else (it as Mention).start }) when (item) {
                 is WebLink -> {
                     append(text, at, item.start)
-                    withLink(LinkAnnotation.Clickable(item.address, styles) { if (openPost?.invoke(item.address) != true) opening = item }) { append(linkLabel(item)) }
+                    withLink(LinkAnnotation.Clickable(item.address, styles) { if (openPost?.invoke(item.address) != true) opening = item }) { append(linkLabel(item, whole = selectable)) }
                     at = item.end
                 }
                 is Mention -> {

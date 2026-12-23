@@ -97,6 +97,12 @@ sealed interface SocialPage {
     data object BlockedTopics : SocialPage
 }
 
+/** Whether [next], opened over [pages], is the thread of another post than the thread last opened there. */
+fun leavesThread(pages: List<SocialPage>, next: SocialPage): Boolean {
+    val from = pages.filterIsInstance<SocialPage.Thread>().lastOrNull() ?: return false
+    return next is SocialPage.Thread && next.postId != from.postId
+}
+
 /** What an open page keeps while another page is opened over it: its place in its list. */
 class PageState {
     val list = LazyListState()
@@ -589,6 +595,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     fun openTopic(name: String) = open(SocialPage.Topic(name))
 
     fun open(page: SocialPage) {
+        // A reply started in another thread would be sent there: its target goes, its text stays (as in [back]).
+        if (sending.draft?.target?.let { it != PostTarget.NEW_POST } == true && leavesThread(pages, page)) sending.draft = null
         if (pages.lastOrNull() != page) pages += page
     }
 

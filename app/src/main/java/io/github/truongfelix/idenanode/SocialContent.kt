@@ -187,7 +187,7 @@ fun MessageMedia(message: ChatMessage, ask: Boolean) {
 
 @Composable
 private fun PostText(text: String, style: TextStyle, maxLines: Int, selectable: Boolean) {
-    if (selectable) SelectionContainer { LinkedText(text, style, maxLines) } else LinkedText(text, style, maxLines)
+    if (selectable) SelectionContainer { LinkedText(text, style, maxLines, selectable = true) } else LinkedText(text, style, maxLines)
 }
 
 @Composable

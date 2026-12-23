@@ -175,10 +175,12 @@ fun inviteRows(sent: List<SentInvite>, invitees: List<Invitee>, states: Map<Stri
     val byTx = invitees.associateBy { it.txHash.lowercase() }
     val own = now.sortedByDescending { it.sentAt }.map { invite ->
         val activated = byTx[invite.txHash]?.address?.lowercase()
-        val address = activated ?: invite.receiver
+        // Cancelled once accepted, it is no invitee any more: still the account's, not the code's own address.
+        val address = activated ?: invite.account ?: invite.receiver
         InviteRow(invite, address, states[address], pending = activated == null && invite.txHash !in mined)
     }
-    val ownTx = now.map { it.txHash }.toSet()
+    // The node keeps an invitee until it is Verified: also one this phone invited in an epoch before.
+    val ownTx = (now + before.filter { it.account != null }).map { it.txHash }.toSet()
     val others = invitees.filter { it.txHash.lowercase() !in ownTx }.map {
         val address = it.address.lowercase()
         InviteRow(null, address, states[address], pending = false)

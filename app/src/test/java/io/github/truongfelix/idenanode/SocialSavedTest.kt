@@ -63,4 +63,15 @@ class SocialSavedTest {
         File(folder.root, "draft.json").writeText("{")
         assertTrue(store.load().text.isEmpty())
     }
+
+    @Test
+    fun aReplyDoesNotFollowToAnotherThread() {
+        val a = SocialPage.Thread(1)
+        val profile = SocialPage.Profile("0xa")
+        assertTrue(leavesThread(listOf(a), SocialPage.Thread(2)))
+        assertTrue("through a profile too", leavesThread(listOf(a, profile), SocialPage.Thread(2)))
+        assertEquals("a reply of the same thread", false, leavesThread(listOf(a), SocialPage.Thread(1, 5)))
+        assertEquals(false, leavesThread(listOf(a), profile))
+        assertEquals(false, leavesThread(listOf(profile), SocialPage.Thread(2)))
+    }
 }

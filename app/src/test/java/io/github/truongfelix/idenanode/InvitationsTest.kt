@@ -166,4 +166,23 @@ class InvitationsTest {
         assertEquals("Alice", givenName(waiting, emptyMap()))
         assertEquals("Robert", givenName(InviteRow(byAddress, b, "Newbie", pending = false), people))
     }
+
+    @Test
+    fun anInviteeOfAnEpochBeforeIsStillThisPhonesContact() {
+        val a = "0xaaaa000000000000000000000000000000000001"
+        val joined = SentInvite("", "0x1111000000000000000000000000000000000003", null, "0xt1", 229, 1, account = a)
+        // The node keeps an invitee until it is Verified.
+        val row = inviteRows(listOf(joined), listOf(Invitee("0xt1", a)), mapOf(a to "Newbie"), emptySet(), 230).single()
+        assertEquals(joined, row.sent)
+        assertTrue(row.past)
+    }
+
+    @Test
+    fun anAcceptedInvitationThenCancelledKeepsItsAccount() {
+        val a = "0xaaaa000000000000000000000000000000000001"
+        val taken = SentInvite("", "0x1111000000000000000000000000000000000003", code, "0xt1", 230, 1, account = a)
+        val row = inviteRows(listOf(taken), emptyList(), mapOf(a to "Undefined"), setOf("0xt1"), 230).single()
+        assertEquals(a to a, row.address to row.account)
+        assertEquals("Undefined", row.state)
+    }
 }
