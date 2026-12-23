@@ -2,16 +2,19 @@ package io.github.truongfelix.idenanode
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,10 +27,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.time.Instant
@@ -51,6 +56,10 @@ private class MyFlipsState(
     val made: List<MadeFlip>,
     val epoch: Int,
     val period: String,
+    /** The keyword pairs no flip uses, not even one that waits for its block, and what is made for them. */
+    val free: List<KeywordPair>,
+    val drafts: Map<List<Int>, DraftGlance>,
+    val deadline: Instant?,
 )
 
 private fun readMyFlips(context: Context): MyFlipsState {
@@ -61,6 +70,8 @@ private fun readMyFlips(context: Context): MyFlipsState {
     val published = identityFlips(identity)
     val made = MadeFlipStore.list(context, ceremony.epoch).filter { isKeptFor(it.address, identity.optString("address")) }
     runCatching { FlipDraftStore.forgetCounted(context, published, made) }
+    val waiting = myFlipRows(published, made, emptySet(), System.currentTimeMillis()).filter { it.state == MyFlipState.Waiting }.mapNotNull { it.made?.pairId }
+    val free = keywordPairs(identity).filter { !it.used && it.id !in waiting }
     return MyFlipsState(
         identity.optString("address"),
         quota,
@@ -68,6 +79,9 @@ private fun readMyFlips(context: Context): MyFlipsState {
         made,
         ceremony.epoch,
         ceremony.period,
+        free,
+        FlipDraftStore.glances(context, free),
+        runCatching { node.flipDeadline() }.getOrNull(),
     )
 }
 
@@ -75,11 +89,12 @@ private fun readMyFlips(context: Context): MyFlipsState {
 private class PendingDelete(val row: MyFlipRow, val fee: BigDecimal)
 
 /**
- * The list of the epoch's flips: "Make a flip" while more can be made, then each flip with its four
- * pictures (story order), its words, its state and Delete. A tap shows the flip as in the validation.
+ * The list of the epoch's flips: how many are made, the drafts and the other free words to go on with, then each flip with
+ * its four pictures (story order), its words, its state and Delete; a tap shows the flip as in the validation. "Make a
+ * flip" stays at the foot while more can be made. [onMake] gets the draft ([draftKey]) taken up again; null: the words first.
  */
 @Composable
-fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun MyFlipsScreen(onMake: (String?) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val keywords = remember { loadKeywords(context) }
@@ -92,6 +107,7 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
     var zoomed by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var otherWords by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(reads) { state = withContext(Dispatchers.IO) { runCatching { readMyFlips(context) } } }
     BackHandler(onBack = onClose)
 
@@ -104,6 +120,14 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
             delay(10_000)
             val next = withContext(Dispatchers.IO) { runCatching { readMyFlips(context) } }
             if (next.isSuccess) state = next
+        }
+    }
+
+    /** Opens the making on [pair]: at its pictures when some are made, else at its words. */
+    fun make(pair: KeywordPair, started: Boolean) {
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { FlipDraftStore.setLast(context, pair.words) } }
+            onMake(if (started) draftKey(pair.words) else null)
         }
     }
 
@@ -149,26 +173,54 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
         val node = read!!
         val waiting = rows.count { it.state == MyFlipState.Waiting }
         val q = node.quota
-        val madeText = if (q.available > q.required) t(R.string.flip_made_up_to, q.made + waiting, q.required, q.available) else t(R.string.flip_made, q.made + waiting, q.required)
-        Text(madeText, style = MaterialTheme.typography.bodyLarge)
-        if (q.missing - waiting > 0) {
-            Text(
-                t(R.string.flip_without_more, q.missing - waiting, q.missingOutcomeLabel),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        when {
-            node.period != "None" -> Text(t(R.string.flip_outside_validation), style = MaterialTheme.typography.bodySmall)
-            q.copy(made = q.made + waiting).canMake -> Button(onClick = onMake, enabled = busy == null) { Text(t(R.string.flip_make_title)) }
-        }
-        busy?.let { BusyLine(it) }
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val canMake = node.period == "None" && q.copy(made = q.made + waiting).canMake
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PageCard {
+                Text(
+                    if (q.available > q.required) t(R.string.flip_made_up_to, q.made + waiting, q.required, q.available) else t(R.string.flip_made, q.made + waiting, q.required),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (q.required > 0) LinearProgressIndicator(
+                    progress = { ((q.made + waiting).toFloat() / q.required).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().clearAndSetSemantics {}, drawStopIndicator = {},
+                )
+                if (canMake) node.deadline?.let { QuietText(t(R.string.flip_send_before, dateFormat.format(it)), style = MaterialTheme.typography.bodySmall) }
+                if (q.missing - waiting > 0) {
+                    Text(
+                        t(R.string.flip_without_more, q.missing - waiting, q.missingOutcomeLabel),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (node.period != "None") Text(t(R.string.flip_outside_validation), style = MaterialTheme.typography.bodySmall)
+            }
+            busy?.let { BusyLine(it) }
+            message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+            if (canMake) {
+                val (started, others) = node.free.partition { node.drafts[it.words]?.started == true }
+                if (started.isNotEmpty()) {
+                    SectionTitle(t(R.string.flip_drafts))
+                    started.forEach { pair ->
+                        AppCard(Modifier.fillMaxWidth(), onClick = { make(pair, started = true) }.takeIf { busy == null }) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(pairTitle(pair.words, keywords), style = MaterialTheme.typography.titleSmall)
+                                    node.drafts[pair.words]?.let { DraftLine(it) }
+                                }
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = t(R.string.flip_continue), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                if (others.isNotEmpty()) {
+                    FoldButton(t(if (started.isEmpty()) R.string.flip_free_words else R.string.flip_other_words, others.size), otherWords) { otherWords = !otherWords }
+                    if (otherWords) PageLinks(others.map { pair -> { PageLink(AppIcons.Words, pairTitle(pair.words, keywords)) { if (busy == null) make(pair, started = false) } } })
+                }
+            }
+            if (rows.isNotEmpty()) SectionTitle(t(R.string.flip_made_list))
             if (rows.isEmpty()) EmptyNote(t(R.string.flip_none_made))
             rows.forEach { row ->
                 key(row.cid) {
-                    HorizontalDivider()
                     FlipRowView(
                         row,
                         keywords,
@@ -185,6 +237,7 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
                 }
             }
         }
+        if (canMake) Button(onClick = { onMake(null) }, enabled = busy == null, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text(t(R.string.flip_make_title)) }
     }
 
     pending?.let { delete ->
@@ -237,7 +290,7 @@ private fun FlipRowView(row: MyFlipRow, keywords: List<Keyword>, canDelete: Bool
     val frames by produceState<List<ByteArray>?>(null, row.cid) {
         value = if (made == null) null else withContext(Dispatchers.IO) { MadeFlipStore.frames(context, row.cid) }
     }
-    Column(Modifier.fillMaxWidth().then(if (frames != null) Modifier.clickable(onClick = onOpen) else Modifier), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    AppCard(Modifier.fillMaxWidth(), onClick = onOpen.takeIf { frames != null }) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         frames?.let { list ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 list.forEach { FrameImage(it, Modifier.weight(1f)) }
@@ -256,5 +309,5 @@ private fun FlipRowView(row: MyFlipRow, keywords: List<Keyword>, canDelete: Bool
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             if (canDelete) TextButton(onClick = onDelete, colors = dangerText()) { Text(t(R.string.common_delete)) }
         }
-    }
+    } }
 }
