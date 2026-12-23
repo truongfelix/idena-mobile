@@ -52,6 +52,20 @@ class FlipDrafts(private val flipsDir: File) {
             edits = kept.map { it?.second ?: FrameEdit() },
             ownPicture = json.optBoolean("ownPicture", false),
             noise = loadNoise(json.optJSONArray("noise"), frames),
+            notes = loadNotes(json),
+        )
+    }.getOrNull()
+
+    private fun loadNotes(json: JSONObject): List<String> = json.optJSONArray("notes").let { a -> List(FLIP_FRAMES) { a?.optString(it).orEmpty() } }
+
+    /** What a list shows of the draft of [pair], without its originals; null when it has none. */
+    fun glance(pair: KeywordPair): DraftGlance? = runCatching {
+        val dir = dir(pair.words)
+        val json = JSONObject(File(dir, "draft.json").readText())
+        DraftGlance(
+            (0 until FLIP_FRAMES).map { File(dir, "frame$it.jpg").takeIf { f -> f.exists() }?.readBytes() },
+            if (json.optBoolean("ownPicture", false)) null else json.getInt("adversarial"),
+            loadNotes(json).any { it.isNotBlank() },
         )
     }.getOrNull()
 
@@ -86,6 +100,8 @@ class FlipDrafts(private val flipsDir: File) {
             )
         }
         json.put("noise", noise)
+        // A build of 0.4.5 or earlier ignores the notes, and rewrites draft.json without them.
+        if (draft.notes.any { it.isNotBlank() }) json.put("notes", JSONArray(draft.notes))
         File(dir, "draft.json").writeText(json.toString())
     }
 

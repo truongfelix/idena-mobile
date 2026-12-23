@@ -158,12 +158,11 @@
         <item quantity="one">If %1$d required flip is still missing at the validation, the identity becomes %2$s.</item>
         <item quantity="other">If %1$d required flips are still missing at the validation, the identity becomes %2$s.</item>
     </plurals>
-    <string name="flip_words_intro">Tell a short story in four pictures that uses both words:</string>
+    <string name="flip_words_intro">Choose two words, then tell a short story in four pictures that uses both.</string>
     <string name="flip_words_rules">People must understand the story, and a computer must not: the order of the pictures must matter. No text, letters, numbers or violence. One of the four will be a nonsense “anti-AI” picture.</string>
-    <string name="flip_other_words">Other words</string>
+    <string name="flip_other_words">Other words (%1$d)</string>
     <string name="flip_android_cannot_read">Android cannot read this picture</string>
     <string name="flip_preparing_picture">Preparing the picture…</string>
-    <string name="flip_story_in_order">The story, in order. Tap a picture to change it.</string>
     <string name="flip_anti_ai">Anti-AI</string>
     <string name="flip_adversarial_info">This is the nonsense picture that makes the flip hard for AI. Move it with ◀ ▶.</string>
     <string name="flip_made_from">Made from</string>
@@ -195,13 +194,11 @@
     <string name="flip_back_confirm">Yes, remove my picture</string>
     <string name="flip_back_keep_mine">Keep my picture</string>
     <string name="flip_new_anti_ai">Make a new anti-AI picture</string>
-    <string name="flip_picture_n">Picture %1$d:</string>
     <string name="flip_camera">Camera</string>
     <string name="flip_gallery">Gallery</string>
     <string name="flip_image_search">Picture search</string>
     <string name="flip_image_search_sources">Openverse, Wikimedia · pictures only</string>
     <string name="flip_next_protect">Next: protect and shuffle</string>
-    <string name="flip_choose_pictures">Choose the %1$d story pictures</string>
     <string name="flip_search_ask_title">Turn on picture search?</string>
     <string name="flip_search_ask_text">This phone sends the words you search to Openverse and Wikimedia Commons. Each also sees the phone\'s internet address.</string>
     <string name="flip_search_ask_text_more">Only pictures are shown, never web pages, and each comes from the service that found it.\n\nApart from this search and the check for new versions, the app asks no other internet service: everything goes through your own node.</string>
@@ -284,4 +281,57 @@
     <string name="reminder_next_unknown_text">Sync is off since the last validation. Turn it on: your node reads the next date, and the app can remind you in time.</string>
     <string name="reminder_keep_sync">Keep Sync on and the phone charged.</string>
     <string name="reminder_open_now">Open the app now and stay in it.</string>
+    <string name="flip_step_of">Step %1$d of %2$d: %3$s</string>
+    <string name="flip_step_done">Done</string>
+    <string name="flip_continue">Continue</string>
+    <string name="flip_drafts">Drafts</string>
+    <string name="flip_free_words">Words to choose from (%1$d)</string>
+    <string name="flip_made_list">Made this epoch</string>
+    <string name="flip_send_before">Send before %1$s.</string>
+    <string name="flip_draft_ready">Pictures ready</string>
+    <string name="flip_draft_pictures">%1$d of %2$d pictures</string>
+    <string name="flip_draft_notes">Story planned</string>
+    <string name="flip_anti_ai_picture">Anti-AI picture</string>
+    <string name="flip_tile_auto">Made by the app</string>
+    <string name="flip_tile_empty">No picture yet</string>
+    <string name="flip_making_anti_ai">Making the anti-AI picture…</string>
+    <string name="flip_anti_ai_failed">The anti-AI picture could not be made. Tap it, then “Make a new anti-AI picture”.</string>
+    <string name="flip_replace_with">Replace with</string>
+    <string name="flip_picture_removed">Picture %1$d removed.</string>
+    <string name="flip_undo">Undo</string>
+    <string name="flip_plan">Plan the story</string>
+    <string name="flip_plan_text">Write a few words for each picture, if it helps. Each one must follow from the one before, so that only one order makes sense.</string>
+    <string name="flip_plan_local">These notes stay on this phone. They are never sent.</string>
+    <string name="flip_plan_begin">How it begins</string>
+    <string name="flip_plan_happens">What happens</string>
+    <string name="flip_plan_then">What happens next</string>
+    <string name="flip_plan_end">How it ends</string>
+    <string name="flip_the_story">The story</string>
+    <string name="flip_shuffled_story">Shuffled</string>
+    <string name="flip_check_title">Look again at these pictures</string>
+    <string name="flip_check_same">Pictures %1$d and %2$d look the same.</string>
+    <string name="flip_check_dark">Picture %1$d is very dark.</string>
+    <string name="flip_check_bright">Picture %1$d is very bright: little can be seen.</string>
+    <string name="flip_check_blank">Picture %1$d is nearly blank.</string>
+    <string name="flip_check_small">Picture %1$d has few pixels: it will look blurred.</string>
+    <string name="flip_check_fix">You can change them, or send the flip as it is.</string>
+    <string name="flip_check_change">Change the pictures</string>
+    <string name="flip_check_self">Would validators report it?</string>
+    <string name="flip_check_self_text">A reported flip loses its rewards. Check that yours has none of these:</string>
+    <plurals name="flip_pictures_missing">
+        <item quantity="one">Add %1$d more picture</item>
+        <item quantity="other">Add %1$d more pictures</item>
+    </plurals>
+    <plurals name="flip_some_unreadable">
+        <item quantity="one">%1$d picture could not be read.</item>
+        <item quantity="other">%1$d pictures could not be read.</item>
+    </plurals>
+    <plurals name="flip_pictures_left_out">
+        <item quantity="one">%1$d picture was left out: no empty frame.</item>
+        <item quantity="other">%1$d pictures were left out: no empty frame.</item>
+    </plurals>
+    <plurals name="flip_gallery_several">
+        <item quantity="one">Choose %1$d picture in the gallery for the empty frame.</item>
+        <item quantity="other">Choose up to %1$d pictures at once in the gallery: they fill the empty frames in order.</item>
+    </plurals>
 </resources>
