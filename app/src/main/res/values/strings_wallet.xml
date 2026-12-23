@@ -289,7 +289,20 @@
     <string name="wallet_history_save_complete">These are all your node has for this account.</string>
     <string name="wallet_history_save_note">A CSV file for a spreadsheet, with all kinds whatever the filter: exact amounts, UTC dates. Mining and validation rewards, and what contracts paid you, are not transactions: they are not in it.</string>
     <string name="wallet_history_save_choose">Choose where</string>
-    <string name="wallet_history_save_gone">Not saved: the transactions are still loading. Try again.</string>
+    <string name="wallet_history_save_failed">Not saved: %1$s.</string>
+    <string name="wallet_history_save_gone">Not saved: the app was closed meanwhile. Try again.</string>
+    <string name="wallet_history_summary_to_pool">Of which paid to your pool</string>
+    <string name="wallet_history_at_least">At least %1$s</string>
+    <string name="wallet_history_amount_unknown">Amount not known</string>
+    <string name="wallet_history_rewards_missed_least">Rewards %1$s, at least %2$s missed</string>
+    <string name="wallet_history_rewards_missed_unknown">Rewards %1$s, others missed (amount not known)</string>
+    <string name="wallet_history_comment_cut">Only the beginning of the comment is shown.</string>
+    <string name="wallet_history_save_stopped">Stopped: no file was saved.</string>
+    <string name="wallet_history_save_left">An unfinished file may be left where you chose: delete it.</string>
+    <plurals name="wallet_history_saving">
+        <item quantity="one">Saving %1$d transaction…</item>
+        <item quantity="other">Saving %1$d transactions…</item>
+    </plurals>
     <string name="wallet_history_summary">Your validations</string>
     <string name="wallet_history_n_of_m">%1$d of %2$d</string>
     <string name="wallet_history_score_share">%1$s of %2$d (%3$s)</string>

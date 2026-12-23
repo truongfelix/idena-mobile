@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,10 +33,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.ZoneId
@@ -112,7 +116,7 @@ internal val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).w
 internal fun amount(value: BigDecimal): String = value.setScale(4, RoundingMode.DOWN).stripTrailingZeros().toPlainString()
 
 /** The transaction open over the lists, kept through a recreated screen. */
-private val openTx = Saver<HistoryTx?, String>(save = { it?.let(::txToText) ?: "" }, restore = { txFromText(it) })
+private val openSaver = Saver<OpenTx?, String>(save = { it?.let(::openTxToText) ?: "" }, restore = { openTxFromText(it) })
 
 @Composable
 fun HistoryScreen(first: HistoryTab, onClose: () -> Unit, modifier: Modifier = Modifier) {
@@ -121,20 +125,35 @@ fun HistoryScreen(first: HistoryTab, onClose: () -> Unit, modifier: Modifier = M
     var history by remember { mutableStateOf<IdentityHistory?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reading by remember { mutableStateOf(false) }
+    // The user asked for the read under way: only then the list shows that it is read again.
+    var asked by remember { mutableStateOf(false) }
+    var wait by remember { mutableLongStateOf(FIRST_WAIT) }
     var reads by remember { mutableIntStateOf(0) }
     LaunchedEffect(reads) {
         reading = true
         // What was read before stays when the node does not answer.
         withContext(Dispatchers.IO) { runCatching { readHistory(context) } }
-            .onSuccess { history = it; error = null }
-            .onFailure { error = it.message.toString() }
+            .onSuccess {
+                wait = nextWait(wait, found = it != history)
+                history = it
+                error = null
+            }
+            .onFailure {
+                wait = nextWait(wait, found = false)
+                error = it.message.toString()
+            }
         reading = false
+        asked = false
     }
-    // Read again while the node is still finding its ceremonies, also when an answer brought nothing new.
+    // Read again while the node is still finding its ceremonies and the screen is in sight, also when an answer brought
+    // nothing new, but then more and more seldom: each read is much work for the node.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(history, reading) {
         if (!reading && history?.ceremoniesComplete == false) {
-            delay(5_000)
-            reads++
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                delay(wait)
+                reads++
+            }
         }
     }
     // The transactions, the filter and the places in the lists stay when another tab or a transaction is shown.
@@ -145,13 +164,15 @@ fun HistoryScreen(first: HistoryTab, onClose: () -> Unit, modifier: Modifier = M
     val ceremoniesList = rememberLazyListState()
     val txList = rememberLazyListState()
     val miningList = rememberLazyListState()
-    var open by rememberSaveable(stateSaver = openTx) { mutableStateOf(null) }
+    var open by rememberSaveable(stateSaver = openSaver) { mutableStateOf(null) }
+    // Another account since: its transaction is not this one's.
+    val shown = open?.takeIf { address == null || it.account.equals(address, ignoreCase = true) }?.tx
     var filter by rememberSaveable { mutableStateOf(TxFilter.All) }
     var openEpoch by rememberSaveable { mutableStateOf<Int?>(null) }
     var pickedEpoch by rememberSaveable { mutableStateOf<Int?>(null) }
-    val names = rememberTxNames(txs, open)
+    val names = rememberTxNames(txs, shown)
+    val file = rememberTxFile(txs)
 
-    val shown = open
     if (shown != null && address != null) {
         BackHandler { open = null }
         // The one of the list may have its receipt by now.
@@ -162,18 +183,18 @@ fun HistoryScreen(first: HistoryTab, onClose: () -> Unit, modifier: Modifier = M
     ScreenFrame(t(R.string.wallet_history_title), onClose, modifier) {
         HistoryTabs(tab) { tab = it }
         val known = history
-        error?.let { ErrorNote(t(R.string.wallet_node_no_answer, it)) { reads++ } }
+        error?.let { ErrorNote(t(R.string.wallet_node_no_answer, it)) { asked = true; reads++ } }
         if (known == null || txs == null) {
             if (error == null) BusyLine()
             return@ScreenFrame
         }
-        val again = { reads++; Unit }
+        val again = { asked = true; reads++; Unit }
         when (tab) {
-            HistoryTab.Ceremonies -> HistoryList(ceremoniesList, reading && known.ceremoniesComplete, again, Modifier.weight(1f)) {
+            HistoryTab.Ceremonies -> HistoryList(ceremoniesList, asked, again, Modifier.weight(1f)) {
                 ceremonies(known, openEpoch) { openEpoch = if (openEpoch == it) null else it }
             }
-            HistoryTab.Transactions -> TransactionsTab(txs, names, filter, { filter = it }, txList, onOpen = { open = it }, Modifier.weight(1f))
-            HistoryTab.Mining -> HistoryList(miningList, reading, again, Modifier.weight(1f)) { mining(known, pickedEpoch) { pickedEpoch = it } }
+            HistoryTab.Transactions -> TransactionsTab(txs, names, file, filter, { filter = it }, txList, onOpen = { open = OpenTx(known.address, it) }, Modifier.weight(1f))
+            HistoryTab.Mining -> HistoryList(miningList, asked, again, Modifier.weight(1f)) { mining(known, pickedEpoch) { pickedEpoch = it } }
         }
     }
 }

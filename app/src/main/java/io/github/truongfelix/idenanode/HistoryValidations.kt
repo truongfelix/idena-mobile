@@ -55,7 +55,12 @@ private fun SummaryCard(sum: CeremonySummary) {
         if (sum.scored > 0) PageLine(t(R.string.wallet_history_summary_score), score(sum.points, sum.flips))
         if (sum.reports > 0) {
             PageLine(t(R.string.wallet_history_summary_rewards), idna(sum.earned.toPlainString()))
-            sum.missed?.takeIf { it.signum() > 0 }?.let { PageLine(t(R.string.wallet_history_summary_missed), idna(it.toPlainString())) }
+            if (sum.toPool.signum() > 0) PageLine(t(R.string.wallet_history_summary_to_pool), idna(sum.toPool.toPlainString()))
+            val missed = sum.missed?.takeIf { it.signum() > 0 }?.let { idna(it.toPlainString()) }
+            when {
+                missed != null -> PageLine(t(R.string.wallet_history_summary_missed), if (sum.missedMore) t(R.string.wallet_history_at_least, missed) else missed)
+                sum.missedMore -> PageLine(t(R.string.wallet_history_summary_missed), t(R.string.wallet_history_amount_unknown))
+            }
         }
         val over = buildList {
             if (sum.known > 0) add(tp(R.plurals.wallet_history_over_results, sum.known, sum.known))
@@ -108,9 +113,13 @@ private fun CeremonyCard(row: CeremonyRow, expanded: Boolean, onClick: () -> Uni
             if (details.isNotEmpty()) Note(details.joinToString(" · "))
             if (report != null && !expanded) {
                 val missed = report.missedRewards
+                val earned = idna(report.earned.toPlainString())
                 Note(
-                    if (missed.signum() > 0) t(R.string.wallet_history_rewards_missed, idna(report.earned.toPlainString()), amount(missed))
-                    else t(R.string.wallet_history_rewards, idna(report.earned.toPlainString())),
+                    when {
+                        missed.signum() > 0 -> t(if (report.missedMore) R.string.wallet_history_rewards_missed_least else R.string.wallet_history_rewards_missed, earned, amount(missed))
+                        report.missedMore -> t(R.string.wallet_history_rewards_missed_unknown, earned)
+                        else -> t(R.string.wallet_history_rewards, earned)
+                    },
                 )
             }
             if (report != null && expanded) ReportDetails(report)
@@ -137,7 +146,7 @@ private fun ReportDetails(report: ValidationReport) {
         PageLine(t(R.string.wallet_history_answers_given), t(R.string.wallet_history_answers_short_long, report.shortAnswers, report.longAnswers))
         PageLine(t(R.string.wallet_history_flips_made), report.madeFlips.toString())
         Text(t(R.string.wallet_history_rewards_title), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall)
-        val lines = report.rewards.filter { it.earned.signum() != 0 || (it.missed?.signum() ?: 0) != 0 || (it.missed == null && it.reason.isNotEmpty()) }
+        val lines = report.rewards.filter { it.earned.signum() != 0 || (it.missed?.signum() ?: 0) != 0 || it.lostUnknown }
         if (lines.isEmpty()) Note(t(R.string.wallet_history_no_reward))
         lines.forEach { RewardRow(it) }
         if (lines.size > 1) {
@@ -160,7 +169,7 @@ private fun RewardRow(line: RewardLine) {
         val missed = line.missed
         val lost = when {
             missed != null && missed.signum() > 0 -> if (reason != null) t(R.string.wallet_history_lost_reason, amount(missed), reason) else t(R.string.wallet_history_lost, amount(missed))
-            missed == null && reason != null -> t(R.string.wallet_history_lost_unknown, reason)
+            line.lostUnknown && reason != null -> t(R.string.wallet_history_lost_unknown, reason)
             else -> null
         }
         lost?.let { Note(it) }

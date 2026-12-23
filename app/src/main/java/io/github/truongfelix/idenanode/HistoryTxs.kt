@@ -2,11 +2,16 @@ package io.github.truongfelix.idenanode
 
 import java.math.BigDecimal
 import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /*
@@ -124,36 +129,66 @@ fun TxPages.newest(page: List<HistoryTx>, next: String?): TxPages {
     return if (rest.isEmpty()) TxPages(fresh, next) else TxPages(fresh + rest, token)
 }
 
-/** The comment of a transfer: its payload as UTF-8 text, null without one or when it is no text. */
+/** The most characters of a comment that are shown: a payload can hold 3 MB. */
+const val MOST_COMMENT = 2_000
+
+/**
+ * The comment of a transfer: its payload as UTF-8 text, null without one or when it is no text. Of a long one only the
+ * beginning is read: more than [MOST_COMMENT] characters tell that there is a rest.
+ */
 fun HistoryTx.comment(): String? {
     if (type != "send" || payload.length <= 2) return null
+    // A character takes at most 4 bytes, 8 digits.
+    val digits = payload.removePrefix("0x")
+    val head = digits.take(8 * (MOST_COMMENT + 1))
     val text = try {
-        Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(hexToBytes(payload))).toString()
+        val out = CharBuffer.allocate(head.length / 2)
+        val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+        // A character cut at the end of the beginning is no error.
+        decoder.decode(ByteBuffer.wrap(hexToBytes(head)), out, head.length == digits.length).let { if (it.isError) it.throwException() }
+        out.flip().toString()
     } catch (e: CharacterCodingException) {
         return null
     } catch (e: IllegalArgumentException) {
         return null
     }
     // Control and direction characters could make it look like something else.
-    return text.filterNot { it != '\n' && (it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt()) }.trim().ifEmpty { null }
+    return text.filterNot { it != '\n' && (it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt()) }.trim().shortened(MOST_COMMENT + 1).ifEmpty { null }
 }
 
-/** [tx] as text, to keep the open one through a recreated screen; read back with [txFromText]. */
-fun txToText(tx: HistoryTx): String = JSONObject()
-    .put("hash", tx.hash).put("type", tx.type).put("payload", tx.payload).put("from", tx.from).put("to", tx.to ?: JSONObject.NULL)
-    .put("amount", tx.amount.toPlainString()).put("usedFee", tx.fee.toPlainString()).put("tips", tx.tips.toPlainString())
-    .put("epoch", tx.epoch).put("timestamp", tx.timestamp)
-    .also { json ->
-        tx.receipt?.let {
-            json.put("receipt", JSONObject().put("gasCost", it.gasCost.toPlainString()).put("success", !it.refused).put("method", it.method).put("error", it.error))
-        }
-    }
-    .toString()
+/** Its first [most] characters, a pair of them that make one never cut. */
+fun String.shortened(most: Int): String = take(most).let { if (it.length < length && it.last().isHighSurrogate()) it.dropLast(1) else it }
 
-fun txFromText(text: String): HistoryTx? = runCatching {
+/** The transaction open over the lists, and the [account] whose it is. */
+data class OpenTx(val account: String, val tx: HistoryTx)
+
+/** The most kept of a text the network writes (a contract's method and its answer). */
+private const val MOST_KEPT = 500
+
+/** What a recreated screen needs of the payload: a comment as far as it is shown, the mining status; the rest can be 3 MB. */
+private fun HistoryTx.keptPayload(): String = when (type) {
+    "send" -> comment()?.let { bytesToHex(it.toByteArray()) } ?: "0x"
+    "online" -> payload.take(66)
+    else -> "0x"
+}
+
+/** [open] as a short text, to keep it through a recreated screen; read back with [openTxFromText]. */
+fun openTxToText(open: OpenTx): String = with(open) {
+    JSONObject()
+        .put("account", account).put("hash", tx.hash).put("type", tx.type).put("payload", tx.keptPayload()).put("from", tx.from).put("to", tx.to ?: JSONObject.NULL)
+        .put("amount", tx.amount.toPlainString()).put("usedFee", tx.fee.toPlainString()).put("tips", tx.tips.toPlainString())
+        .put("epoch", tx.epoch).put("timestamp", tx.timestamp)
+        .also { json ->
+            tx.receipt?.let {
+                json.put("receipt", JSONObject().put("gasCost", it.gasCost.toPlainString()).put("success", !it.refused).put("method", it.method.shortened(MOST_KEPT)).put("error", it.error.shortened(MOST_KEPT)))
+            }
+        }
+        .toString()
+}
+
+fun openTxFromText(text: String): OpenTx? = runCatching {
     val json = JSONObject(text)
-    historyTx(json).copy(receipt = parseContractReceipt(json.optJSONObject("receipt")))
+    OpenTx(json.getString("account"), historyTx(json).copy(receipt = parseContractReceipt(json.optJSONObject("receipt"))))
 }.getOrNull()
 
 /**
@@ -200,3 +235,19 @@ fun transactionsCsv(txs: List<HistoryTx>, address: String): String = buildString
 }
 
 private fun plain(value: BigDecimal): String = if (value.signum() == 0) "0" else value.stripTrailingZeros().toPlainString()
+
+/** A file that was not written: whether it was [stopped], else [why], and whether a part of it is [left] behind. */
+data class NotWritten(val stopped: Boolean, val why: String, val left: Boolean)
+
+/**
+ * Runs [write]; when it fails or its coroutine is cancelled, takes back what it made ([delete], false when that fails
+ * too) and says so. Null once written. A cancelled caller goes on, to say it, and must not suspend after it.
+ */
+suspend fun writeOrDelete(delete: () -> Boolean, write: suspend () -> Unit): NotWritten? = try {
+    write()
+    null
+} catch (e: Exception) {
+    // Two steps: coming back from another dispatcher straight into a cancelled coroutine would throw again.
+    val left = !withContext(NonCancellable) { withContext(Dispatchers.IO) { delete() } }
+    NotWritten(e is CancellationException, e.message.toString(), left)
+}

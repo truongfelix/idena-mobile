@@ -290,7 +290,21 @@
     <string name="wallet_history_save_complete">Ce sont toutes celles que votre nœud a pour ce compte.</string>
     <string name="wallet_history_save_note">Un fichier CSV pour un tableur, avec tous les types quel que soit le filtre : montants exacts, dates UTC. Les récompenses de minage et de validation, et ce que des contrats vous ont versé, ne sont pas des transactions : elles n\'y sont pas.</string>
     <string name="wallet_history_save_choose">Choisir où</string>
-    <string name="wallet_history_save_gone">Non enregistré : les transactions sont encore en cours de chargement. Réessayez.</string>
+    <string name="wallet_history_save_failed">Non enregistré : %1$s.</string>
+    <string name="wallet_history_save_gone">Non enregistré : l\'application a été fermée entre-temps. Réessayez.</string>
+    <string name="wallet_history_summary_to_pool">Dont versé à votre pool</string>
+    <string name="wallet_history_at_least">Au moins %1$s</string>
+    <string name="wallet_history_amount_unknown">Montant inconnu</string>
+    <string name="wallet_history_rewards_missed_least">Récompenses %1$s, au moins %2$s manqués</string>
+    <string name="wallet_history_rewards_missed_unknown">Récompenses %1$s, d\'autres manquées (montant inconnu)</string>
+    <string name="wallet_history_comment_cut">Seul le début du commentaire est affiché.</string>
+    <string name="wallet_history_save_stopped">Arrêté : aucun fichier n\'a été enregistré.</string>
+    <string name="wallet_history_save_left">Un fichier incomplet est peut-être resté à l\'endroit choisi : supprimez-le.</string>
+    <plurals name="wallet_history_saving">
+        <item quantity="one">Enregistrement de %1$d transaction…</item>
+        <item quantity="many">Enregistrement de %1$d transactions…</item>
+        <item quantity="other">Enregistrement de %1$d transactions…</item>
+    </plurals>
     <string name="wallet_history_summary">Vos validations</string>
     <string name="wallet_history_n_of_m">%1$d sur %2$d</string>
     <string name="wallet_history_score_share">%1$s sur %2$d (%3$s)</string>

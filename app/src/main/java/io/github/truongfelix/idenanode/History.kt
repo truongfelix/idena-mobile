@@ -12,7 +12,10 @@ import java.math.BigDecimal
 enum class CeremonyOutcome { Validated, NotValidated, NoIdentity, Failed, Unknown }
 
 /** One reward kind of a validation summary: earned, missed (null when the node cannot tell) and why. */
-data class RewardLine(val kind: String, val earned: BigDecimal, val missed: BigDecimal?, val reason: String)
+data class RewardLine(val kind: String, val earned: BigDecimal, val missed: BigDecimal?, val reason: String) {
+    /** Something was lost, and the node does not say how much. */
+    val lostUnknown: Boolean get() = missed == null && reason.isNotEmpty()
+}
 
 /** dna_validationSummary of one ceremony, the fields the report shows. */
 data class ValidationReport(
@@ -34,7 +37,10 @@ data class ValidationReport(
     val delegated: BigDecimal,
 ) {
     val earned: BigDecimal get() = rewards.fold(BigDecimal.ZERO) { sum, r -> sum + r.earned }
+
+    /** The rewards missed as far as the node gives them: more was lost when [missedMore]. */
     val missedRewards: BigDecimal get() = rewards.fold(BigDecimal.ZERO) { sum, r -> sum + (r.missed ?: BigDecimal.ZERO) }
+    val missedMore: Boolean get() = rewards.any { it.lostUnknown }
 }
 
 data class CeremonyRow(
@@ -98,6 +104,9 @@ private val rewardKinds = listOf(
     "validation" to R.string.wallet_history_reward_validation,
 )
 
+/** The flips an identity must make at most; those past them are the extra ones. */
+private const val REQUIRED_FLIPS = 3
+
 internal fun parseValidationReport(json: JSONObject): ValidationReport {
     val rewards = json.optJSONObject("rewards")
     val short = json.optJSONObject("shortAnswers")
@@ -120,7 +129,10 @@ internal fun parseValidationReport(json: JSONObject): ValidationReport {
         rewards = rewardKinds.mapNotNull { (key, label) ->
             val reward = rewards?.optJSONObject(key) ?: return@mapNotNull null
             val missed = if (reward.isNull("missed")) null else decimal(reward.opt("missed"))
-            RewardLine(t(label), decimal(reward.opt("earned")), missed, reward.optString("reason"))
+            // The node gives the reason for both kinds of flips, also to who made none, or none past the three required.
+            val made = json.optInt("madeFlips")
+            val nothingToLose = missed == null && (key == "flips" && made == 0 || key == "extraFlips" && made <= REQUIRED_FLIPS)
+            RewardLine(t(label), decimal(reward.opt("earned")), missed, if (nothingToLose) "" else reward.optString("reason"))
         },
         delegatee = delegatee?.optString("address")?.ifEmpty { null },
         delegated = decimal(delegatee?.opt("amount")),
@@ -340,7 +352,8 @@ fun penaltyText(reason: String): String? = when (reason) {
 /**
  * What the ceremonies listed add up to, each number only over those the node knows it for: [validated] of [known]
  * results, the short answers' [points] of [flips] over [scored] ceremonies, and the rewards [earned] and [missed] over
- * the [reports] recorded ([missed] null when no report gives one).
+ * the [reports] recorded ([missed] null when no report gives one, and only a part of the losses when [missedMore]);
+ * [toPool] is the part of [earned] that went to a pool instead of the identity.
  */
 data class CeremonySummary(
     val validated: Int,
@@ -351,6 +364,8 @@ data class CeremonySummary(
     val earned: BigDecimal,
     val missed: BigDecimal?,
     val reports: Int,
+    val missedMore: Boolean = false,
+    val toPool: BigDecimal = BigDecimal.ZERO,
 )
 
 /** The [CeremonySummary] of [rows]; a ceremony that failed for everyone, or before which there was no identity, is no result. */
@@ -368,5 +383,13 @@ fun ceremonySummary(rows: List<CeremonyRow>): CeremonySummary {
         earned = reports.fold(BigDecimal.ZERO) { sum, r -> sum + r.earned },
         missed = if (missed.isEmpty()) null else missed.fold(BigDecimal.ZERO, BigDecimal::add),
         reports = reports.size,
+        missedMore = reports.any { it.missedMore },
+        toPool = reports.fold(BigDecimal.ZERO) { sum, r -> sum + r.delegated },
     )
 }
+
+/** How long to wait before asking again a node that is still finding its past validations: twice as long each time, up to a minute; from the start when it [found] more. */
+fun nextWait(wait: Long, found: Boolean): Long = if (found) FIRST_WAIT else minOf(wait * 2, LONGEST_WAIT)
+
+const val FIRST_WAIT = 5_000L
+private const val LONGEST_WAIT = 60_000L

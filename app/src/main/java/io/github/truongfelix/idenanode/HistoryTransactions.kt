@@ -2,6 +2,7 @@ package io.github.truongfelix.idenanode
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +66,7 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -178,7 +181,7 @@ private fun filterName(filter: TxFilter): String = t(
 internal fun rememberTxNames(txs: TxLoader?, open: HistoryTx?): Map<String, String> {
     val last = remember { arrayOf(emptyList<String>()) }
     if (txs?.loadingAll != true) last[0] = (txs?.pages?.txs.orEmpty() + listOfNotNull(open)).flatMap { listOfNotNull(it.from, it.to) }.distinct()
-    return rememberShownNames(last[0])
+    return rememberKeptNames(last[0])
 }
 
 /** The transactions of the account by month: a [filter], the file to save them in, and [onOpen] for one's details. */
@@ -187,6 +190,7 @@ internal fun rememberTxNames(txs: TxLoader?, open: HistoryTx?): Map<String, Stri
 internal fun TransactionsTab(
     txs: TxLoader,
     names: Map<String, String>,
+    file: TxFile,
     filter: TxFilter,
     onFilter: (TxFilter) -> Unit,
     list: LazyListState,
@@ -242,7 +246,7 @@ internal fun TransactionsTab(
             shown.isNotEmpty() -> item("end") { Note(t(R.string.wallet_history_all_shown)) }
         }
     }
-    if (saving) SaveDialog(txs) { saving = false }
+    if (saving) SaveDialog(txs, file) { saving = false; file.forget() }
 }
 
 /** "December 2026", as a title. */
@@ -349,7 +353,8 @@ internal fun TxDetails(tx: HistoryTx, me: String, names: Map<String, String>, on
         tx.comment()?.let {
             PageCard {
                 Text(t(R.string.wallet_history_comment), style = MaterialTheme.typography.titleSmall)
-                SelectionContainer { Text(it, style = small) }
+                SelectionContainer { Text(if (it.length > MOST_COMMENT) it.shortened(MOST_COMMENT) + "…" else it, style = small) }
+                if (it.length > MOST_COMMENT) Note(t(R.string.wallet_history_comment_cut))
             }
         }
         PageCard {
@@ -408,56 +413,140 @@ private fun HashLine(hash: String) {
     }
 }
 
-/** Writes [text] to the document the user chose. */
-private fun writeText(context: Context, uri: Uri, text: String) {
+/** Writes [text] to the document the user chose; stops between two parts when cancelled. */
+private suspend fun writeText(context: Context, uri: Uri, text: String) = withContext(Dispatchers.IO) {
     val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException(t(R.string.socialb_file_not_written))
-    out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+    out.use { file ->
+        text.chunked(64 * 1024).forEach {
+            ensureActive()
+            file.write(it.toByteArray(Charsets.UTF_8))
+        }
+    }
 }
 
+/** Deletes the document at [uri]; false when it could not be. */
+private fun delete(context: Context, uri: Uri): Boolean = runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }.getOrDefault(false)
+
+/** Whether the document at [uri] is known to be empty. */
+private fun isEmpty(context: Context, uri: Uri): Boolean =
+    runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize == 0L } }.getOrNull() == true
+
 /**
- * Saves the transactions loaded in a CSV file, where the user chooses: says how far back they go, and loads the older
- * ones first when asked, which can be stopped.
+ * The file the transactions are saved in: written whole or not left behind. Kept above the tabs, so that the answer of
+ * Android's picker finds it even when the app was stopped behind the picker and the node does not answer yet.
  */
-@Composable
-private fun SaveDialog(txs: TxLoader, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var saved by rememberSaveable { mutableStateOf<String?>(null) }
-    var failed by rememberSaveable { mutableStateOf<String?>(null) }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+internal class TxFile(private val context: Context, private val scope: CoroutineScope, saved: MutableState<String?>, failed: MutableState<String?>) {
+    /** What was saved, once it is. */
+    var saved by saved
+        private set
+    var failed by failed
+        private set
+
+    /** The file is being written. */
+    var busy by mutableStateOf(false)
+        private set
+    private var job: Job? = null
+
+    /** The picker was opened by this very screen: its transactions are still those the user saw. */
+    private var asked = false
+
+    fun asking() {
+        asked = true
+        failed = null
+    }
+
+    fun stop() = job?.cancel()
+
+    fun forget() {
+        saved = null
+        failed = null
+    }
+
+    /** Android made the document at [uri] for the user (null: nothing chosen). */
+    fun chosen(uri: Uri?, txs: TxLoader?) {
+        val here = asked
+        asked = false
+        if (uri == null || busy) return
         busy = true
-        scope.launch {
-            // The gas and the verdict of contracts, for those whose receipt did not come yet.
-            txs.receipts(txs.pages.txs)
-            val list = txs.pages.txs
-            if (list.isEmpty()) {
-                failed = t(R.string.wallet_history_save_gone)
+        job = scope.launch {
+            if (!here || txs == null) {
+                // One the user picked to write over still has its content, and stays.
+                val left = withContext(Dispatchers.IO) { isEmpty(context, uri) && !delete(context, uri) }
+                failed = t(R.string.wallet_history_save_gone) + leftText(left)
             } else {
-                withContext(Dispatchers.IO) { runCatching { writeText(context, uri, transactionsCsv(list, txs.me)) } }
-                    .onSuccess {
-                        val without = list.count { it.needsReceipt }
-                        failed = null
-                        saved = tp(R.plurals.wallet_history_saved, list.size, list.size) +
-                            if (without > 0) " " + tp(R.plurals.wallet_history_saved_without_gas, without, without) else ""
-                    }
-                    .onFailure { failed = t(R.string.wallet_key_not_saved, it.message.toString()) }
+                save(uri, txs)
             }
             busy = false
         }
     }
+
+    private suspend fun save(uri: Uri, txs: TxLoader) {
+        var list = txs.pages.txs
+        val broken = writeOrDelete(delete = { delete(context, uri) }) {
+            // The gas and the verdict of contracts, for those whose receipt did not come yet.
+            txs.receipts(list)
+            list = txs.pages.txs
+            writeText(context, uri, withContext(Dispatchers.Default) { transactionsCsv(list, txs.me) })
+        }
+        if (broken == null) {
+            val without = list.count { it.needsReceipt }
+            saved = tp(R.plurals.wallet_history_saved, list.size, list.size) +
+                if (without > 0) " " + tp(R.plurals.wallet_history_saved_without_gas, without, without) else ""
+        } else {
+            failed = (if (broken.stopped) t(R.string.wallet_history_save_stopped) else t(R.string.wallet_history_save_failed, broken.why)) + leftText(broken.left)
+        }
+    }
+
+    private fun leftText(left: Boolean) = if (left) " " + t(R.string.wallet_history_save_left) else ""
+
+    /** Opens the picker. */
+    var pick: () -> Unit = {}
+}
+
+/** The [TxFile] of the screen, for the transactions of [txs]. */
+@Composable
+internal fun rememberTxFile(txs: TxLoader?): TxFile {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val saved = rememberSaveable { mutableStateOf<String?>(null) }
+    val failed = rememberSaveable { mutableStateOf<String?>(null) }
+    val file = remember { TxFile(context, scope, saved, failed) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { file.chosen(it, txs) }
+    file.pick = {
+        file.asking()
+        picker.launch("idena-transactions-${LocalDate.now(ZoneOffset.UTC)}.csv")
+    }
+    return file
+}
+
+/**
+ * Saves the transactions loaded in a CSV file, where the user chooses: says how far back they go, and loads the older
+ * ones first when asked. Both can be stopped; while the file is written only that closes it.
+ */
+@Composable
+private fun SaveDialog(txs: TxLoader, file: TxFile, onClose: () -> Unit) {
     val list = txs.pages.txs
+    val close = {
+        if (!file.busy) {
+            txs.stopIfAll()
+            onClose()
+        }
+    }
     AppDialog(
-        onDismissRequest = { txs.stopIfAll(); onClose() },
+        onDismissRequest = close,
         title = { Text(t(R.string.wallet_history_save_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val done = saved
+                val done = file.saved
                 if (done != null) {
                     Text(done, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     return@Column
                 }
+                if (file.busy) {
+                    BusyLine(tp(R.plurals.wallet_history_saving, list.size, list.size))
+                    return@Column
+                }
+                file.failed?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
                 list.lastOrNull()?.let {
                     Text(tp(R.plurals.wallet_history_save_loaded, list.size, list.size, dayFormat.format(Instant.ofEpochSecond(it.timestamp))))
                 }
@@ -469,22 +558,19 @@ private fun SaveDialog(txs: TxLoader, onClose: () -> Unit) {
                     txs.pages.token != null -> {
                         txs.error?.let { Text(t(R.string.wallet_node_no_answer, it), color = MaterialTheme.colorScheme.error) }
                         Text(t(R.string.wallet_history_save_older))
-                        OutlinedButton(onClick = txs::all, enabled = !txs.loading && !busy) { Text(t(R.string.wallet_history_load_all)) }
+                        OutlinedButton(onClick = txs::all, enabled = !txs.loading) { Text(t(R.string.wallet_history_load_all)) }
                     }
-                    else -> Text(t(R.string.wallet_history_save_complete))
+                    txs.read -> Text(t(R.string.wallet_history_save_complete))
                 }
-                failed?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
                 Note(t(R.string.wallet_history_save_note))
             }
         },
-        dismissButton = if (saved == null) ({ TextButton(onClick = { txs.stopIfAll(); onClose() }) { Text(t(R.string.common_cancel)) } }) else null,
+        dismissButton = if (file.saved == null && !file.busy) ({ TextButton(onClick = close) { Text(t(R.string.common_cancel)) } }) else null,
         confirmButton = {
-            if (saved != null) {
-                TextButton(onClick = onClose) { Text(t(R.string.common_close)) }
-            } else {
-                TextButton(onClick = { saver.launch("idena-transactions-${LocalDate.now(ZoneOffset.UTC)}.csv") }, enabled = list.isNotEmpty() && !txs.loading && !busy) {
-                    Text(t(R.string.wallet_history_save_choose))
-                }
+            when {
+                file.saved != null -> TextButton(onClick = close) { Text(t(R.string.common_close)) }
+                file.busy -> TextButton(onClick = { file.stop() }) { Text(t(R.string.wallet_history_stop)) }
+                else -> TextButton(onClick = file.pick, enabled = list.isNotEmpty() && !txs.loading) { Text(t(R.string.wallet_history_save_choose)) }
             }
         },
     )

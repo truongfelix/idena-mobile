@@ -6,10 +6,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.math.BigDecimal
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class HistoryTxsTest {
     private val me = "0xAa"
@@ -118,9 +123,53 @@ class HistoryTxsTest {
     @Test
     fun theOpenTransactionIsKeptWhole() {
         val call = tx("1", "callContract", amount = "0.123456789012345678").copy(receipt = refused, tips = BigDecimal("0.5"))
-        assertEquals(call, txFromText(txToText(call)))
-        assertEquals(tx("2", to = null), txFromText(txToText(tx("2", to = null))))
-        assertNull(txFromText(""))
+        fun kept(tx: HistoryTx) = openTxFromText(openTxToText(OpenTx(me, tx)))
+        assertEquals(OpenTx(me, call), kept(call))
+        assertEquals(tx("2", to = null), kept(tx("2", to = null))!!.tx)
+        assertEquals("0x01", kept(tx("3", "online", payload = "0x01"))!!.tx.payload)
+        assertNull(openTxFromText(""))
+    }
+
+    @Test
+    fun aHugePayloadOrAnswerDoesNotFillTheSavedState() {
+        val huge = "0x" + "61".repeat(3_000_000)
+        val stored = openTxToText(OpenTx(me, tx("1", "storeToIpfs", payload = huge).copy(receipt = refused.copy(error = "e".repeat(100_000)))))
+        assertTrue(stored.length < 2_000)
+        val comment = tx("2", payload = huge)
+        assertEquals(MOST_COMMENT + 1, comment.comment()!!.length)
+        val kept = openTxToText(OpenTx(me, comment))
+        assertTrue(kept.length < 20_000)
+        // Still told as cut once read back.
+        assertEquals(comment.comment(), openTxFromText(kept)!!.tx.comment())
+        // A character of several bytes across the cut is no error, and is never halved.
+        val faces = tx("3", payload = bytesToHex(("a" + "\uD83D\uDE00".repeat(5_000)).toByteArray()))
+        assertEquals(faces.comment(), openTxFromText(openTxToText(OpenTx(me, faces)))!!.tx.comment())
+        assertFalse(faces.comment()!!.last().isHighSurrogate())
+        assertFalse(faces.comment()!!.shortened(MOST_COMMENT).last().isHighSurrogate())
+    }
+
+    @Test
+    fun asksLessAndLessWhileNothingNewComes() {
+        var wait = FIRST_WAIT
+        assertEquals(listOf(10_000L, 20_000L, 40_000L, 60_000L, 60_000L), List(5) { nextWait(wait, false).also { wait = it } })
+        assertEquals(5_000L, nextWait(wait, true))
+    }
+
+    @Test
+    fun aFileNotWrittenWholeIsTakenBack() = runBlocking {
+        var deleted = 0
+        assertNull(writeOrDelete({ deleted++; true }) {})
+        assertEquals(0, deleted)
+        assertEquals(NotWritten(false, "disk full", false), writeOrDelete({ deleted++; true }) { throw IOException("disk full") })
+        assertEquals(NotWritten(false, "disk full", true), writeOrDelete({ deleted++; false }) { throw IOException("disk full") })
+        assertEquals(2, deleted)
+        // Stopped in the middle: taken back all the same.
+        var after: NotWritten? = null
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { after = writeOrDelete({ deleted++; true }) { awaitCancellation() } }
+        job.cancel()
+        job.join()
+        assertEquals(true to false, after!!.stopped to after!!.left)
+        assertEquals(3, deleted)
     }
 
     @Test
@@ -215,6 +264,28 @@ class HistoryTxsTest {
         assertEquals(CeremonySummary(2, 3, 11.5, 17, 3, BigDecimal("3.5"), BigDecimal("4"), 2), sum)
         assertNull(ceremonySummary(listOf(row(1, CeremonyOutcome.Validated))).missed)
         assertFalse(ceremonySummary(emptyList()).known > 0)
+    }
+
+    @Test
+    fun aLossTheNodeDoesNotCountIsStillALoss() {
+        fun report(made: Int, staking: String) = parseValidationReport(
+            JSONObject(
+                """{"participated": true, "penalized": true, "madeFlips": $made, "delegateeReward": {"address": "0xp", "amount": "1.5"},
+                "rewards": {"staking": {"earned": "2", "missed": "$staking"}, "flips": {"earned": "0", "missed": null, "reason": "penalty"},
+                "extraFlips": {"earned": "0", "missed": null, "reason": "penalty"}, "invitations": {"earned": "0", "missed": null}}}""",
+            ),
+        )
+        assertTrue(report(3, "4").missedMore)
+        assertEquals(1, report(3, "4").rewards.count { it.lostUnknown })
+        assertEquals(2, report(5, "4").rewards.count { it.lostUnknown })
+        // The node gives the reason also to who made no flip: nothing was lost then.
+        assertFalse(report(0, "4").missedMore)
+        fun sum(vararg reports: ValidationReport) =
+            ceremonySummary(reports.mapIndexed { i, r -> CeremonyRow(i, null, CeremonyOutcome.Validated, null, null, null, 0, false, false, r) })
+        val both = sum(report(3, "4"), report(0, "1"))
+        assertEquals(BigDecimal("5") to true, both.missed to both.missedMore)
+        assertEquals(BigDecimal("4") to BigDecimal("3.0"), both.earned to both.toPool)
+        assertFalse(sum(report(0, "1")).missedMore)
     }
 
     @Test
