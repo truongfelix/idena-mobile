@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,7 +41,7 @@ fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lock = rememberPhoneLock()
-    var feeText by remember { mutableStateOf(DEFAULT_REVIEW_FEE.toPlainString()) }
+    var feeText by rememberSaveable { mutableStateOf(DEFAULT_REVIEW_FEE.toPlainString()) }
     var check by remember { mutableStateOf<ReviewCheck?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }

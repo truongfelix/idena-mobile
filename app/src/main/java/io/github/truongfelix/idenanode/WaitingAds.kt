@@ -104,9 +104,10 @@ private fun WaitingAd(ad: ChainAd, onOpen: () -> Unit) {
                 AdImage(it, maxSide = 720, Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Fit)
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (wideFonts()) Label(t(R.string.ads_label_ad))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(ad.content.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Label(t(R.string.ads_label_ad))
+                    if (!wideFonts()) Label(t(R.string.ads_label_ad))
                 }
                 // Two lines whatever the text: the card keeps its height from one ad to the next.
                 Text(ad.content.desc, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -118,12 +119,22 @@ private fun WaitingAd(ad: ChainAd, onOpen: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                AdFact(t(R.string.ads_sponsored_by), Modifier.weight(1f)) {
+            val sponsor = @Composable { modifier: Modifier ->
+                AdFact(t(R.string.ads_sponsored_by), modifier) {
                     Avatar(ad.author, 18.dp)
                     FactText(shortAddress(ad.author))
                 }
-                AdFact(t(R.string.ads_burnt_last_day), Modifier.weight(1f)) { FactText(idna(ad.burnt)) }
+            }
+            val burnt = @Composable { modifier: Modifier -> AdFact(t(R.string.ads_burnt_last_day), modifier) { FactText(idna(ad.burnt)) } }
+            // One under the other when side by side would cut them.
+            if (wideFonts()) {
+                sponsor(Modifier.fillMaxWidth())
+                burnt(Modifier.fillMaxWidth())
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    sponsor(Modifier.weight(1f))
+                    burnt(Modifier.weight(1f))
+                }
             }
             Text(t(R.string.ads_watching), style = MaterialTheme.typography.bodySmall, color = Health.Good.color())
         }

@@ -118,11 +118,9 @@ class MyAdsNode(private val rpc: NodeRpc, private val ipfs: (String) -> ByteArra
         }
     }
 
-    /** The other ads competing with [cid] for [target]: the approved ones only (the banner's check). */
-    fun competition(cid: String, target: AdTarget): Competition {
-        val approved = adBurns().filter { it.cid != cid }.filter { runCatching { approvedAd(rpc, it, ::read, reviewsOver) }.getOrNull() != null }
-        return competition(approved, cid, target)
-    }
+    /** The burns of the last day for the ad [cid] and for the approved other ads (the banner's check), for [BurnHelp]. */
+    fun approvedBurns(cid: String): List<AdBurn> =
+        adBurns().filter { it.cid == cid || runCatching { approvedAd(rpc, it, ::read, reviewsOver) }.getOrNull() != null }
 
     /**
      * Plans the review of [draft] with its pictures and [reviewFee]: the ad's cid, storage fee and voting. [params]: the
