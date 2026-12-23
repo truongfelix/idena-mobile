@@ -418,7 +418,6 @@
     <string name="wallet_invite_not_cancelled">The invitation is not cancelled: %1$s</string>
     <string name="wallet_invite_spoiling">Spoiling the code…</string>
     <string name="wallet_invite_spoiled">Code spoiled: nobody can use it any more once the transaction is in a block (%1$s…).</string>
-    <string name="wallet_invite_invitations">Invitations</string>
     <string name="wallet_invite_none_to_send">No invitation to send. Verified and Human identities receive invitations at each validation.</string>
     <string name="wallet_invite_outside">Invitations are sent outside the validation.</string>
     <string name="wallet_invite_cancel_title">Cancel the invitation</string>
@@ -437,7 +436,7 @@
         <item quantity="other">Wait for the validation or create %1$d optional flips</item>
     </plurals>
     <plurals name="wallet_invite_left">
-        <item quantity="one">%1$d left</item>
-        <item quantity="other">%1$d left</item>
+        <item quantity="one">%1$d invitation left</item>
+        <item quantity="other">%1$d invitations left</item>
     </plurals>
 </resources>

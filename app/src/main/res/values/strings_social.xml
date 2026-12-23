@@ -90,6 +90,10 @@
     <string name="social_tab_feed">Home</string>
     <string name="social_tab_messages">Messages</string>
     <string name="social_tab_notifications">Notifications</string>
+    <string name="social_tab_contacts">Contacts</string>
+    <string name="contact_none">No contacts yet. The people you invite to Idena show here.</string>
+    <string name="contact_no_identity">No identity now</string>
+    <string name="contact_after_sync">After the sync: the node has to be up to date first.</string>
     <string name="social_tab_profile">You</string>
     <string name="social_draft_back">The draft is back in the editor.</string>
     <string name="social_draft_not_back">The editor holds another draft, so this one was not put back.</string>

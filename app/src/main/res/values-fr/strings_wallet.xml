@@ -429,7 +429,6 @@
     <string name="wallet_invite_not_cancelled">L\'invitation n\'est pas annulée : %1$s</string>
     <string name="wallet_invite_spoiling">Code en cours de grillage…</string>
     <string name="wallet_invite_spoiled">Code grillé : plus personne ne peut l\'utiliser une fois la transaction dans un bloc (%1$s…).</string>
-    <string name="wallet_invite_invitations">Invitations</string>
     <string name="wallet_invite_none_to_send">Aucune invitation à envoyer. Les identités Vérifié et Humain reçoivent des invitations à chaque validation.</string>
     <string name="wallet_invite_outside">Les invitations s\'envoient en dehors de la validation.</string>
     <string name="wallet_invite_cancel_title">Annuler l\'invitation</string>
@@ -450,8 +449,8 @@
         <item quantity="many">Attendre la validation ou créer %1$d flips facultatifs</item>
     </plurals>
     <plurals name="wallet_invite_left">
-        <item quantity="one">%1$d restante</item>
-        <item quantity="other">%1$d restantes</item>
-        <item quantity="many">%1$d restantes</item>
+        <item quantity="one">%1$d invitation restante</item>
+        <item quantity="other">%1$d invitations restantes</item>
+        <item quantity="many">%1$d d\'invitations restantes</item>
     </plurals>
 </resources>

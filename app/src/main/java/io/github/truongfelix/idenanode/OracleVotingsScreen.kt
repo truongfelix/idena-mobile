@@ -1,9 +1,7 @@
 package io.github.truongfelix.idenanode
 
 import android.content.Context
-import android.os.Bundle
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,28 +33,15 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * The Oracle votings screen, opened from the Identity page: the votings of the identity's committees (to vote in,
- * ongoing, closed), every voting, and the identity's own (created or voted in), from the app's own node; a voting
- * opens on its own screen, where the identity votes, and + New opens the New voting form.
- */
-class OracleVotingsActivity : AppActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            PageTheme {
-                Scaffold { padding ->
-                    OracleVotingsScreen(onClose = { finish() }, modifier = Modifier.padding(padding))
-                }
-            }
-        }
-    }
-}
-
 internal fun votingNode(context: Context) = OracleVotingNode(NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context)))
 
+/**
+ * The oracle votings of the Oracles section ([tabs] leads to the other list): the votings of the identity's committees (to
+ * vote in, ongoing, closed), every voting, and the identity's own (created or voted in), from the app's own node; a voting
+ * opens on its own screen, where the identity votes, and + New opens the New voting form.
+ */
 @Composable
-fun OracleVotingsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun OracleVotingsScreen(tabs: @Composable () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(VotingTab.ToVote) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
@@ -102,9 +86,10 @@ fun OracleVotingsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     }
     BackHandler(onBack = onClose)
     ScreenFrame(
-        t(R.string.voting_title_list), onClose, modifier,
+        t(R.string.oracles_title), onClose, modifier,
         actions = { TextButton(onClick = { Publications.seen(NEW_VOTING); creating = true }, enabled = me != null) { Text(t(R.string.voting_new_button), maxLines = 1) } },
     ) {
+        tabs()
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VotingTab.entries.forEach {
                 FilterChip(selected = tab == it, onClick = { tab = it }, label = { Text(it.title) })

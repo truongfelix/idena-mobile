@@ -196,7 +196,6 @@
     <string name="profile_my_flips">Mes flips</string>
     <string name="profile_practice_validation">Validation d\'entraînement</string>
     <string name="profile_history">Validations passées</string>
-    <string name="profile_my_ads">Mes annonces</string>
     <string name="profile_validation_now">Validation · en cours</string>
     <string name="profile_next_validation">Prochaine validation</string>
     <string name="profile_date">Date</string>
@@ -212,7 +211,6 @@
         <item quantity="many">Faites encore %1$d flips avant le tirage des flips, 5 minutes avant la validation ; sinon l\'identité devient %2$s.</item>
     </plurals>
     <string name="profile_make_flip">Faire un flip</string>
-    <string name="profile_oracle_votings">Votes oracle</string>
     <string name="profile_list_trusted_by">A la confiance de</string>
     <string name="profile_list_trusts_given">Confiances données</string>
     <string name="profile_list_members">Membres</string>

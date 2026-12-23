@@ -9,7 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 
 /*
  * Where the app is: Social, or one of the pages the menu opens over it (Identity, Wallet, Node), or a page of those
- * (the invitations, the advanced settings). The menu slides from the right over any of them.
+ * (the advanced settings). The menu slides from the right over any of them.
  */
 
 /** A page over Social; [parent] is where Back goes. */
@@ -18,7 +18,6 @@ enum class AppPage(val parent: AppPage?) {
     Identity(Social),
     Wallet(Social),
     Node(Social),
-    Invitations(Identity),
     Advanced(Node),
 }
 

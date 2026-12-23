@@ -54,6 +54,7 @@
     <string name="voting_summary_ends">ends %1$s</string>
     <string name="voting_summary_result">result: %1$s</string>
     <string name="voting_about_per_oracle">about %1$s per oracle</string>
+    <string name="oracles_title">Oracles</string>
     <string name="voting_title_list">Oracle votings</string>
     <string name="voting_new_button">+ New</string>
     <string name="voting_node_no_answer">The node did not answer: %1$s</string>

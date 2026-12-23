@@ -90,6 +90,10 @@
     <string name="social_tab_feed">Accueil</string>
     <string name="social_tab_messages">Messages</string>
     <string name="social_tab_notifications">Notifications</string>
+    <string name="social_tab_contacts">Contacts</string>
+    <string name="contact_none">Aucun contact pour l\'instant. Les personnes que vous invitez sur Idena s\'affichent ici.</string>
+    <string name="contact_no_identity">Sans identité actuellement</string>
+    <string name="contact_after_sync">Après la synchronisation : le nœud doit d\'abord être à jour.</string>
     <string name="social_tab_profile">Vous</string>
     <string name="social_draft_back">Le brouillon est de retour dans l\'éditeur.</string>
     <string name="social_draft_not_back">L\'éditeur contient un autre brouillon : celui-ci n\'y a pas été remis.</string>

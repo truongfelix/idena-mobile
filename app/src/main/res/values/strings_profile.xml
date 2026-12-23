@@ -184,7 +184,6 @@
     <string name="profile_my_flips">My flips</string>
     <string name="profile_practice_validation">Practice validation</string>
     <string name="profile_history">Past validations</string>
-    <string name="profile_my_ads">My ads</string>
     <string name="profile_validation_now">Validation · now</string>
     <string name="profile_next_validation">Next validation</string>
     <string name="profile_date">Date</string>
@@ -199,7 +198,6 @@
         <item quantity="other">Make %1$d more flips before the flip lottery, 5 minutes before the validation; without them the identity becomes %2$s.</item>
     </plurals>
     <string name="profile_make_flip">Make a flip</string>
-    <string name="profile_oracle_votings">Oracle votings</string>
     <string name="profile_list_trusted_by">Trusted by</string>
     <string name="profile_list_trusts_given">Trusts given</string>
     <string name="profile_list_members">Members</string>

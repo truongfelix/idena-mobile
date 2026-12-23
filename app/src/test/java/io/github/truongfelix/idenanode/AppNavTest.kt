@@ -21,7 +21,6 @@ class AppNavTest {
         assertEquals(AppBack.CloseMenu, appBack(menuOpen = true, page = AppPage.Social))
         assertEquals(AppBack.CloseMenu, appBack(menuOpen = true, page = AppPage.Advanced))
         assertEquals(AppBack.Show(AppPage.Node), appBack(menuOpen = false, page = AppPage.Advanced))
-        assertEquals(AppBack.Show(AppPage.Identity), appBack(menuOpen = false, page = AppPage.Invitations))
         for (page in listOf(AppPage.Identity, AppPage.Wallet, AppPage.Node)) assertEquals(AppBack.Show(AppPage.Social), appBack(menuOpen = false, page = page))
         // Social has its own Back.
         assertNull(appBack(menuOpen = false, page = AppPage.Social))

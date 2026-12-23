@@ -1,9 +1,7 @@
 package io.github.truongfelix.idenanode
 
 import android.content.Context
-import android.os.Bundle
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +23,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,30 +46,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * My ads, opened from the Identity page: the ads this identity makes, each with its stage and its one next step
- * (MyAds.kt): a draft goes to review, an approved ad is shown, a shown ad gets more burns. + New opens the form.
- */
-class MyAdsActivity : AppActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            PageTheme {
-                Scaffold { padding ->
-                    MyAdsScreen(onClose = { finish() }, modifier = Modifier.padding(padding))
-                }
-            }
-        }
-    }
-}
-
 internal fun adStore(context: Context) = AdDraftStore(File(context.filesDir, "ads"))
 
 internal fun myAdsNode(context: Context) =
     MyAdsNode(NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))) { cid -> IpfsStore.cached(context, cid) ?: IpfsStore.fetch(context, cid) }
 
+/**
+ * My ads, in the Oracles section ([tabs] leads to the other list): the ads this identity makes, each with its stage and its
+ * one next step (MyAds.kt): a draft goes to review, an approved ad is shown, a shown ad gets more burns. + New opens the form.
+ */
 @Composable
-fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun MyAdsScreen(tabs: @Composable () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // The draft open in the form ("" for a new ad), and the voting open on its page.
@@ -172,9 +156,10 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     }
     BackHandler(onBack = onClose)
     ScreenFrame(
-        t(R.string.ads_my_ads), onClose, modifier,
+        t(R.string.oracles_title), onClose, modifier,
         actions = { TextButton(onClick = { message = null; editing = "" }) { Text(t(R.string.ads_new_button), maxLines = 1) } },
     ) {
+        tabs()
         message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         val current = read
         when {

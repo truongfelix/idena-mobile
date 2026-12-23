@@ -22,7 +22,7 @@ import org.json.JSONObject
  * An invitation this phone sent in [epoch]: to [receiver], a new address whose private key is [code], or
  * an address given by the user ([code] null). [name] is a private label, never published. [inviter] is the
  * identity that sent it (lowercase), null for one saved by an older app version. [codeLost]: it had a code, lost with the
- * node's answer.
+ * node's answer. [account]: the account of who took it, once known: the person then stays a contact after the epoch.
  */
 data class SentInvite(
     val name: String,
@@ -33,6 +33,7 @@ data class SentInvite(
     val sentAt: Long,
     val inviter: String? = null,
     val codeLost: Boolean = false,
+    val account: String? = null,
 ) {
     /** Whether [address] sent it; one saved without its inviter counts for any address. */
     fun sentBy(address: String): Boolean = inviter == null || inviter == address.lowercase()
@@ -40,6 +41,7 @@ data class SentInvite(
     fun toJson(): JSONObject = JSONObject()
         .put("name", name).put("receiver", receiver).put("code", code ?: "").put("txHash", txHash)
         .put("epoch", epoch).put("sentAt", sentAt).put("inviter", inviter ?: "").put("codeLost", codeLost)
+        .put("account", account ?: "")
 
     companion object {
         fun fromJson(json: JSONObject): SentInvite? = runCatching {
@@ -52,16 +54,29 @@ data class SentInvite(
                 json.getLong("sentAt"),
                 json.optString("inviter").lowercase().takeIf { it.isNotEmpty() },
                 json.optBoolean("codeLost"),
+                json.optString("account").lowercase().takeIf { it.isNotEmpty() },
             )
         }.getOrNull()
     }
 }
 
-/** The invitations of [json] (files/invites.json) sent in [epoch]: older ones are over, their codes useless. */
-fun parseSentInvites(json: String, epoch: Int): List<SentInvite> = runCatching {
+/** Every invitation of [json] (files/invites.json). */
+fun parseAllInvites(json: String): List<SentInvite> = runCatching {
     val array = JSONArray(json)
-    (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let(SentInvite::fromJson) }.filter { it.epoch == epoch }
+    (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let(SentInvite::fromJson) }
 }.getOrDefault(emptyList())
+
+/**
+ * The invitations of [json] (files/invites.json) sent in [epoch], and of the older ones those someone took, without
+ * their codes: the others are over, their codes useless.
+ */
+fun parseSentInvites(json: String, epoch: Int): List<SentInvite> = parseAllInvites(json).mapNotNull {
+    when {
+        it.epoch == epoch -> it
+        it.epoch < epoch && it.account != null -> it.copy(code = null)
+        else -> null
+    }
+}
 
 fun sentInvitesJson(invites: List<SentInvite>): String = JSONArray().apply { invites.forEach { put(it.toJson()) } }.toString()
 
@@ -112,32 +127,76 @@ fun canCancelInvite(state: String?, period: String): Boolean = state in setOf("I
 /**
  * An invitation as the list shows it: [address] the one to follow and cancel (the receiver until it is
  * activated, then the activated address), [state] its identity state, [pending] while its transaction
- * is not in a block. [sent] is null for an invitation sent from another app.
+ * is not in a block. [sent] is null for an invitation sent from another app. [past]: of an epoch before.
  */
-data class InviteRow(val sent: SentInvite?, val address: String, val state: String?, val pending: Boolean)
+data class InviteRow(val sent: SentInvite?, val address: String, val state: String?, val pending: Boolean, val past: Boolean = false) {
+    /**
+     * The person's account, once the invitation is accepted; null before: the address is then the invitation's own,
+     * which nobody keeps, or one that may be wrong.
+     */
+    val account: String?
+        get() = when {
+            sent == null -> address
+            sent.account != null -> sent.account
+            address != sent.receiver -> address
+            sent.code == null && !sent.codeLost && !pending && state !in setOf(null, "Undefined", "Invite", "Killed") -> address
+            else -> null
+        }
+}
+
+/** The private name of a contact: the one given in Social ([people]), else the invitation's; "" without any. */
+fun givenName(row: InviteRow, people: Map<String, Person>): String =
+    people[row.address]?.name.orEmpty().ifEmpty { row.sent?.name.orEmpty() }
+
+/**
+ * The names of the invitations moved to Social's list, the one place an account's private name is kept: [people] with
+ * them, and the transactions of the invitations whose name is there now. A name already given in Social stays.
+ */
+fun namesToSocial(rows: List<InviteRow>, people: Map<String, Person>): Pair<Map<String, Person>, Set<String>> {
+    var next = people
+    val moved = LinkedHashSet<String>()
+    for (row in rows) {
+        val sent = row.sent?.takeIf { it.name.isNotEmpty() } ?: continue
+        val account = row.account ?: continue
+        val current = next[account] ?: Person(account)
+        if (current.name.isEmpty()) next = next.with(current.copy(name = sent.name))
+        moved += sent.txHash
+    }
+    return next to moved
+}
 
 /**
  * The invitations list: the ones this phone sent this epoch, newest first, then the invitees sent from
- * another app. [states] gives the identity state per address (lowercase), [mined] the transactions in a
+ * another app, then the people invited in the epochs before [epoch]. [states] gives the identity state per address (lowercase), [mined] the transactions in a
  * block.
  */
-fun inviteRows(sent: List<SentInvite>, invitees: List<Invitee>, states: Map<String, String>, mined: Set<String>): List<InviteRow> {
+fun inviteRows(sent: List<SentInvite>, invitees: List<Invitee>, states: Map<String, String>, mined: Set<String>, epoch: Int? = null): List<InviteRow> {
+    val (before, now) = sent.partition { epoch != null && it.epoch < epoch }
     val byTx = invitees.associateBy { it.txHash.lowercase() }
-    val own = sent.sortedByDescending { it.sentAt }.map { invite ->
+    val own = now.sortedByDescending { it.sentAt }.map { invite ->
         val activated = byTx[invite.txHash]?.address?.lowercase()
         val address = activated ?: invite.receiver
         InviteRow(invite, address, states[address], pending = activated == null && invite.txHash !in mined)
     }
-    val ownTx = sent.map { it.txHash }.toSet()
+    val ownTx = now.map { it.txHash }.toSet()
     val others = invitees.filter { it.txHash.lowercase() !in ownTx }.map {
         val address = it.address.lowercase()
         InviteRow(null, address, states[address], pending = false)
     }
-    return own + others
+    val shown = (own + others).mapTo(HashSet()) { it.address }
+    val past = before.sortedByDescending { it.sentAt }.mapNotNull { invite ->
+        invite.account?.takeIf(shown::add)?.let { InviteRow(invite, it, states[it], pending = false, past = true) }
+    }
+    return own + others + past
 }
 
 /** What became of an invitation, in words. */
 fun inviteStatus(row: InviteRow): String = when {
+    row.past -> when (row.state) {
+        null -> ""
+        "Undefined", "Killed" -> t(R.string.contact_no_identity)
+        else -> identityStateText(row.state)
+    }
     row.pending -> t(R.string.wallet_invite_status_pending)
     row.state == "Invite" && row.sent?.codeLost == true -> t(R.string.wallet_invite_status_code_lost)
     row.state == "Invite" ->

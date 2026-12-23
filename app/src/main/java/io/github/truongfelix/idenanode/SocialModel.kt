@@ -108,8 +108,8 @@ class PageState {
     val collapsed = androidx.compose.runtime.mutableStateMapOf<Long, Boolean>()
 }
 
-/** The tab's lists: the feed, the identity's own profile, the activity on its posts (Notifications) and the messages. */
-enum class SocialView { Feed, Me, Activity, Messages }
+/** The tab's lists: the feed, the identity's own profile, the activity on its posts (Notifications), the messages and the people invited. */
+enum class SocialView { Feed, Me, Activity, Messages, Contacts }
 
 /** The lists of a profile, as idena.social's profile page has them. */
 enum class ProfileTab(@StringRes private val titleId: Int) {
@@ -313,6 +313,25 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         savePeople()
     }
 
+    /**
+     * Moves the names of the invitations whose person has an account to the People list ([namesToSocial]); answers [rows]
+     * without them. The invitations lose theirs once the list is saved.
+     */
+    fun moveInviteNames(rows: List<InviteRow>): List<InviteRow> {
+        val (next, moved) = namesToSocial(rows, people)
+        if (moved.isEmpty()) return rows
+        people = next
+        scope.launch(Dispatchers.IO) {
+            peopleSave.withLock {
+                runCatching {
+                    SocialStore.setPeople(context, people)
+                    InviteStore.rename(context, moved, "")
+                }
+            }
+        }
+        return rows.map { row -> if (row.sent?.txHash in moved) row.copy(sent = row.sent?.copy(name = "")) else row }
+    }
+
     /** The names, the people and the topics followed, and what is hidden, as Social's settings export them ([socialListsToJson]). */
     val lists: SocialLists
         get() = SocialLists(people, followedTopics, hidden.words, hidden.posts, hidden.topics, savedPosts)
@@ -414,6 +433,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     val feedState = LazyListState()
     val activityState = LazyListState()
     val messagesState = LazyListState()
+    val contactsState = LazyListState()
     val myProfileState = LazyListState()
 
     /** Counts the sent actions found in a block and the pulls of a profile: its page reads the contract again at each. */
@@ -488,6 +508,14 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         if (myAddress?.let { isChatOf(key, it) } != false) open(SocialPage.Chat(key))
     }
 
+    /** Shows the people invited (the Identity page's link). */
+    fun showContacts() {
+        stacks.getValue(SocialView.Contacts).clear()
+        dropClosedPageStates()
+        sending.draft = null
+        view = SocialView.Contacts
+    }
+
     /** Shows the Activity from a notice: its list, not a page over it nor the editor (the draft's text stays). */
     fun showActivity() {
         stacks.getValue(SocialView.Activity).clear()
@@ -536,6 +564,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         SocialView.Me -> myProfileState
         SocialView.Activity -> activityState
         SocialView.Messages -> messagesState
+        SocialView.Contacts -> contactsState
     }
 
     private val viewingActivity: Boolean
