@@ -157,6 +157,7 @@
     <string name="ads_ipfs_other_cid_ad">IPFS gave the ad another cid</string>
     <string name="ads_ipfs_other_cid_profile">IPFS gave the profile another cid</string>
     <string name="ads_profile_no_campaign">your profile does not list this campaign</string>
+    <string name="ads_desktop_link">Only the desktop app opens a dna: link; on phones the ad shows without its link.</string>
     <plurals name="ads_competitors">
         <item quantity="one">%1$d competitor · top burn %2$s in 24 h</item>
         <item quantity="other">%1$d competitors · top burn %2$s in 24 h</item>

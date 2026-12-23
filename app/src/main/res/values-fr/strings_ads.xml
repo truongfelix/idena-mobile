@@ -157,6 +157,7 @@
     <string name="ads_ipfs_other_cid_ad">IPFS a donné un autre cid à l\'annonce</string>
     <string name="ads_ipfs_other_cid_profile">IPFS a donné un autre cid au profil</string>
     <string name="ads_profile_no_campaign">votre profil ne contient pas cette campagne</string>
+    <string name="ads_desktop_link">Seule l\'application de bureau ouvre un lien dna: ; sur téléphone, l\'annonce s\'affiche sans son lien.</string>
     <plurals name="ads_competitors">
         <item quantity="one">%1$d concurrente · brûlage max. %2$s en 24 h</item>
         <item quantity="other">%1$d concurrentes · brûlage max. %2$s en 24 h</item>

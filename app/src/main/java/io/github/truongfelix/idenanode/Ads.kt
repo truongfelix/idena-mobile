@@ -136,6 +136,13 @@ fun adReview(data: JSONArray, cid: String): AdReview? {
 fun adLink(url: String): String? =
     url.trim().takeIf { AD_ADDRESS.matches(it) && it.none(Char::isWhitespace) }
 
+/** The ad's [link] for the dialog that asks before opening it, or null when it hides its site ([webLinks]): it is then only shown. */
+fun adWebLink(link: String): WebLink? {
+    val found = webLinks(link).firstOrNull { it.start == 0 } ?: return null
+    // The punctuation [webLinks] leaves to the sentence is here the address's own.
+    return WebLink(0, link.length, found.host, found.address + link.substring(found.end))
+}
+
 private val AD_ADDRESS = Regex("^https?://[^/].*$", RegexOption.IGNORE_CASE)
 
 /**

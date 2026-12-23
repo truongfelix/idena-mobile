@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,7 +93,7 @@ fun FeedAd(ads: List<ChainAd>, number: Int, modifier: Modifier = Modifier) {
     val item = items[number % items.size]
     var open by remember { mutableStateOf(false) }
     Surface(
-        modifier.fillMaxWidth().height(AD_BANNER_HEIGHT).clip(RoundedCornerShape(12.dp)),
+        modifier.fillMaxWidth().heightIn(min = AD_BANNER_HEIGHT).clip(RoundedCornerShape(12.dp)),
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) { BannerRow(item) { open = true } }
     if (open) ItemDialog(item) { open = false }
@@ -107,19 +109,14 @@ private fun BannerRow(item: BannerItem, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (item) {
-            is BannerItem.Ad -> {
-                AdImage(item.ad.content.thumb, maxSide = 160, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
-                BannerText(item.ad.content.title, item.ad.content.desc, Modifier.weight(1f))
-                Label(t(R.string.ads_label_ad))
-            }
+            is BannerItem.Ad -> AdLine(item.ad.content)
             BannerItem.DevNote -> {
                 Box(
                     Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Outlined.Build, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
-                BannerText(DEV_NOTE_TITLE, DEV_NOTE_LINE, Modifier.weight(1f))
                 // The ads' place: anyone can publish an ad here.
-                Label(t(R.string.ads_label_ads))
+                BannerText(DEV_NOTE_TITLE, DEV_NOTE_LINE, t(R.string.ads_label_ads))
             }
         }
     }
@@ -134,18 +131,33 @@ private fun ItemDialog(item: BannerItem?, onDismiss: () -> Unit) {
     }
 }
 
+/** An ad on one line, in the banner and in the form's preview: its thumbnail, title and line, and that it is an ad. */
 @Composable
-internal fun BannerText(title: String, line: String, modifier: Modifier) {
-    Column(modifier.padding(horizontal = 12.dp)) {
+internal fun RowScope.AdLine(content: AdContent) {
+    AdImage(content.thumb, maxSide = 160, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
+    BannerText(content.title, content.desc, t(R.string.ads_label_ad))
+}
+
+/** Whether the fonts leave no room for a third text on a line: at 1.3 already, unlike [largeFonts]. */
+@Composable
+@ReadOnlyComposable
+internal fun wideFonts(): Boolean = LocalDensity.current.fontScale > 1.15f
+
+/** [title] and [line], with the [label] at the right, or before the line with [wideFonts], so that the title keeps its room. */
+@Composable
+private fun RowScope.BannerText(title: String, line: String, label: String) {
+    val inLine = wideFonts()
+    Column(Modifier.weight(1f).padding(start = 12.dp, end = if (inLine) 0.dp else 12.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            line,
+            if (inLine) "$label · $line" else line,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
+    if (!inLine) Label(label)
 }
 
 @Composable
@@ -167,11 +179,16 @@ internal fun AdImage(bytes: ByteArray?, maxSide: Int, modifier: Modifier, conten
     }
 }
 
-/** An ad: its image, text and link, who paid for it; the link opens in the browser only on a tap. */
+/** An ad: its image, text and link, who paid for it; the link opens only from the dialog every link goes through ([OpenLinkDialog]). */
 @Composable
 internal fun AdDialog(ad: ChainAd, onDismiss: () -> Unit) {
-    val context = LocalContext.current
     val link = adLink(ad.content.url)
+    val opens = remember(link) { link?.let(::adWebLink) }
+    var opening by remember { mutableStateOf(false) }
+    if (opening && opens != null) {
+        OpenLinkDialog(opens) { opening = false }
+        return
+    }
     AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(ad.content.title) },
@@ -194,7 +211,7 @@ internal fun AdDialog(ad: ChainAd, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            if (link != null) TextButton(onClick = { openInBrowser(context, link); onDismiss() }) { Text(t(R.string.ads_open_link)) }
+            if (opens != null) TextButton(onClick = { opening = true }) { Text(t(R.string.ads_open_link)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(t(R.string.common_close)) } },
     )
