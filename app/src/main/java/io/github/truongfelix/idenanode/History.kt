@@ -210,6 +210,15 @@ fun parseIdentityHistory(json: JSONObject): IdentityHistory {
     )
 }
 
+/** What the contract made of a transaction, from its receipt: the [gasCost], paid on top of the fee, and whether it was [refused]. */
+data class ContractReceipt(val gasCost: BigDecimal, val refused: Boolean)
+
+/** A receipt as bcn_txReceipt gives it; null without one. */
+fun parseContractReceipt(json: JSONObject?): ContractReceipt? = json?.let { ContractReceipt(decimal(it.opt("gasCost")), !it.optBoolean("success")) }
+
+/** The transactions a contract runs: their gas and its verdict are only in their receipt. */
+private val CONTRACT_TYPES = setOf("deployContract", "callContract", "terminateContract")
+
 /** A transaction of the own address (bcn_transactions). */
 data class HistoryTx(
     val hash: String,
@@ -221,7 +230,22 @@ data class HistoryTx(
     val fee: BigDecimal,
     val epoch: Int,
     val timestamp: Long,
-)
+    /** A contract transaction's receipt, once read ([needsReceipt] until then). */
+    val receipt: ContractReceipt? = null,
+) {
+    /** Whether the fee is still without its gas, and the contract's verdict unknown. */
+    val needsReceipt: Boolean get() = type in CONTRACT_TYPES && receipt == null
+
+    /** The whole fee: the transaction's, and the gas of a contract. */
+    val totalFee: BigDecimal get() = fee + (receipt?.gasCost ?: BigDecimal.ZERO)
+
+    /** Whether the contract refused it: its amount came back, its fee did not. */
+    val refused: Boolean get() = receipt?.refused == true
+}
+
+/** [txs] with the [receipts] known, by hash. */
+fun withReceipts(txs: List<HistoryTx>, receipts: Map<String, ContractReceipt>): List<HistoryTx> =
+    txs.map { tx -> receipts[tx.hash]?.takeIf { tx.needsReceipt }?.let { tx.copy(receipt = it) } ?: tx }
 
 /** One page of bcn_transactions: the transactions and the token of the next page (null: the last one). */
 fun parseTransactions(json: JSONObject?): Pair<List<HistoryTx>, String?> {
@@ -277,9 +301,9 @@ fun txTypeName(type: String, payload: String): String =
         txTypeNames[type]?.let { t(it) } ?: type
     }
 
-/** The amount seen from the address: negative when it sent the coins. */
+/** The amount seen from the address: negative when it sent the coins, none when the contract gave them back. */
 fun HistoryTx.signedAmount(address: String): BigDecimal =
-    if (from.equals(address, ignoreCase = true)) amount.negate() else amount
+    if (refused) BigDecimal.ZERO else if (from.equals(address, ignoreCase = true)) amount.negate() else amount
 
 /** The other side of the transaction, seen from the address. */
 fun HistoryTx.counterParty(address: String): String? = if (from.equals(address, ignoreCase = true)) to else from

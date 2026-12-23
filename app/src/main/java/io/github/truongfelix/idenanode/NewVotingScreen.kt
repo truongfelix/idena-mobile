@@ -8,16 +8,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -29,37 +28,47 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
  * The New voting screen: the kind as pills (the desktop's presets), the question, its options, the start and the
  * secret voting's length, the rest under Advanced settings ([NewVotingAdvanced]). Publish checks the form, has the
  * node estimate the deploy, confirms with the stake and the fee, publishes, and launches the voting at once when it
- * starts now ([launchesAtOnce]); then [onPublished] opens it.
+ * starts now ([launchesAtOnce]); then [onPublished] opens it. Leaving the screen does not stop it ([Publications]).
  */
 @Composable
 fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     var form by remember { mutableStateOf(NewVotingForm().withKind(VotingKind.Fact, Instant.now())) }
     var badNumbers by remember { mutableStateOf(setOf<String>()) }
     var problems by remember { mutableStateOf(emptyList<String>()) }
     var plan by remember { mutableStateOf<PublishPlan?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    var published by remember { mutableStateOf<String?>(null) }
+    // Published from this screen: it then opens the voting by itself.
+    var publishing by rememberSaveable { mutableStateOf(false) }
+    val run = Publications.of(NEW_VOTING)
+    val outcome = run?.outcome
+    LaunchedEffect(outcome) {
+        val made = outcome?.contract?.takeIf { publishing && outcome.message == null } ?: return@LaunchedEffect
+        Publications.seen(NEW_VOTING)
+        onPublished(made)
+    }
     var network by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(Unit) {
         network = withContext(Dispatchers.IO) {
@@ -67,11 +76,7 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
         }
     }
 
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ScreenTitle(t(R.string.voting_title_new), onClose)
+    ScreenFrame(t(R.string.voting_title_new), onClose, modifier, scroll = rememberScrollState()) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VotingKind.entries.forEach { kind ->
                 FilterChip(selected = form.kind == kind, onClick = { if (kind != form.kind) form = form.withKind(kind, Instant.now()) }, label = { Text(kind.title) })
@@ -80,7 +85,7 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
         Text(form.kind.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(form.title, { form = form.copy(title = it) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.voting_form_title)) }, singleLine = true)
         OutlinedTextField(form.desc, { form = form.copy(desc = it) }, Modifier.fillMaxWidth(), label = { Text(t(R.string.voting_form_description)) }, minLines = 3)
-        Text(t(R.string.voting_options), style = MaterialTheme.typography.titleSmall)
+        SectionTitle(t(R.string.voting_options))
         form.options.forEachIndexed { i, option ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
@@ -91,27 +96,26 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
                     singleLine = true,
                 )
                 if (form.options.size > 2) {
-                    TextButton(onClick = { form = form.copy(options = form.options.filterIndexed { j, _ -> j != i }) }) { Text("✕") }
+                    IconButton(onClick = { form = form.copy(options = form.options.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Filled.Close, contentDescription = t(R.string.voting_form_remove_option, i + 1), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }
-        TextButton(onClick = { form = form.copy(options = form.options + "") }) { Text(t(R.string.voting_form_add_option)) }
+        LinkButton(t(R.string.voting_form_add_option)) { form = form.copy(options = form.options + "") }
         StartChoice(form) { form = it }
-        Text(t(R.string.voting_form_secret_voting), style = MaterialTheme.typography.titleSmall)
+        SectionTitle(t(R.string.voting_form_secret_voting))
         DurationPills(form.votingDuration) { form = form.copy(votingDuration = it) }
         NewVotingAdvanced(form, network, onChange = { form = it }, onBadNumbers = { badNumbers = it })
 
         problems.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-        message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-        busy?.let {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CircularProgressIndicator(Modifier.padding(4.dp))
-                Text(it, style = MaterialTheme.typography.bodyMedium)
-            }
+        (message ?: outcome?.message)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        val step = busy ?: run?.takeIf { outcome == null }?.status
+        step?.let {
+            BusyLine(it)
         }
-        val done = published
+        if (run != null && outcome == null) Text(t(R.string.voting_publish_goes_on), style = MaterialTheme.typography.bodySmall)
+        val done = outcome?.contract
         if (done != null) {
-            Button(onClick = { onPublished(done) }, Modifier.fillMaxWidth()) { Text(t(R.string.voting_open_the_voting)) }
+            Button(onClick = { Publications.seen(NEW_VOTING); onPublished(done) }, Modifier.fillMaxWidth()) { Text(t(R.string.voting_open_the_voting)) }
         } else {
             Button(
                 onClick = {
@@ -125,7 +129,7 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
                         made.onSuccess { plan = it }.onFailure { message = t(R.string.voting_cannot_be_published, it.message.toString()) }
                     }
                 },
-                enabled = busy == null,
+                enabled = step == null,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(t(R.string.voting_publish_ellipsis)) }
         }
@@ -133,19 +137,20 @@ fun NewVotingScreen(me: String, onClose: () -> Unit, onPublished: (String) -> Un
     }
 
     plan?.let { ready ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { plan = null },
             title = { Text(t(R.string.voting_publish_title)) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(publishConfirmText(form, ready) { dateText(it) }) } },
+            text = { Column { Text(publishConfirmText(form, ready) { dateText(it) }) } },
             confirmButton = {
                 TextButton(onClick = {
-                    plan = null
-                    scope.launch {
-                        val outcome = publishAndLaunch(rpc(context), me, form, ready) { busy = it }
-                        busy = null
-                        published = outcome.contract
-                        message = outcome.message
-                        if (outcome.contract != null && outcome.message == null) onPublished(outcome.contract)
+                    // A voting always costs its stake.
+                    lock.ask(LockedAction.FundVoting) {
+                        if (plan !== ready) return@ask
+                        plan = null
+                        publishing = true
+                        val app = context.applicationContext
+                        val sent = form
+                        Publications.start(NEW_VOTING, t(R.string.voting_publishing)) { status -> publishAndLaunch(app, NEW_VOTING, me, sent, ready, status) }
                     }
                 }) { Text(t(R.string.voting_publish_button)) }
             },
@@ -166,51 +171,11 @@ private fun planPublish(context: Context, me: String, form: NewVotingForm): Publ
     return VotingOwnerNode(rpc).planPublish(me, form, Instant.now())
 }
 
-/** How a publish ended: the voting, if the deploy made one, and what went wrong (null when all went through). */
-internal data class PublishOutcome(val contract: String?, val message: String?)
-
-/**
- * Publishes [plan] and waits for its block ([onDeployed] then gets the voting); then, when the voting starts now,
- * launches it and waits again. [status] says each step. A launch that fails leaves the voting published, not started:
- * its page offers Launch.
- */
-internal suspend fun publishAndLaunch(
-    rpc: NodeRpc,
-    me: String,
-    form: NewVotingForm,
-    plan: PublishPlan,
-    onDeployed: (String) -> Unit = {},
-    status: (String) -> Unit,
-): PublishOutcome =
-    withContext(Dispatchers.IO) {
-        val node = VotingOwnerNode(rpc)
-        status(t(R.string.voting_publishing))
-        val hash = runCatching { node.publish(me, plan) }.getOrElse { return@withContext PublishOutcome(null, t(R.string.voting_not_published, it.message.toString())) }
-        val block = waitForBlock(NodeTxLookup(rpc), hash) ?: return@withContext PublishOutcome(null, t(R.string.voting_not_published, NOT_SENT))
-        block.error?.let { return@withContext PublishOutcome(null, t(R.string.voting_contract_refused_it, it)) }
-        val contract = runCatching { node.deployed(hash) }.getOrNull() ?: plan.contract
-        onDeployed(contract)
-        if (!launchesAtOnce(form)) return@withContext PublishOutcome(contract, null)
-        status(t(R.string.voting_launching))
-        val launched = runCatching {
-            val voting = OracleVotingNode(rpc).voting(contract, me)
-            // The form's rewards fund too: the contract keeps it only with an owner fee.
-            val amount = maxOf(plan.launchAmount - voting.balance, launchAmount(voting))
-            val cost = node.plan(VotingAction.Launch, me, voting, amount)
-            waitForBlock(NodeTxLookup(rpc), node.send(VotingAction.Launch, me, voting, amount, cost))
-        }
-        val error = launched.fold(
-            onSuccess = { block -> if (block == null) NOT_SENT else block.error?.let { t(R.string.voting_contract_refused_it_lower, it) } },
-            onFailure = { it.message ?: t(R.string.voting_node_refused_it_lower) },
-        )
-        PublishOutcome(contract, error?.let { t(R.string.voting_published_not_launched, it.trimEnd('.'), t(R.string.voting_launch_from_its_page)) })
-    }
-
 /** Start now, or at a picked date and time. */
 @Composable
 private fun StartChoice(form: NewVotingForm, onChange: (NewVotingForm) -> Unit) {
     val context = LocalContext.current
-    Text(t(R.string.voting_form_start), style = MaterialTheme.typography.titleSmall)
+    SectionTitle(t(R.string.voting_form_start))
     Row(verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected = form.startNow, onClick = { onChange(form.copy(startNow = true)) })
         Text(t(R.string.voting_form_now))

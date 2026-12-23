@@ -80,15 +80,17 @@ data class AdStage(val kind: AdStageKind, val text: String)
 
 /**
  * The stage of an ad: a draft without a review voting ([contract] empty); in the profile, showing while it has burns
- * of the last day ([burnt]); else by its review: approved, rejected (over without approval), not started, or in
- * review ([voting], its state and dates).
+ * of the last day ([burnt]); else by its review: approved, rejected (over without approval, or without a winner), not started, or in
+ * review ([voting], its state and dates). [gone]: the voting was terminated and nothing of it is left to read.
  */
-fun adStage(contract: String, voting: OracleVoting?, review: AdReview?, inProfile: Boolean, burnt: BigDecimal, now: Instant): AdStage = when {
+fun adStage(contract: String, voting: OracleVoting?, review: AdReview?, inProfile: Boolean, burnt: BigDecimal, now: Instant, gone: Boolean = false): AdStage = when {
     inProfile && burnt.signum() > 0 -> AdStage(AdStageKind.Showing, t(R.string.ads_stage_showing, idna(burnt.toPlainString())))
     inProfile -> AdStage(AdStageKind.NotShowing, t(R.string.ads_stage_not_showing))
     contract.isEmpty() -> AdStage(AdStageKind.Draft, t(R.string.ads_stage_draft))
     review?.approved == true -> AdStage(AdStageKind.Approved, t(R.string.ads_stage_approved))
     review?.over == true -> AdStage(AdStageKind.Rejected, t(R.string.ads_stage_rejected))
+    // Over without a winner: the contract stores no result, and [review] cannot be read.
+    gone || voting != null && voting.state in CLOSED_STATES && voting.result == null -> AdStage(AdStageKind.Rejected, t(R.string.ads_stage_no_decision))
     voting == null -> AdStage(AdStageKind.InReview, t(R.string.ads_stage_in_review))
     voting.state == VotingState.PENDING -> AdStage(AdStageKind.ReviewNotStarted, t(R.string.ads_stage_not_started))
     else -> AdStage(AdStageKind.InReview, t(R.string.ads_stage_in_review_progress, reviewProgress(voting, now)))
@@ -173,7 +175,7 @@ fun mainAction(stage: AdStageKind): Pair<String, AdAction> = when (stage) {
 }
 
 /**
- * The card's ⋯ menu: the preview, editing a draft, its voting, deleting a draft or a rejected ad (only the phone's
+ * The card's ⋮ menu: the preview, editing a draft, its voting, deleting a draft or a rejected ad (only the phone's
  * copy: nothing is sent), and taking a campaign (an ad in the profile) out of the profile. An ad with a review running
  * or approved keeps its copy, which holds its voting.
  */
@@ -211,12 +213,12 @@ fun reviewConfirmText(title: String, costs: ReviewCosts, balance: BigDecimal, fo
             AD_REVIEW_TITLE,
             durationText(form.votingDuration),
             durationText(maxOf(form.countingDuration, MIN_COUNTING_BLOCKS)),
-            idna(costs.reviewFee.toPlainString()),
-            idna(costs.deposit.toPlainString()),
-            idna(costs.stake.toPlainString()),
+            exactIdna(costs.reviewFee),
+            exactIdna(costs.deposit),
+            exactIdna(costs.stake),
             fee(costs.storeFee),
             fee(costs.deployFee),
-            idna(costs.total.toPlainString()),
+            exactIdna(costs.total),
             idna(balance.toPlainString()),
         ),
     )
@@ -228,7 +230,7 @@ fun reviewConfirmText(title: String, costs: ReviewCosts, balance: BigDecimal, fo
  * first when it is needed ([profileFees] > 0), then the burn and the fees.
  */
 fun showConfirmText(title: String, target: AdTarget, amount: BigDecimal, profileChange: Boolean, fees: BigDecimal): String = buildString {
-    append(t(R.string.ads_show_confirm, title.trim(), audiencePhrase(target), idna(amount.toPlainString())))
+    append(t(R.string.ads_show_confirm, title.trim(), audiencePhrase(target), exactIdna(amount)))
     if (profileChange) append("\n\n" + t(R.string.ads_show_confirm_profile))
     append("\n\n" + t(R.string.ads_fees_about, fee(fees)))
 }

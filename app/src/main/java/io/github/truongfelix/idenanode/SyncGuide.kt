@@ -1,22 +1,26 @@
 package io.github.truongfelix.idenanode
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -161,61 +165,61 @@ fun GuideHint.text(stepMinutes: Long): String = when (this) {
 
 /**
  * The guide as a card: its four rows (done ✓, the current one with its progress, the next ones), the explanations
- * of the current step, the way to act (the node panel for the account, the Sync switch and Direct peers, the
- * background settings, [BackgroundSettings], when Android may stop the node), then what is good to know: sync at home
+ * of the current step, the way to act (the Identity page for the account, [onSync], the Node page when it could not
+ * start, the advanced settings for Direct peers, the background settings, [BackgroundSettings], when Android may stop the node), then what is good to know: sync at home
  * on Wi-Fi, the network grows faster with more people, and validators earn iDNA.
  */
 @Composable
-fun SyncGuideCard(guide: SyncGuide, state: ScreenState, stepMinutes: Long, onOpenPanel: () -> Unit, modifier: Modifier = Modifier) {
+fun SyncGuideCard(guide: SyncGuide, state: ScreenState, stepMinutes: Long, onSync: () -> Unit, onPage: (AppPage) -> Unit, modifier: Modifier = Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(t(R.string.guide_title), style = MaterialTheme.typography.titleMedium)
-        Text(t(R.string.guide_intro), style = MaterialTheme.typography.bodyMedium, color = muted)
+    Column(modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionTitle(t(R.string.guide_title))
+        LearnMore(t(R.string.guide_intro), t(R.string.guide_intro_more), style = MaterialTheme.typography.bodyMedium, color = muted)
         val rows = listOf(R.string.guide_row_account, R.string.guide_row_connect, R.string.guide_row_download, R.string.guide_row_blocks)
         rows.forEachIndexed { i, row ->
             val current = i == guide.step.row
             Row {
-                Text(
-                    when {
-                        i < guide.step.row -> "✓"
-                        current -> "●"
-                        else -> "○"
-                    },
-                    Modifier.width(24.dp),
-                    color = if (i < guide.step.row) Health.Good.color() else if (current) Health.Warn.color() else muted,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(t(row), style = MaterialTheme.typography.bodyLarge, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal, color = if (i > guide.step.row) muted else MaterialTheme.colorScheme.onSurface)
+                Box(Modifier.padding(end = 12.dp).size(24.dp), contentAlignment = Alignment.Center) {
+                    if (i < guide.step.row) Icon(Icons.Filled.Check, contentDescription = t(R.string.guide_row_done), Modifier.size(20.dp), tint = Health.Good.color())
+                    else StatusDot(if (current) Health.Warn else Health.Off, size = 10)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(t(row), style = MaterialTheme.typography.bodyLarge, fontWeight = if (current) FontWeight.Medium else FontWeight.Normal, color = if (i > guide.step.row) muted else MaterialTheme.colorScheme.onSurface)
                     if (current) guide.line?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                    if (current && i == 2) Text(t(R.string.guide_download_why), style = MaterialTheme.typography.bodySmall, color = muted)
+                    if (current && i == 2) LearnMore(t(R.string.guide_download_why), t(R.string.guide_download_why_more), color = muted)
                 }
             }
         }
         when (guide.step) {
             GuideStep.Account -> {
                 Text(t(R.string.guide_account), style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = onOpenPanel) { Text(t(R.string.guide_open_panel)) }
+                Button(onClick = { onPage(AppPage.Identity) }) { Text(t(R.string.guide_make_account)) }
             }
-            GuideStep.Start -> {
+            GuideStep.Start -> if (state.startError == null) {
                 Text(t(R.string.guide_start), style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = onOpenPanel) { Text(t(R.string.guide_open_panel)) }
+                Button(onClick = onSync) { Text(t(R.string.guide_turn_on)) }
+            } else {
+                Button(onClick = { onPage(AppPage.Node) }) { Text(t(R.string.guide_open_node)) }
             }
             GuideStep.Reading -> Text(t(R.string.guide_reading), style = MaterialTheme.typography.bodyMedium)
             else -> Unit
         }
-        guide.hints.filter { it != GuideHint.Background }.forEach { Text(it.text(stepMinutes), style = MaterialTheme.typography.bodyMedium) }
-        if (GuideHint.PriorityPeers in guide.hints) OutlinedButton(onClick = onOpenPanel) { Text(t(R.string.guide_open_panel)) }
+        guide.hints.filter { it != GuideHint.Background && it != GuideHint.PriorityPeers }.forEach { Text(it.text(stepMinutes), style = MaterialTheme.typography.bodyMedium) }
+        if (GuideHint.PriorityPeers in guide.hints) {
+            LearnMore(GuideHint.PriorityPeers.text(stepMinutes), t(R.string.guide_priority_peers_more), title = t(R.string.node_direct_peers_title), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = { onPage(AppPage.Advanced) }) { Text(t(R.string.node_advanced_open)) }
+        }
         if (GuideHint.Background in guide.hints) {
             Text(GuideHint.Background.text(stepMinutes), style = MaterialTheme.typography.bodyMedium)
             BackgroundSettings(state)
         }
         HorizontalDivider()
-        Text(t(R.string.guide_good_to_know), style = MaterialTheme.typography.titleSmall)
+        SectionTitle(t(R.string.guide_good_to_know))
         for (tip in listOf(R.string.guide_tip_first_start, R.string.guide_tip_wifi_home, R.string.guide_tip_more_people, R.string.guide_tip_validator)) {
             Text(t(tip), style = MaterialTheme.typography.bodyMedium, color = muted)
         }
         var how by remember { mutableStateOf(false) }
-        TextButton(onClick = { how = true }) { Text(t(R.string.validator_how_open)) }
+        LinkButton(t(R.string.validator_how_open)) { how = true }
         if (how) ValidatorHowDialog { how = false }
     }
 }

@@ -6,15 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,11 +25,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import java.math.BigDecimal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.math.BigDecimal
 
 /** "Show my ad…" (the audience and the burn, [burnOnly] false) and "Burn more…" (the burn for the profile's audience). */
 @Composable
@@ -47,6 +42,7 @@ fun BurnMoreDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String?) 
 private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> Unit, onDone: (String?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     val shownTo = remember(ad) { ad.entry?.target?.takeIf { it.isNotEmpty() }?.let { runCatching { decodeTarget(hexToBytes(it)) }.getOrNull() } ?: AdTarget() }
     var target by remember { mutableStateOf(shownTo) }
     var ageText by remember { mutableStateOf(shownTo.age.takeIf { it > 0 }?.toString().orEmpty()) }
@@ -64,12 +60,12 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
         }
     }
     val ready = plan
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (busy == null) onClose() },
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(if (burnOnly) t(R.string.ads_burn_more) else t(R.string.ads_show_my_ad)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (ready != null) {
                     Text(showConfirmText(ad.title, target, ready.amount, ready.profile != null, ready.fees))
                 } else {
@@ -98,7 +94,7 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                busy?.let { Text(it); CircularProgressIndicator() }
+                busy?.let { BusyLine(it) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -106,7 +102,7 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
             when {
                 busy != null -> {}
                 ready == null -> TextButton(onClick = {
-                    val amount = amountText.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+                    val amount = parseIdna(amountText)
                     val numbers = (ageText.isEmpty() || ageText.toIntOrNull() != null) && (stakeText.isEmpty() || stakeText.toIntOrNull() != null)
                     if (amount == null || !numbers) {
                         error = if (amount == null) t(R.string.ads_write_burn) else t(R.string.ads_whole_numbers)
@@ -120,26 +116,28 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
                     }
                 }) { Text(if (burnOnly) t(R.string.ads_check) else t(R.string.ads_show_it_ellipsis)) }
                 else -> TextButton(onClick = {
-                    busy = if (ready.profile != null) t(R.string.ads_burning_with_profile) else t(R.string.ads_burning)
-                    scope.launch {
-                        val sent = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val rpc = rpc(context)
-                                waitForBlock(NodeTxLookup(rpc), myAdsNode(context).sendShow(me, ready))
+                    lock.ask(LockedAction.PayAd) {
+                        if (busy != null) return@ask
+                        busy = if (ready.profile != null) t(R.string.ads_burning_with_profile) else t(R.string.ads_burning)
+                        scope.launch {
+                            val sent = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    waitForBlock(NodeTxLookup(context), myAdsNode(context).sendShow(me, ready))
+                                }
                             }
+                            busy = null
+                            onDone(
+                                sent.fold(
+                                    onSuccess = { block ->
+                                        when {
+                                            block == null -> t(R.string.ads_not_burnt, NOT_SENT)
+                                            else -> t(R.string.ads_shown_for_day, ad.title, idna(ready.amount.toPlainString()))
+                                        }
+                                    },
+                                    onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_sent, it) } },
+                                ),
+                            )
                         }
-                        busy = null
-                        onDone(
-                            sent.fold(
-                                onSuccess = { block ->
-                                    when {
-                                        block == null -> t(R.string.ads_not_burnt, NOT_SENT)
-                                        else -> t(R.string.ads_shown_for_day, ad.title, idna(ready.amount.toPlainString()))
-                                    }
-                                },
-                                onFailure = { t(R.string.ads_not_sent, it.message.toString()) },
-                            ),
-                        )
                     }
                 }) { Text(if (burnOnly) t(R.string.ads_burn) else t(R.string.ads_show_it)) }
             }
@@ -162,7 +160,7 @@ private fun Choice(label: String, value: String, options: List<Pair<String, Stri
     Column {
         Text(label, style = MaterialTheme.typography.bodySmall)
         Box {
-            OutlinedButton(onClick = { open = true }) { Text((options.firstOrNull { it.first == value }?.second ?: value) + " ▾") }
+            MenuButton(options.firstOrNull { it.first == value }?.second ?: value) { open = true }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { (code, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onPick(code) }) }
             }
@@ -181,5 +179,3 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
         modifier = Modifier.fillMaxWidth(),
     )
 }
-
-private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))

@@ -8,15 +8,14 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -84,7 +83,7 @@ private fun PracticeScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     val close = { if (step == Step.Intro || step == Step.Results) onClose() else leaving = true }
     BackHandler(onBack = close)
     if (leaving) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { leaving = false },
             title = { Text(t(R.string.ceremony_leave_title)) },
             text = { Text(t(R.string.ceremony_leave_text)) },

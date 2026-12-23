@@ -48,6 +48,46 @@ class SocialTest {
     }
 
     @Test
+    fun aPostKeepsItsFirstFiveMedia() {
+        val big = "A".repeat(PostCall.MAX_INLINE_MEDIA + 1)
+        val post = PostCall.parse(
+            "0x01", 7, 1000, 0, a,
+            hex("""{"message":"hi","media":["ipfs://bafkreiabc1","","AAAA","$big","ipfs://bafkreiabc4","ipfs://bafkreiabc5","ipfs://bafkreiabc6"],"mediaType":["image/png","image/gif","video/mp4","image/webp","audio/mpeg"]}"""),
+        )!!
+        val expected = listOf(
+            PostMedia("ipfs://bafkreiabc1", "image/png"), PostMedia("AAAA", "video/mp4"), PostMedia("", "image/webp"),
+            PostMedia("ipfs://bafkreiabc4", "audio/mpeg"), PostMedia("ipfs://bafkreiabc5", ""),
+        )
+        assertEquals(expected, post.allMedia)
+        assertEquals(post, PostCall.fromJson(JSONObject(post.toJson().toString())))
+        assertEquals("the pictures, two by two", listOf(listOf(0, 2), listOf(4)), pictureRows(expected.map { kindOfType(it.type) }))
+        assertTrue("without media", post.copy(hasMedia = false).allMedia.isEmpty())
+        val withNull = PostCall.parse("0x02", 7, 1000, 0, a, hex("""{"message":"hi","media":[null,"ipfs://bafkreiabc1"],"mediaType":["","image/png"]}"""))!!
+        assertEquals("null is no media", listOf(PostMedia("ipfs://bafkreiabc1", "image/png")), withNull.allMedia)
+    }
+
+    @Test
+    fun aPostReadWithItsFirstMediaOnlyIsReadAgainOnce() {
+        val height = SOCIAL_FIRST_BLOCK + 5
+        val whole = post("p1", a, "x", height).copy(
+            id = 1, hasMedia = true, media = "ipfs://bafkreiabc1", mediaType = "image/png", moreMedia = listOf(PostMedia("ipfs://bafkreiabc2", "image/png")),
+        )
+        val scan = SocialCache(
+            SOCIAL_FIRST_BLOCK, height + 10, listOf(whole.copy(moreMedia = emptyList()), post("p2", a, "text", height + 1).copy(id = 2)), emptyMap(), height + 10,
+        )
+        // As a build that kept the first media only saved it.
+        val old = SocialCache.fromJson(scan.toJson().apply { remove("mediaToRead") })!!
+        assertEquals(listOf(height), old.mediaToRead)
+        val read = readPostMedia(old, FakeSource(listOf(height + 10), mapOf(height to whole))) {}
+        assertEquals(whole.allMedia, read.posts.first().allMedia)
+        assertTrue(read.mediaToRead.isEmpty())
+        assertEquals("not again", read, SocialCache.fromJson(JSONObject(read.toJson().toString())))
+        val gone = readPostMedia(old, FakeSource(listOf(height + 10))) {}
+        assertEquals("a block without it: the first media stays", 1, gone.posts.first().allMedia.size)
+        assertTrue(gone.mediaToRead.isEmpty())
+    }
+
+    @Test
     fun onlyPlainIpfsIdsAreFetched() {
         assertEquals("bafkreifcg3m5p24psikerh4eqi3yeyyfbkvyrzukitfi2s3o2p4wwrlzpe", ipfsCid("ipfs://bafkreifcg3m5p24psikerh4eqi3yeyyfbkvyrzukitfi2s3o2p4wwrlzpe"))
         assertNull("it names a file: no path", ipfsCid("ipfs://../../node/datadir/keystore"))
@@ -395,6 +435,27 @@ class SocialTest {
         val delete = SocialPosting.deletePost(9)
         assertEquals("""{"postId":"9"}""", callArgList(delete).getJSONObject(0).getString("value"))
         assertEquals("0", SocialPosting.post("{}").amount)
+    }
+
+    @Test
+    fun aDetailThatEndsItsSentenceGetsNoSecondPeriod() {
+        fun text(detail: String) = confirmText(PendingPost("Delete", SocialPosting.deletePost(9), "0x1", PostFee(BigDecimal.ONE, BigDecimal.ONE), detail))
+        assertTrue(text("The post leaves.").startsWith("The post leaves. It"))
+        assertTrue(text("The post leaves").startsWith("The post leaves. It"))
+    }
+
+    @Test
+    fun onlyWhatDeletesHidesOrBansIsWrittenAsEndingSomething() {
+        val ending = listOf(
+            SocialPosting.deletePost(9), ModerationCalls.ban("0x1", 0, ""), ModerationCalls.hidePost("0x2", ""),
+            ModerationCalls.hidePosts(listOf("0x2"), ""), ModerationCalls.revokeVouches("0x1"),
+        )
+        ending.forEach { assertTrue(it.method, it.endsSomething) }
+        val others = listOf(
+            SocialPosting.post("{}"), SocialPosting.like(5), SocialPosting.like(5, like = false),
+            ModerationCalls.unban("0x1", ""), ModerationCalls.restorePost("0x2", ""), ModerationCalls.vouch("0x1"),
+        )
+        others.forEach { assertFalse(it.method, it.endsSomething) }
     }
 
     @Test

@@ -10,6 +10,9 @@ import java.time.Instant
 const val BURN_TX = 0xc
 const val CHANGE_PROFILE_TX = 0xd
 
+/** The node's answer for a contract that is no oracle voting, or no longer. */
+private const val NO_VOTING = "oracle voting not found"
+
 /** One of my ads as the list shows it: [draft] is null for an ad found only in the profile (made elsewhere). */
 class MyAd(
     val draft: AdDraft?,
@@ -74,9 +77,11 @@ class MyAdsNode(private val rpc: NodeRpc, private val ipfs: (String) -> ByteArra
             val entry = entries.lastOrNull { it.cid == draft.cid && draft.cid.isNotEmpty() }
             val contract = draft.contract
             val review = if (contract.isEmpty() || entry != null) null else readReview(contract, draft.cid)
-            val state = if (contract.isEmpty() || entry != null || review?.over == true) null else runCatching { voting.voting(contract, me) }.getOrNull()
+            val state = if (contract.isEmpty() || entry != null || review?.over == true) null else runCatching { voting.voting(contract, me) }
+            // A synced node that does not find a voting it had: terminated without a winner, which leaves nothing.
+            val gone = review == null && state?.exceptionOrNull()?.message == NO_VOTING && runCatching { rpc.synced() }.getOrDefault(false)
             MyAd(draft, draft.cid, contract, draft.title, draft.desc, store.thumb(draft.id), entry,
-                adStage(contract, state, review, entry != null, burntFor(burns, me, draft.cid), now))
+                adStage(contract, state?.getOrNull(), review, entry != null, burntFor(burns, me, draft.cid), now, gone))
         }
         val known = drafts.mapTo(HashSet()) { it.cid }
         val elsewhere = entries.filter { it.cid !in known }.distinctBy { it.cid }.map { entry ->
@@ -166,13 +171,21 @@ class MyAdsNode(private val rpc: NodeRpc, private val ipfs: (String) -> ByteArra
 
     /** Sends [plan]: the profile (stored on IPFS, then the change) when it changes, then the burn; returns the burn. */
     fun sendShow(me: String, plan: ShowPlan): String {
-        plan.profile?.let { profile ->
+        val burn = burnArgs(me, plan.key, plan.amount)
+        // Nothing is paid before a burn that is not sent again.
+        if (plan.profile != null && rpc.firstTry { txTrace(burn) } == null) changeProfile(me, plan.profile, plan.profileCid)
+        return send(burn)
+    }
+
+    /** Stores [profile] (unless empty) and makes it the profile of [me]; returns the change. Nothing is stored for a change that is not sent again. */
+    private fun changeProfile(me: String, profile: ByteArray, cid: String): String {
+        val change = JSONObject().put("type", CHANGE_PROFILE_TX).put("from", me).put("payload", bytesToHex(changeProfilePayload(cid)))
+        if (profile.isNotEmpty() && rpc.firstTry { txTrace(change) } == null) {
             val added = posting.add(profile)
-            if (added != plan.profileCid) throw IOException(t(R.string.ads_ipfs_other_cid_profile))
+            if (added != cid) throw IOException(t(R.string.ads_ipfs_other_cid_profile))
             posting.store(added)
-            send(JSONObject().put("type", CHANGE_PROFILE_TX).put("from", me).put("payload", bytesToHex(changeProfilePayload(added))))
         }
-        return send(burnArgs(me, plan.key, plan.amount))
+        return send(change)
     }
 
     /**
@@ -194,14 +207,7 @@ class MyAdsNode(private val rpc: NodeRpc, private val ipfs: (String) -> ByteArra
     }
 
     /** Sends [plan]: the profile list to IPFS and its storage (unless empty), then the profile change; returns the change. */
-    fun sendRemoval(me: String, plan: RemovalPlan): String {
-        if (plan.profile.isNotEmpty()) {
-            val added = posting.add(plan.profile)
-            if (added != plan.profileCid) throw IOException(t(R.string.ads_ipfs_other_cid_profile))
-            posting.store(added)
-        }
-        return send(JSONObject().put("type", CHANGE_PROFILE_TX).put("from", me).put("payload", bytesToHex(changeProfilePayload(plan.profileCid))))
-    }
+    fun sendRemoval(me: String, plan: RemovalPlan): String = changeProfile(me, plan.profile, plan.profileCid)
 
     private fun burnArgs(me: String, key: String, amount: BigDecimal) = JSONObject()
         .put("type", BURN_TX).put("from", me).put("amount", amount.toPlainString()).put("payload", bytesToHex(burnPayload(key)))
@@ -211,7 +217,7 @@ class MyAdsNode(private val rpc: NodeRpc, private val ipfs: (String) -> ByteArra
         BigDecimal((rpc.call("bcn_estimateTx", JSONArray().put(args)) as JSONObject).optString("txFee", "0"))
 
     /** Sends a transaction the node signs (its max fee twice the fee); returns its hash. */
-    private fun send(args: JSONObject): String = rpc.call("dna_sendTransaction", JSONArray().put(args)) as String
+    private fun send(args: JSONObject): String = rpc.sendTransaction(args)
 
     /** The content of [cid]; null when not found or not a cid. */
     private fun read(cid: String): ByteArray? = if (ipfsCid("ipfs://$cid") == null) null else ipfs(cid)

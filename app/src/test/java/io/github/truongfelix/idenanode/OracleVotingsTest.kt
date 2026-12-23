@@ -228,7 +228,7 @@ class OracleVotingsTest {
             "Vote “Pear”? The app cannot change it once sent.\n\n" +
                 "The secret vote sends 5 iDNA to the voting, plus a fee of about 0.02 iDNA (at most 0.03).\n\n" +
                 "Your node then opens the vote itself at block 12345, D($end). Keep sync on from then until D($counted): " +
-                "a vote that is not opened does not count.",
+                "a vote that is not opened does not count. Opening it costs a second fee, taken from your balance then.",
             voteConfirmText(voting, plan, date),
         )
         val free = voteConfirmText(voting, plan.copy(payment = BigDecimal.ZERO), date)
@@ -240,22 +240,78 @@ class OracleVotingsTest {
         val sent = SentVote("0xme", "0xc0ffee", 1, "0xtx", 12_345, 1)
         val end = Instant.parse("2026-10-10T10:00:00Z").epochSecond
         val counted = Instant.parse("2026-10-11T10:00:00Z").epochSecond
-        assertEquals("Your secret vote for “Pear” is waiting for a block…", yourVoteText(parseVoting(votingJson()), sent, null, date))
+        assertEquals("Your secret vote for “Pear” is waiting for a block…", yourVoteText(parseVoting(votingJson()), sent, null, false, date))
         assertEquals(
             "You voted “Pear”. It stays secret until block 12345, D($end); then your node opens it. Keep sync on from then until D($counted).",
-            yourVoteText(parseVoting(votingJson("Voted")), sent, null, date),
+            yourVoteText(parseVoting(votingJson("Voted")), sent, null, false, date),
         )
         assertEquals(
             "You voted “Pear”. Your node opens the vote now (it can until D($counted)): keep sync on.",
-            yourVoteText(parseVoting(votingJson("Counting")), sent, null, date),
+            yourVoteText(parseVoting(votingJson("Counting")), sent, null, true, date),
         )
-        assertEquals("You voted “Apple”: your vote is open ✓", yourVoteText(parseVoting(votingJson("Counting")), sent, 0, date))
-        assertEquals("You voted “option 9”: your vote is open ✓", yourVoteText(parseVoting(votingJson("Archive")), null, 9, date))
+        assertEquals("You voted “Apple”: your vote is open ✓", yourVoteText(parseVoting(votingJson("Counting")), sent, 0, false, date))
+        assertEquals("You voted “option 9”: your vote is open ✓", yourVoteText(parseVoting(votingJson("Archive")), null, 9, false, date))
         assertEquals(
-            "You voted from another app: the node that sent the vote opens it.",
-            yourVoteText(parseVoting(votingJson("Voted")), null, null, date),
+            "You voted, but this phone does not hold your vote: the node that sent it opens it. After a reinstall or a change of key, " +
+                "open it here yourself once the counting starts, or it does not count.",
+            yourVoteText(parseVoting(votingJson("Voted")), null, null, false, date),
         )
-        assertNull(yourVoteText(parseVoting(votingJson()), null, null, date))
-        assertNull(yourVoteText(parseVoting(votingJson("Archive")), sent, null, date))
+        assertNull(yourVoteText(parseVoting(votingJson()), null, null, false, date))
+        assertNull(yourVoteText(parseVoting(votingJson("Archive")), sent, null, false, date))
+    }
+
+    @Test
+    fun aDelegatedVoterIsToldThePoolGetsTheReward() {
+        val plan = VotePlan("0xme", "0xc0ffee", 1, "0xsalt", "0xhash", 1, BigDecimal("5.123456"), BigDecimal.ONE, BigDecimal.TEN)
+        assertFalse(voteConfirmText(parseVoting(votingJson()), plan, date).contains("pool"))
+        val text = voteConfirmText(parseVoting(votingJson()), plan.copy(pool = "0x" + "ab".repeat(20)), date)
+        assertTrue(text, text.endsWith("You delegate to a pool: the voting pays your reward to the pool (${shortAddress("0x" + "ab".repeat(20))}), not to you."))
+        // What is paid is never cut.
+        assertTrue(text, text.contains("sends 5.123456 iDNA to the voting"))
+    }
+
+    @Test
+    fun aSecretVoteStillClosedIsSaid() {
+        assertEquals(
+            "Your secret vote is not opened yet: it does not count until it is.",
+            yourVoteText(parseVoting(votingJson("Counting")), null, null, true, date),
+        )
+        assertNull(yourVoteText(parseVoting(votingJson("Counting")), null, null, false, date))
+    }
+
+    @Test
+    fun aSecretVoteIsFoundAgainFromItsHash() {
+        val hash = { option: Int, salt: String -> "0xH$option$salt" }
+        val asked = mutableListOf<Int>()
+        val salt = { epoch: Int -> asked += epoch; "s$epoch" }
+        assertEquals(FoundVote(2, "s230"), findVote("0xh2s230", 230, listOf(0, 1, 2), salt, hash))
+        assertEquals(listOf(230), asked)
+        // Voted two epochs ago, the voting prolonged since.
+        assertEquals(FoundVote(1, "s228"), findVote("0xH1s228", 230, listOf(0, 1), salt, hash))
+        assertNull(findVote("0xother", 230, listOf(0, 1), salt, hash))
+        assertNull(findVote("0xother", 1, listOf(0, 1), salt, hash))
+        assertEquals(0, asked.last())
+    }
+
+    @Test
+    fun theContractsEpochIsTwoLittleEndianBytes() {
+        assertEquals(230L, littleEndian("0xe600"))
+        assertEquals(258L, littleEndian("0x0201"))
+        assertEquals(0L, littleEndian("0x"))
+    }
+
+    @Test
+    fun aVoteOpenedByHandIsSentNow() {
+        val estimate = openVoteParams("0xme", "0xc", FoundVote(1, "0xsalt"), null).getJSONObject(0)
+        assertEquals("sendVote", estimate.getString("method"))
+        assertEquals("0", estimate.getString("amount"))
+        assertFalse(estimate.has("maxFee"))
+        assertFalse(estimate.has("broadcastBlock"))
+        assertEquals(listOf(Triple(0, "byte", "1"), Triple(1, "hex", "0xsalt")), args(estimate))
+        val sent = openVoteParams("0xme", "0xc", FoundVote(1, "0xsalt"), BigDecimal("0.2")).getJSONObject(0)
+        assertEquals("0.2", sent.getString("maxFee"))
+        assertFalse(sent.has("broadcastBlock"))
+        assertEquals("The counting is over: the voting takes no more opened votes.", openVoteErrorText("too late to accept open vote"))
+        assertEquals("The node refused it: insufficient funds.", openVoteErrorText("insufficient funds"))
     }
 }

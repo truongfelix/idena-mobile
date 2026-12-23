@@ -11,5 +11,7 @@
     <string name="common_delete">Supprimer</string>
     <string name="common_back">Retour</string>
     <string name="common_more">Plus</string>
-    <string name="common_details">Détails</string>
+    <string name="common_move_back">Reculer l\'image %1$d d\'une place</string>
+    <string name="common_move_on">Avancer l\'image %1$d d\'une place</string>
+    <string name="common_learn_more">En savoir plus</string>
 </resources>

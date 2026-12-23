@@ -2,14 +2,10 @@ package io.github.truongfelix.idenanode
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +33,7 @@ private const val REPORT_WAIT_MS = 30_000L
  * The node reports in Advanced settings ([NodeReports]): the app's last restart of the node, and buttons to make a
  * report from the running node ([syncEnabled]) and to save the last one as a file the user picks.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NodeReportsSection(syncEnabled: Boolean) {
     val context = LocalContext.current
@@ -73,29 +70,24 @@ fun NodeReportsSection(syncEnabled: Boolean) {
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(lastRestartText(restarts), Modifier.weight(1f), style = small, color = dim)
-        Icon(
-            Icons.Outlined.Info,
-            contentDescription = t(R.string.node_reports_about),
-            Modifier.clickable { showInfo = true }.padding(6.dp).size(18.dp),
-            tint = dim,
-        )
+        InfoButton(t(R.string.node_reports_about)) { showInfo = true }
     }
     latest?.let { Text(t(R.string.node_report_last, reportTime(it.lastModified())), style = small, color = dim) }
     note?.let { Text(it, style = small, color = dim) }
-    Row {
-        TextButton(enabled = syncEnabled && !making, onClick = {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        LinkButton(if (making) t(R.string.node_report_making) else t(R.string.node_report_make), enabled = syncEnabled && !making) {
             note = null
             making = true
             NodeService.makeReport(context)
-        }) { Text(if (making) t(R.string.node_report_making) else t(R.string.node_report_make)) }
-        TextButton(enabled = latest != null, onClick = { latest?.let { saver.launch(it.name) } }) { Text(t(R.string.node_report_save_last)) }
+        }
+        LinkButton(t(R.string.node_report_save_last), enabled = latest != null) { latest?.let { saver.launch(it.name) } }
     }
     if (showInfo) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showInfo = false },
             title = { Text(t(R.string.node_reports_title)) },
             text = { Text(t(R.string.node_reports_info)) },
-            confirmButton = { TextButton(onClick = { showInfo = false }) { Text(t(R.string.common_ok)) } },
+            confirmButton = { TextButton(onClick = { showInfo = false }) { Text(t(R.string.common_close)) } },
         )
     }
 }

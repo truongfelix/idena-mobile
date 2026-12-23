@@ -15,18 +15,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -56,13 +57,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.nio.ByteBuffer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /*
  * A post's moving picture (GIF, animated WebP), video and sound (B-222). A moving picture is decoded by Android's
@@ -86,15 +87,15 @@ internal fun decodeAnimation(bytes: ByteArray, maxSide: Int = 1080): AnimatedIma
 /** Whether [bytes] (a GIF or a WebP) moves: more than one frame. */
 internal fun isAnimation(bytes: ByteArray): Boolean = decodeAnimation(bytes, 64) != null
 
-/** A decoded moving picture, running while it is on screen. */
+/** A decoded moving picture, running while it is on screen; [fill]: cut to fill its place. */
 @Composable
-internal fun AnimationView(drawable: Drawable, modifier: Modifier, description: String) {
+internal fun AnimationView(drawable: Drawable, modifier: Modifier, description: String, fill: Boolean = false) {
     DisposableEffect(drawable) {
         (drawable as? AnimatedImageDrawable)?.start()
         onDispose { (drawable as? AnimatedImageDrawable)?.stop() }
     }
     AndroidView(
-        factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true } },
+        factory = { ImageView(it).apply { scaleType = if (fill) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER; adjustViewBounds = !fill } },
         update = { it.setImageDrawable(drawable); it.contentDescription = description },
         modifier = modifier,
     )
@@ -287,6 +288,7 @@ internal fun MediaPlayerView(file: File, video: Boolean, maxHeight: Dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // A video plays from its picture; a sound has its button.
             if (!video) OutlinedButton(onClick = ::toggle) {
+                Icon(if (playing) AppIcons.Pause else Icons.Filled.PlayArrow, contentDescription = null, Modifier.padding(end = 8.dp).size(20.dp))
                 Text(if (playing) t(R.string.social_media_pause) else t(R.string.social_media_play_audio))
             }
             Text(

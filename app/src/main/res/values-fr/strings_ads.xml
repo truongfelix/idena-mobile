@@ -11,11 +11,11 @@
     <string name="ads_burnt_last_day">Brûlé en 24 h</string>
     <string name="ads_watching">Regarder les annonces donne de la valeur à votre monnaie !</string>
     <string name="ads_dev_note_title">Un mot du développeur</string>
-    <string name="ads_dev_note_line">Travail communautaire, même chaîne que l\'original. Touchez pour lire.</string>
+    <string name="ads_dev_note_line">Travail communautaire, même blockchain que l\'original. Touchez pour lire.</string>
     <string name="ads_credit_idena_network">le code Idena d\'origine, qui n\'est plus maintenu</string>
     <string name="ads_credit_ubiubi18">les forks dont je suis parti, et des relectures de code</string>
-    <string name="ads_credit_social">Idena Social, l\'onglet Social</string>
-    <string name="ads_dev_note_community">Travail communautaire, pas de l\'équipe Idena d\'origine. Même chaîne que l\'original.</string>
+    <string name="ads_credit_social">Idena Social, le réseau social de cette application</string>
+    <string name="ads_dev_note_community">Travail communautaire, pas de l\'équipe Idena d\'origine. Même blockchain que l\'original.</string>
     <string name="ads_dev_note_thanks">Merci à :</string>
     <string name="ads_dev_note_belief">Ce que je pense : aujourd\'hui, une identité qui ne résout pas les flips perd ses récompenses de minage, mais une identité dont les flips sont signalés ne perd rien. C\'est injuste, et cela affaiblit le réseau.</string>
     <string name="ads_dev_note_proposal">La proposition : réduire les récompenses de minage d\'une identité en proportion de sa part de flips signalés sur les 10 dernières époques. De plus, une identité dont 2 flips ou plus sont signalés lors d\'une validation ne peut pas miner pendant l\'époque suivante. Si vous êtes d\'accord, dites-le sur Telegram, Discord ou Idena Social.</string>
@@ -30,7 +30,7 @@
     <string name="ads_field_description">Description</string>
     <string name="ads_field_link">Lien</string>
     <string name="ads_picture">Image</string>
-    <string name="ads_picture_sizes">L\'app en tire la miniature (%1$d×%1$d) et l\'image (%2$d×%2$d).</string>
+    <string name="ads_picture_sizes">L\'application en tire la miniature (%1$d×%1$d) et l\'image (%2$d×%2$d).</string>
     <string name="ads_choose_picture">Choisir une image</string>
     <string name="ads_other_picture">Autre image</string>
     <string name="ads_other_thumbnail">Autre miniature</string>
@@ -109,6 +109,7 @@
     <string name="ads_stage_draft">Brouillon</string>
     <string name="ads_stage_approved">Approuvée : prête à afficher</string>
     <string name="ads_stage_rejected">Non approuvée par l\'examen</string>
+    <string name="ads_stage_no_decision">L\'examen s\'est terminé sans décision</string>
     <string name="ads_stage_in_review">En examen</string>
     <string name="ads_stage_not_started">Examen non lancé</string>
     <string name="ads_stage_in_review_progress">En examen · %1$s</string>
@@ -133,12 +134,12 @@
     <string name="ads_action_show_again">L\'afficher à nouveau…</string>
     <string name="ads_action_edit">Modifier</string>
     <string name="ads_action_remove_from_profile">Retirer de mon profil…</string>
-    <string name="ads_remove_confirm">Retirer « %1$s » de votre profil ? Plus aucune app ne l\'affichera ; les iDNA déjà brûlés pour elle le restent.</string>
+    <string name="ads_remove_confirm">Retirer « %1$s » de votre profil ? Plus aucune application ne l\'affichera ; les iDNA déjà brûlés pour elle le restent.</string>
     <string name="ads_fees_about">Frais : environ %1$s iDNA.</string>
     <string name="ads_review_confirm">Soumettre « %1$s » à l\'examen ? Les oracles répondent à « %2$s » (Approve ou Reject) lors d\'un vote secret de %3$s, puis les votes sont dépouillés pendant %4$s. L\'annonce ne pourra plus être modifiée.\n\nCela prélève sur votre solde :\n• frais d\'examen : %5$s, pour les oracles qui votent\n• dépôt : %6$s, rendu à la fin du vote\n• stake : %7$s, moitié rendue à la clôture du vote, l\'autre moitié brûlée\n• stockage de l\'annonce sur IPFS : environ %8$s iDNA\n• frais : environ %9$s iDNA, plus de petits frais pour lancer le vote\nTotal : environ %10$s sur vos %11$s.</string>
     <string name="ads_review_balance_too_low">Votre solde est trop bas pour cet examen.</string>
     <string name="ads_show_confirm">Afficher « %1$s » pendant 24 h à %2$s ? Cela brûle %3$s : les pièces sont détruites. L\'annonce est ensuite classée face aux autres selon les iDNA brûlés pour elle ces dernières 24 h ; brûlez à nouveau pour qu\'elle reste affichée.</string>
-    <string name="ads_show_confirm_profile">D\'abord, votre profil reçoit l\'annonce et son public (stockés sur IPFS, puis un changement de profil), comme les campagnes de l\'app desktop.</string>
+    <string name="ads_show_confirm_profile">D\'abord, l\'annonce et son public sont ajoutés à votre profil : stockage sur IPFS, puis changement du profil.</string>
     <string name="ads_empty">Aucune annonce pour l\'instant. « + Nouvelle » en crée une : elle reste sur ce téléphone jusqu\'à ce que vous la soumettiez à l\'examen, où les oracles l\'approuvent ou non.</string>
     <string name="ads_my_ads">Mes annonces</string>
     <string name="ads_new_button">+ Nouvelle</string>

@@ -23,26 +23,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -57,29 +59,31 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Making a flip with the node of the app ([FlipMaking.kt]): the words, the four frames (camera, gallery,
@@ -89,7 +93,7 @@ class FlipActivity : AppActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            AppTheme {
+            PageTheme {
                 Scaffold { padding ->
                     // The list of the epoch's flips; "Make a flip" opens the making steps, which come back to it.
                     var making by rememberSaveable { mutableStateOf(false) }
@@ -129,12 +133,37 @@ private enum class FlipStep(@StringRes val title: Int) {
 
 /**
  * What the node says of the identity's flips: the counts, the keyword pairs, when flips stop, the epoch
- * and whether the node is synced (flips are sent only then).
+ * and whether the node is synced (flips are sent only then); the node's account ([address]), the flip it sent
+ * last while it may not be counted, and when this was asked ([readAt]).
  */
-private class FlipNodeState(val quota: FlipQuota, val pairs: List<KeywordPair>, val deadline: Instant?, val epoch: Int, val synced: Boolean)
+private class FlipNodeState(
+    val quota: FlipQuota, val pairs: List<KeywordPair>, val deadline: Instant?, val epoch: Int, val synced: Boolean,
+    val address: String, val sent: SentFlip?, val readAt: Long,
+) {
+    /** What becomes of [flip], by this read ([checkSent]). */
+    fun check(flip: SentFlip): SentFlipCheck =
+        checkSent(flip, epoch, pairs, if (flip.unsure) readAt else System.currentTimeMillis(), synced, deadline)
+}
+
+/** The flip kept as sent by [address], if any; one whose answer was lost with its transaction once the node's pool has it. */
+private fun readSent(context: Context, rpc: NodeRpc, address: String): SentFlip? {
+    val kept = FlipDraftStore.sent(context)?.takeIf { isKeptFor(it.address, address) } ?: return null
+    if (!kept.unsure) return kept
+    // The phone's date set back since would hold the next flip for longer than it may.
+    val now = System.currentTimeMillis()
+    val hash = runCatching { pendingFlip(rpc.pendingTransactions(address), kept) }.getOrNull()
+    val known = if (hash != null) kept.copy(txHash = hash, sentAt = now) else kept.copy(sentAt = minOf(kept.sentAt, now))
+    // Not over what the send itself kept meanwhile.
+    if (known != kept && FlipDraftStore.sent(context) == kept) runCatching { FlipDraftStore.setSent(context, known) }
+    return known
+}
 
 private fun readFlipState(context: Context): FlipNodeState {
     val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
+    val readAt = System.currentTimeMillis()
+    val address = rpc.call("dna_getCoinbaseAddr") as String
+    // The pool before the pairs used: a flip that leaves it meanwhile, in a block, is then among those.
+    val sent = readSent(context, rpc, address)
     val identity = rpc.identity()
     val quota = FlipQuota(
         identity.optString("state"),
@@ -148,8 +177,15 @@ private fun readFlipState(context: Context): FlipNodeState {
         runCatching { rpc.flipDeadline() }.getOrNull(),
         rpc.ceremony().epoch,
         runCatching { rpc.synced() }.getOrDefault(false),
+        address,
+        sent,
+        readAt,
     )
 }
+
+/** The words of the flip [sent] this epoch: its draft's. */
+private fun sentWords(sent: SentFlip, node: FlipNodeState): List<Int>? =
+    node.pairs.firstOrNull { sent.epoch == node.epoch && it.id == sent.pairId }?.words
 
 @Composable
 private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifier = Modifier) {
@@ -158,7 +194,6 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
     val keywords = remember { loadKeywords(context) }
     var node by remember { mutableStateOf<Result<FlipNodeState>?>(null) }
     var reads by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reads) { node = withContext(Dispatchers.IO) { runCatching { readFlipState(context) } } }
     // The draft of the keyword pair shown, opened once the node gave the pairs ([FlipDrafts]).
     var draft by remember { mutableStateOf<FlipDraft?>(null) }
     var step by remember { mutableStateOf(FlipStep.Words) }
@@ -171,9 +206,31 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
     var noiseBusy by remember { mutableStateOf(false) }
     var noiseError by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    // The flip sent last while the node does not count it yet ([SentFlip]); one send at a time.
-    var sent by remember { mutableStateOf(FlipDraftStore.sent(context)) }
+    // The account's flip sent last while the node does not count it yet ([SentFlip]); one send at a time.
+    var sent by remember { mutableStateOf<SentFlip?>(null) }
     var sending by remember { mutableStateOf(false) }
+
+    /** Leaves the draft shown, its flip being sent: it stays until the flip is in a block. */
+    fun leaveDraft() {
+        draft = null
+        protected = null
+        protectedFor = null
+        step = FlipStep.Words
+    }
+
+    fun show(read: Result<FlipNodeState>) {
+        read.onSuccess {
+            val mine = sent?.takeIf { flip -> isKeptFor(flip.address, it.address) }
+            // Found in the node's pool: its draft waits, as after an answer; or in a block: left before another pair's draft
+            // takes its place, which would show on the pictures step, empty.
+            val found = mine?.unsure == true && (it.sent?.unsure == false || it.check(mine) == SentFlipCheck.Counted)
+            if (found && !sending && draft?.pairId == mine?.pairId) leaveDraft()
+            // One sent while this was read is known here first.
+            sent = if (it.sent == null || mine?.unsure == false) mine else it.sent
+        }
+        node = read
+    }
+    LaunchedEffect(reads) { show(withContext(Dispatchers.IO) { runCatching { readFlipState(context) } }) }
 
     fun update(next: FlipDraft) {
         draft = next
@@ -183,17 +240,33 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
 
     // Until the node counts the flip sent, it is asked every 10 s ([checkSent]): a flip from another epoch,
     // or not counted after a long time, is forgotten (and may be made again).
-    LaunchedEffect(sent, node) {
+    LaunchedEffect(sent, node, sending) {
         val waiting = sent ?: return@LaunchedEffect
         val read = node?.getOrNull() ?: return@LaunchedEffect
-        val check = checkSent(waiting, read.epoch, read.pairs, System.currentTimeMillis())
+        // Its answer is on its way.
+        if (sending) return@LaunchedEffect
+        val check = read.check(waiting)
         if (check != SentFlipCheck.Wait) {
-            withContext(Dispatchers.IO) { FlipDraftStore.setSent(context, null) }
+            withContext(Dispatchers.IO) {
+                // In a block: its draft is done with. Not counted in time: the draft is there to send it again.
+                if (check == SentFlipCheck.Counted) sentWords(waiting, read)?.let { runCatching { FlipDraftStore.clear(context, it) } }
+                FlipDraftStore.setSent(context, null)
+            }
             sent = null
+            if (check == SentFlipCheck.Counted && waiting.unsure && draft?.pairId == waiting.pairId) leaveDraft()
             if (check == SentFlipCheck.TimedOut) {
                 message = t(R.string.flip_not_counted, dateFormat.format(Instant.ofEpochMilli(waiting.sentAt)))
             }
             return@LaunchedEffect
+        }
+        // Its answer was lost: the node is read again until it says what became of the flip, or the time is over.
+        while (waiting.unsure) {
+            kotlinx.coroutines.delay(5_000)
+            val next = withContext(Dispatchers.IO) { runCatching { readFlipState(context) } }
+            if (next.isSuccess) {
+                show(next)
+                return@LaunchedEffect
+            }
         }
         val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
         while (true) {
@@ -211,30 +284,24 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
         if (step == FlipStep.Words) onClose() else step = FlipStep.entries[step.ordinal - 1]
     }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) { Text(t(R.string.common_close)) }
-            Spacer(Modifier.weight(1f))
-            Text(t(R.string.flip_make_title), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
-            Spacer(Modifier.width(64.dp))
-        }
+    ScreenFrame(t(R.string.flip_make_title), onClose, modifier, closes = true) {
         val state = node
         when {
-            state == null -> { CircularProgressIndicator(); return@Column }
+            state == null -> { BusyLine(); return@ScreenFrame }
             state.isFailure -> {
-                Text(t(R.string.flip_node_no_answer, state.exceptionOrNull()?.message.toString()))
-                Button(onClick = { reads++ }) { Text(t(R.string.common_try_again)) }
-                return@Column
+                ErrorNote(t(R.string.flip_node_no_answer, state.exceptionOrNull()?.message.toString())) { reads++ }
+                return@ScreenFrame
             }
         }
         val read = state!!.getOrThrow()
-        // The flip sent counts at once, before the node counts it (see [SentFlip]).
-        val (quota, pairs) = countSent(read.quota, read.pairs, sent, read.epoch)
-        val nodeState = FlipNodeState(quota, pairs, read.deadline, read.epoch, read.synced)
+        // The flip sent counts at once, before the node counts it (see [SentFlip]), until it is given up.
+        val waitingSent = sent?.takeIf { read.check(it) == SentFlipCheck.Wait }
+        val (quota, pairs) = countSent(read.quota, read.pairs, waitingSent, read.epoch)
+        val nodeState = FlipNodeState(quota, pairs, read.deadline, read.epoch, read.synced, read.address, read.sent, read.readAt)
         QuotaLine(nodeState)
-        sent?.takeIf { checkSent(it, read.epoch, read.pairs, System.currentTimeMillis()) == SentFlipCheck.Wait }?.let {
-            Text(t(R.string.flip_last_waits, it.hash.take(12)), style = MaterialTheme.typography.bodySmall)
+        waitingSent?.takeUnless { sending }?.let {
+            if (it.unsure) Text(t(R.string.wallet_send_unsure) + " " + t(R.string.wallet_send_held_minutes), color = MaterialTheme.colorScheme.error)
+            else Text(t(R.string.flip_last_waits, it.hash.ifEmpty { it.txHash }.take(12)), style = MaterialTheme.typography.bodySmall)
         }
         if (!nodeState.quota.canMake) {
             Text(
@@ -243,16 +310,16 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
                 style = MaterialTheme.typography.bodyLarge,
             )
             message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-            return@Column
+            return@ScreenFrame
         }
         val free = nodeState.pairs.filter { !it.used }
         // Opened when there is none yet, or when its pair was used meanwhile (by a flip sent elsewhere): the draft of
         // the pair worked on last, else of the first free pair. A draft's pictures stay with its pair.
         val current = draft?.takeIf { d -> free.any { it.words == d.words } }
         if (current == null) {
-            LaunchedEffect(free) { draft = withContext(Dispatchers.IO) { FlipDraftStore.open(context, free) } }
-            if (free.isEmpty()) Text(t(R.string.flip_no_free_pair)) else CircularProgressIndicator()
-            return@Column
+            LaunchedEffect(free) { draft = withContext(Dispatchers.IO) { FlipDraftStore.open(context, free, sent?.let { sentWords(it, read) }, read.address, read.epoch) } }
+            if (free.isEmpty()) Text(t(R.string.flip_no_free_pair)) else BusyLine()
+            return@ScreenFrame
         }
         val pair = free.first { it.words == current.words }
         val words = pairWords(pair, keywords)
@@ -336,15 +403,25 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
                     if (sending || sent != null || !nodeState.synced || !nodeState.quota.canMake || pairs.none { it.id == current.pairId && !it.used }) return@SubmitStep
                     sending = true
                     working = t(R.string.flip_sending)
+                    message = null
+                    val asked = SentFlip("", "", current.pairId, System.currentTimeMillis(), nodeState.epoch, nodeState.address)
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
                             runCatching {
                                 val hex = encodeFlip(frames, shuffled, kotlin.random.Random(java.security.SecureRandom().nextLong()))
                                 check(hex.size <= MAX_FLIP_HEX) { t(R.string.flip_too_large) }
-                                val sentFlip = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context)).submitFlip(hex, current.pairId, nodeState.epoch)
+                                // Kept before the request, and with its answer here: the flip counts even if the screen closes or the app stops.
+                                runCatching { FlipDraftStore.setSent(context, asked) }
+                                val sentFlip = try {
+                                    NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context)).submitFlip(hex, asked)
+                                } catch (e: Exception) {
+                                    if (e !is SendUnsure) FlipDraftStore.setSent(context, null)
+                                    throw e
+                                }
+                                runCatching { FlipDraftStore.setSent(context, sentFlip) }
                                 // The copy the list of flips shows (the node cannot show it); the flip is sent anyway.
                                 runCatching {
-                                    val made = MadeFlip(sentFlip.hash, sentFlip.txHash, current.pairId, pair.words, shuffled, nodeState.epoch, sentFlip.sentAt)
+                                    val made = MadeFlip(sentFlip.hash, sentFlip.txHash, current.pairId, pair.words, shuffled, nodeState.epoch, sentFlip.sentAt, nodeState.address)
                                     MadeFlipStore.add(context, made, frames)
                                 }
                                 sentFlip
@@ -352,18 +429,20 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
                         }
                         working = null
                         result.onSuccess { flip ->
-                            // Kept before anything else: the flip counts from now on, even if the app stops.
-                            FlipDraftStore.setSent(context, flip)
+                            // Its draft stays until it is in a block; its words are not offered meanwhile ([countSent]).
                             sent = flip
-                            FlipDraftStore.clear(context, current.words)
-                            draft = null
-                            protected = null
-                            protectedFor = null
-                            step = FlipStep.Words
+                            leaveDraft()
                             message = t(R.string.flip_submitted, flip.hash.take(12))
                             onSent()
                             reads++
-                        }.onFailure { message = t(R.string.flip_refused, flipRefusal(it.message.orEmpty())) }
+                        }.onFailure {
+                            // Maybe sent: said above, with the wait ([SentFlip.unsure]).
+                            if (it is SendUnsure) sent = asked
+                            else {
+                                sent = null
+                                message = flipFailureText(it)
+                            }
+                        }
                         sending = false
                     }
                     }
@@ -373,10 +452,10 @@ private fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modifi
     }
 
     working?.let {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {},
             title = { Text(it) },
-            text = { Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) { CircularProgressIndicator() } },
+            text = { BusyLine() },
             confirmButton = {},
         )
     }
@@ -388,7 +467,7 @@ internal val dateFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDI
 @Composable
 private fun QuotaLine(state: FlipNodeState) {
     val q = state.quota
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val made = if (q.available > q.required) t(R.string.flip_quota_up_to, q.made, q.required, q.available) else t(R.string.flip_quota, q.made, q.required)
         Text(made + (state.deadline?.let { t(R.string.flip_quota_deadline, dateFormat.format(it)) } ?: ""))
         if (q.missing > 0) {
@@ -401,14 +480,14 @@ private fun QuotaLine(state: FlipNodeState) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StepRow(step: FlipStep) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FlipStep.entries.forEach {
             Text(
                 "${it.ordinal + 1}. ${t(it.title)}",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (it == step) FontWeight.Bold else FontWeight.Normal,
                 color = if (it == step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -422,7 +501,7 @@ private fun WordsStep(words: List<Keyword>, otherPairs: Int, onOther: () -> Unit
         Text(t(R.string.flip_words_intro), style = MaterialTheme.typography.bodyMedium)
         words.forEach {
             Column {
-                Text(it.name.uppercase(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(it.name.uppercase(), style = MaterialTheme.typography.titleLarge)
                 if (it.description.isNotEmpty()) Text(it.description, style = MaterialTheme.typography.bodyMedium)
             }
         }
@@ -453,11 +532,11 @@ internal fun FrameImage(bytes: ByteArray?, modifier: Modifier, selected: Boolean
     Box(
         modifier
             .aspectRatio(4f / 3f)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(
                 if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                RoundedCornerShape(6.dp),
+                RoundedCornerShape(8.dp),
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -566,7 +645,7 @@ private fun FramesStep(draft: FlipDraft, words: List<Keyword>, update: (FlipDraf
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t(R.string.flip_story_in_order), style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (0 until FLIP_FRAMES).forEach { slot ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     FrameImage(
@@ -575,9 +654,9 @@ private fun FramesStep(draft: FlipDraft, words: List<Keyword>, update: (FlipDraf
                         selected = slot == selected,
                         label = if (slot == draft.antiAi) t(R.string.flip_anti_ai) else "${slot + 1}",
                     )
-                    Row {
-                        TextButton(onClick = { update(moveFrame(draft, slot, -1)); if (selected == slot) selected = slot - 1 }, enabled = slot > 0) { Text("◀") }
-                        TextButton(onClick = { update(moveFrame(draft, slot, 1)); if (selected == slot) selected = slot + 1 }, enabled = slot < FLIP_FRAMES - 1) { Text("▶") }
+                    Row(Modifier.fillMaxWidth()) {
+                        MoveButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, t(R.string.common_move_back, slot + 1), slot > 0, Modifier.weight(1f)) { update(moveFrame(draft, slot, -1)); if (selected == slot) selected = slot - 1 }
+                        MoveButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, t(R.string.common_move_on, slot + 1), slot < FLIP_FRAMES - 1, Modifier.weight(1f)) { update(moveFrame(draft, slot, 1)); if (selected == slot) selected = slot + 1 }
                     }
                 }
             }
@@ -585,8 +664,8 @@ private fun FramesStep(draft: FlipDraft, words: List<Keyword>, update: (FlipDraf
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         if (selected == draft.antiAi) {
             Text(t(R.string.flip_adversarial_info), style = MaterialTheme.typography.bodySmall)
-            Text(t(R.string.flip_made_from), style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionTitle(t(R.string.flip_made_from))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     AdversarialSource.Both to R.string.flip_source_both,
                     AdversarialSource.Story to R.string.flip_source_story,
@@ -611,10 +690,10 @@ private fun FramesStep(draft: FlipDraft, words: List<Keyword>, update: (FlipDraf
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { update(draft.withoutAntiAi()) }) { Text(t(R.string.flip_new_anti_ai)) }
                 draft.frames[selected]?.let { frame -> OutlinedButton(onClick = { viewing = frame }) { Text(t(R.string.flip_full_size)) } }
-                TextButton(onClick = { askOwn = true }) { Text(t(R.string.flip_use_own_picture)) }
+                LinkButton(t(R.string.flip_use_own_picture)) { askOwn = true }
             }
         } else {
-            Text(t(R.string.flip_picture_n, selected + 1), style = MaterialTheme.typography.titleSmall)
+            SectionTitle(t(R.string.flip_picture_n, selected + 1))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     cameraFile.parentFile?.mkdirs()
@@ -624,13 +703,13 @@ private fun FramesStep(draft: FlipDraft, words: List<Keyword>, update: (FlipDraf
                 if (draft.frames[selected] != null) Button(onClick = { editing = selected }) { Text(t(R.string.flip_edit_picture)) }
             }
             if (draft.ownPicture && selected == draft.adversarial) {
-                TextButton(onClick = { if (draft.frames[selected] == null) backToAntiAi() else askBack = true }) { Text(t(R.string.flip_back_to_anti_ai)) }
+                LinkButton(t(R.string.flip_back_to_anti_ai)) { if (draft.frames[selected] == null) backToAntiAi() else askBack = true }
             }
         }
         HorizontalDivider()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(t(R.string.flip_image_search), style = MaterialTheme.typography.titleSmall)
+                SectionTitle(t(R.string.flip_image_search))
                 Text(t(R.string.flip_image_search_sources), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = searchOn, onCheckedChange = { on ->
@@ -651,11 +730,11 @@ private fun FramesStep(draft: FlipDraft, words: List<Keyword>, update: (FlipDraf
     }
 
     if (askSearch) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { askSearch = false },
             title = { Text(t(R.string.flip_search_ask_title)) },
             text = {
-                Text(t(R.string.flip_search_ask_text))
+                LearnMore(t(R.string.flip_search_ask_text), t(R.string.flip_search_ask_text_more), style = MaterialTheme.typography.bodyMedium)
             },
             confirmButton = {
                 TextButton(onClick = { askSearch = false; searchOn = true; FlipDraftStore.setSearchOn(context, true) }) { Text(t(R.string.flip_turn_on)) }
@@ -664,35 +743,29 @@ private fun FramesStep(draft: FlipDraft, words: List<Keyword>, update: (FlipDraf
         )
     }
     if (askOwn) {
-        // The desktop's "Unlock image": the anti-AI picture stays the advice. Actions one per line (L-65).
-        AlertDialog(
+        // The desktop's "Unlock image": the anti-AI picture stays the advice.
+        AppDialog(
             onDismissRequest = { askOwn = false },
             title = { Text(t(R.string.flip_own_ask_title)) },
             text = { Text(t(R.string.flip_own_ask_text)) },
             confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = {
-                        askOwn = false
-                        val slot = latest.adversarial
-                        update(latest.copy(ownPicture = true, frames = latest.frames.toMutableList().also { it[slot] = null }, shuffled = null))
-                        selected = slot
-                    }) { Text(t(R.string.flip_own_confirm)) }
-                    TextButton(onClick = { askOwn = false }) { Text(t(R.string.flip_own_keep_anti_ai)) }
-                }
+                TextButton(onClick = {
+                    askOwn = false
+                    val slot = latest.adversarial
+                    update(latest.copy(ownPicture = true, frames = latest.frames.toMutableList().also { it[slot] = null }, shuffled = null))
+                    selected = slot
+                }) { Text(t(R.string.flip_own_confirm)) }
             },
+            dismissButton = { TextButton(onClick = { askOwn = false }) { Text(t(R.string.flip_own_keep_anti_ai)) } },
         )
     }
     if (askBack) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { askBack = false },
             title = { Text(t(R.string.flip_back_ask_title)) },
             text = { Text(t(R.string.flip_back_ask_text)) },
-            confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = { askBack = false; backToAntiAi() }) { Text(t(R.string.flip_back_confirm)) }
-                    TextButton(onClick = { askBack = false }) { Text(t(R.string.flip_back_keep_mine)) }
-                }
-            },
+            confirmButton = { TextButton(onClick = { askBack = false; backToAntiAi() }) { Text(t(R.string.flip_back_confirm)) } },
+            dismissButton = { TextButton(onClick = { askBack = false }) { Text(t(R.string.flip_back_keep_mine)) } },
         )
     }
     editing?.let { slot ->
@@ -704,6 +777,16 @@ private fun FramesStep(draft: FlipDraft, words: List<Keyword>, update: (FlipDraf
         }
     }
     viewing?.let { FrameViewer(it) { viewing = null } }
+}
+
+/** Moves a picture one place: an arrow, read aloud as [description]. */
+@Composable
+private fun MoveButton(icon: ImageVector, description: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.heightIn(min = 48.dp).widthIn(min = 32.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.38f),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.primary) }
 }
 
 /** [draft] with the frame at [slot] moved one place by [by] (the anti-AI mark, the originals, edits and noise move with it). */
@@ -764,12 +847,12 @@ private fun SearchPanel(words: List<Keyword>, canUseForAntiAi: Boolean, onPick: 
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            words.forEach { w -> AssistChip(onClick = { search(w.name) }, label = { Text(w.name) }) }
-            if (words.size == 2) AssistChip(onClick = { search("${words[0].name} ${words[1].name}") }, label = { Text(t(R.string.flip_search_both)) })
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            words.forEach { w -> Pill(w.name, enabled = true) { search(w.name) } }
+            if (words.size == 2) Pill(t(R.string.flip_search_both), enabled = true) { search("${words[0].name} ${words[1].name}") }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(value = query, onValueChange = { query = it.take(100) }, singleLine = true, modifier = Modifier.weight(1f), label = { Text(t(R.string.flip_search_pictures)) })
             Button(onClick = { search(query) }, enabled = query.isNotBlank()) { Text(t(R.string.flip_search)) }
         }
@@ -825,10 +908,7 @@ private fun ShuffleStep(
     var noiseOf by remember { mutableStateOf<Int?>(null) }
     val valid = isValidShuffle(shuffled, draft.antiAi)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            t(R.string.flip_shuffle_help),
-            style = MaterialTheme.typography.bodySmall,
-        )
+        LearnMore(t(R.string.flip_shuffle_help), t(R.string.flip_shuffle_help_more))
         (0 until FLIP_FRAMES).forEach { i ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FrameImage(
@@ -842,12 +922,12 @@ private fun ShuffleStep(
                     label = if (shuffled[i] == draft.antiAi) t(R.string.flip_anti_ai) else null,
                 )
                 Column {
-                    TextButton(onClick = { update(draft.copy(shuffled = movedInOrder(shuffled, i, -1))) }, enabled = i > 0) { Text("▲") }
-                    TextButton(onClick = { update(draft.copy(shuffled = movedInOrder(shuffled, i, 1))) }, enabled = i < FLIP_FRAMES - 1) { Text("▼") }
+                    MoveButton(Icons.Filled.KeyboardArrowUp, t(R.string.common_move_back, i + 1), i > 0) { update(draft.copy(shuffled = movedInOrder(shuffled, i, -1))) }
+                    MoveButton(Icons.Filled.KeyboardArrowDown, t(R.string.common_move_on, i + 1), i < FLIP_FRAMES - 1) { update(draft.copy(shuffled = movedInOrder(shuffled, i, 1))) }
                 }
             }
             // On a line of its own, so that both columns stay level (owner 2026-11-10).
-            TextButton(onClick = { noiseOf = i }) { Text(t(R.string.flip_noise_open, i + 1)) }
+            LinkButton(t(R.string.flip_noise_open, i + 1)) { noiseOf = i }
         }
         if (!valid) Text(t(R.string.flip_shuffle_more), color = MaterialTheme.colorScheme.error)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -884,8 +964,8 @@ private fun SubmitStep(draft: FlipDraft, words: List<Keyword>, frames: List<Byte
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             frames.forEachIndexed { i, f -> FrameImage(f, Modifier.weight(1f).clickable { viewing = f }, label = if (i == draft.antiAi) t(R.string.flip_anti_ai) else null) }
         }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        AppCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(t(R.string.flip_submit_info))
                 Text(t(R.string.flip_keep_running), style = MaterialTheme.typography.bodySmall)
                 deadline?.let { Text(t(R.string.flip_accepted_until, dateFormat.format(it)), style = MaterialTheme.typography.bodySmall) }

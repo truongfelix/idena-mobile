@@ -3,6 +3,7 @@ package io.github.truongfelix.idenanode
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,10 +37,9 @@ fun HiddenPostsView(model: SocialModel, modifier: Modifier = Modifier) {
         }
         hashes.map { found[it] ?: HiddenEntry(it) }.sortedByDescending { it.call?.height ?: Long.MAX_VALUE }
     }
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text(t(R.string.socialb_hidden_posts), style = MaterialTheme.typography.titleLarge) }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Hint(t(R.string.socialb_hidden_posts_note)) }
-        if (entries.isEmpty()) item { Text(t(R.string.socialb_nothing_hidden), style = MaterialTheme.typography.bodyMedium) }
+        if (entries.isEmpty()) item { EmptyNote(t(R.string.socialb_nothing_hidden)) }
         items(entries, key = { it.hash }) { entry ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val call = entry.call
@@ -59,7 +59,7 @@ fun HiddenPostsView(model: SocialModel, modifier: Modifier = Modifier) {
                             call == null -> t(R.string.socialb_not_in_posts_read)
                             ipfsCid(call.message) != null -> t(R.string.socialb_preview_ipfs)
                             call.message.isEmpty() -> t(R.string.socialb_media)
-                            else -> call.message.replace(Regex("\\s+"), " ").trim()
+                            else -> previewLine(call.message)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -77,15 +77,14 @@ fun HiddenPostsView(model: SocialModel, modifier: Modifier = Modifier) {
 @Composable
 fun BlockedTopicsView(model: SocialModel, modifier: Modifier = Modifier) {
     val topics = model.hidden.topics.sorted()
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text(t(R.string.socialb_blocked_topics), style = MaterialTheme.typography.titleLarge) }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Hint(t(R.string.socialb_blocked_topics_note)) }
-        if (topics.isEmpty()) item { Text(t(R.string.socialb_no_topic_blocked), style = MaterialTheme.typography.bodyMedium) }
+        if (topics.isEmpty()) item { EmptyNote(t(R.string.socialb_no_topic_blocked)) }
         items(topics, key = { it }) { topic ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     topicChannel(topic),
-                    Modifier.weight(1f).clickable { model.openTopic(topic) }.padding(vertical = 10.dp),
+                    Modifier.weight(1f).clickable { model.openTopic(topic) }.padding(vertical = 12.dp),
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 OutlinedButton(onClick = { model.setTopicBlocked(topic, false) }) { Text(t(R.string.socialb_unblock)) }

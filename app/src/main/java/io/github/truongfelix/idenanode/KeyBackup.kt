@@ -9,14 +9,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -37,10 +34,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import io.github.truongfelix.idenanode.go.mobile.Mobile
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 /*
  * The Key card's backup of a key, in three steps: a password, the backup saved to a file of the user's choice, then
@@ -88,6 +85,7 @@ fun KeyBackupDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     var step by remember { mutableStateOf(BackupStep.Password) }
     var password by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
@@ -121,13 +119,14 @@ fun KeyBackupDialog(
     }
 
     val small = MaterialTheme.typography.bodySmall
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(t(if (newAccount) R.string.wallet_key_new_account else R.string.wallet_key_back_up)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.wallet_key_step, step.ordinal + 1, stepName(step)), style = MaterialTheme.typography.titleSmall)
+                if (step != BackupStep.Save) SecretScreen()
                 when (step) {
                     BackupStep.Password -> {
                         Text(
@@ -185,19 +184,23 @@ fun KeyBackupDialog(
                 BackupStep.Password -> TextButton(
                     enabled = !busy && passwordProblem(password, again) == null,
                     onClick = {
-                        busy = true
-                        val typed = password
-                        scope.launch {
-                            val made = withContext(Dispatchers.IO) {
-                                runCatching { makeBackup(typed).let { it to Mobile.keyAddress(it, typed) } }
+                        // The phone's key leaves it here; a new one is not used yet.
+                        lock.ask(LockedAction.BackUpKey.takeIf { !newAccount }) {
+                            if (busy || step != BackupStep.Password) return@ask
+                            busy = true
+                            val typed = password
+                            scope.launch {
+                                val made = withContext(Dispatchers.IO) {
+                                    runCatching { makeBackup(typed).let { it to Mobile.keyAddress(it, typed) } }
+                                }
+                                busy = false
+                                made.onSuccess { (text, opened) ->
+                                    backup = text
+                                    address = opened
+                                    step = BackupStep.Save
+                                }
+                                error = made.exceptionOrNull()?.message
                             }
-                            busy = false
-                            made.onSuccess { (text, opened) ->
-                                backup = text
-                                address = opened
-                                step = BackupStep.Save
-                            }
-                            error = made.exceptionOrNull()?.message
                         }
                     },
                 ) { Text(t(R.string.common_next)) }

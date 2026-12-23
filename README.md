@@ -8,21 +8,36 @@ Download: [releases](https://github.com/truongfelix/idena-mobile/releases) (see 
 problems: [issues](https://github.com/truongfelix/idena-mobile/issues). Community software, without warranty: use it
 at your own risk.
 
+## Screenshots
+
+| Idena Social | A discussion | Private messages |
+|---|---|---|
+| <img src="docs/screenshots/feed.png" width="240" alt="The feed of Idena Social"> | <img src="docs/screenshots/thread.png" width="240" alt="A post and its answers"> | <img src="docs/screenshots/conversation.png" width="240" alt="A private conversation"> |
+
+| Identity | Wallet | Oracle voting |
+|---|---|---|
+| <img src="docs/screenshots/identity.png" width="240" alt="The Identity page with the next validation"> | <img src="docs/screenshots/wallet.png" width="240" alt="The Wallet page"> | <img src="docs/screenshots/voting.png" width="240" alt="An oracle voting"> |
+
+The people, posts and amounts in these pictures are examples.
+
 ## What you can do
 
-- **Run your own node** in the app while Sync is on. A dot in the title row shows its state, and ⓘ gives the
-  details. Mine on the phone, or delegate mining to a pool such as a desktop node.
+- **Run your own node** in the app while Sync is on. A dot at the top shows its state, and a tap on it opens
+  the Node page, with the Sync switch and the details. Mine on the phone, or delegate mining to a pool such as a
+  desktop node. With Sync on, the node starts again by itself after a restart of the phone or an update of the app.
 - **Validate** on the phone: the short and long sessions and the keyword check, plus a practice validation with
   sample flips. Reminders come the day before, an hour before and 10 minutes before.
 - **Make flips** from the camera, the gallery or an optional picture search, and see your flips as validators will.
-- **Wallet and identity**: receive (with a QR code), send, add stake, activate an invitation code, and invite others.
+- **Wallet and identity**, from the menu at the top right (or a swipe to the left): receive (with a QR code),
+  send, add stake, activate an invitation code, and invite others.
 - **Idena Social**: [idena.social](https://idena.social) read from your own node, with the feed, threads, profiles,
   contacts and follows, likes, replies, tips and posts. Private messages and group chats too. You get notifications
   of new likes, comments, tips and messages while the app is closed.
 - **Oracle votings and ads**: vote, create and run votings, make ads and send them to review.
 - **Your key**: create an account, or import the key exported from the Idena app or app.idena.io, and back it up
-  encrypted with a password. The app keeps it encrypted on the phone (Android Keystore) and out of Android backups.
-- **Node settings** (Node card > Advanced settings): the peer level, the connections, the database write buffers,
+  encrypted with a password. The app keeps it encrypted on the phone (Android Keystore) and out of Android backups. It
+  asks for the phone's lock (fingerprint, face or PIN) before iDNA leaves the wallet and before the key is backed up.
+- **Node settings** (Node page > Advanced settings): the peer level, the connections, the database write buffers,
   direct peers, and opening the node's port on your router (Wi-Fi).
 
 The app talks only to its own node. The only exceptions are the picture search for flips (Openverse and

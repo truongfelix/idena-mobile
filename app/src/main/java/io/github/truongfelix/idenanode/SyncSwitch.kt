@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -15,20 +14,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
- * What the Sync switch does, in the node panel and the title row: on asks for notifications (Android 13+) and starts
+ * What turning Sync on or off does: on asks for notifications (Android 13+) and starts
  * the node's service; off stops it; [model] follows before its next read.
  */
 @Composable
 fun rememberSetSync(model: NodeModel): (Boolean) -> Unit {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     return { enabled ->
         if (enabled) {
@@ -40,15 +42,17 @@ fun rememberSetSync(model: NodeModel): (Boolean) -> Unit {
             NodeService.stop(context)
         }
         model.syncChanged(enabled)
+        scope.launch { model.refresh() }
     }
 }
 
 /**
- * The Sync switch of the title row (B-132): on at once; off only after a confirmation, so that a stray tap does not
- * stop the node (a validation running says so). Without a key it stays off, as the panel's.
+ * The Sync switch of the Node page (B-132): on at once; off only after a confirmation, so that a stray tap does not
+ * stop the node (a validation running says so). Without a key it stays off: the node would create a random one that the
+ * app cannot back up.
  */
 @Composable
-fun TitleSyncSwitch(model: NodeModel, setSync: (Boolean) -> Unit) {
+fun SyncSwitch(model: NodeModel, setSync: (Boolean) -> Unit) {
     var asking by remember { mutableStateOf(false) }
     val state = model.state
     Switch(
@@ -58,11 +62,11 @@ fun TitleSyncSwitch(model: NodeModel, setSync: (Boolean) -> Unit) {
         modifier = Modifier.semantics { contentDescription = t(R.string.sync_switch_description) },
     )
     if (asking) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { asking = false },
             title = { Text(t(R.string.sync_off_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(t(R.string.sync_off_text), style = MaterialTheme.typography.bodyMedium)
                     if (model.validationOpen) Text(t(R.string.sync_off_validation), color = MaterialTheme.colorScheme.error)
                 }

@@ -21,7 +21,8 @@ import org.json.JSONObject
 /**
  * An invitation this phone sent in [epoch]: to [receiver], a new address whose private key is [code], or
  * an address given by the user ([code] null). [name] is a private label, never published. [inviter] is the
- * identity that sent it (lowercase), null for one saved by an older app version.
+ * identity that sent it (lowercase), null for one saved by an older app version. [codeLost]: it had a code, lost with the
+ * node's answer.
  */
 data class SentInvite(
     val name: String,
@@ -31,13 +32,14 @@ data class SentInvite(
     val epoch: Int,
     val sentAt: Long,
     val inviter: String? = null,
+    val codeLost: Boolean = false,
 ) {
     /** Whether [address] sent it; one saved without its inviter counts for any address. */
     fun sentBy(address: String): Boolean = inviter == null || inviter == address.lowercase()
 
     fun toJson(): JSONObject = JSONObject()
         .put("name", name).put("receiver", receiver).put("code", code ?: "").put("txHash", txHash)
-        .put("epoch", epoch).put("sentAt", sentAt).put("inviter", inviter ?: "")
+        .put("epoch", epoch).put("sentAt", sentAt).put("inviter", inviter ?: "").put("codeLost", codeLost)
 
     companion object {
         fun fromJson(json: JSONObject): SentInvite? = runCatching {
@@ -49,6 +51,7 @@ data class SentInvite(
                 json.getInt("epoch"),
                 json.getLong("sentAt"),
                 json.optString("inviter").lowercase().takeIf { it.isNotEmpty() },
+                json.optBoolean("codeLost"),
             )
         }.getOrNull()
     }
@@ -61,6 +64,21 @@ fun parseSentInvites(json: String, epoch: Int): List<SentInvite> = runCatching {
 }.getOrDefault(emptyList())
 
 fun sentInvitesJson(invites: List<SentInvite>): String = JSONArray().apply { invites.forEach { put(it.toJson()) } }.toString()
+
+/** [invites] with [invite], unless its transaction is there already. */
+fun withInvite(invites: List<SentInvite>, invite: SentInvite): List<SentInvite> =
+    if (invites.any { it.txHash == invite.txHash }) invites else invites + invite
+
+/** What is said of an invitation that failed with [error]; [withCode]: one to a new key, whose code only the node's answer gives. */
+fun inviteFailureText(error: Throwable, withCode: Boolean): String {
+    val text = sendFailureText(error) { t(R.string.wallet_invite_refused, it) }
+    return when {
+        !withCode -> text
+        error is SendUnsure -> t(R.string.wallet_send_unsure) + " " + t(R.string.wallet_invite_unsure_code)
+        error is SendHeld -> text + " " + t(R.string.wallet_invite_unsure_code)
+        else -> text
+    }
+}
 
 /** An invitee of the identity (dna_identity invitees): the invite transaction and the activated address. */
 data class Invitee(val txHash: String, val address: String)
@@ -82,7 +100,7 @@ fun canSendInvite(invites: Int, period: String): Boolean = invites > 0 && period
 fun canActivateCode(state: String, period: String): Boolean = state == "Undefined" && period == "None"
 
 /**
- * Whether the Profile card shows the Invitations: for identities that receive invitations (Verified,
+ * Whether the Identity page shows the Invitations: for identities that receive invitations (Verified,
  * Human, and those that may become so), or with invites or invitees.
  */
 fun showInvitations(status: NodeStatus): Boolean =
@@ -121,6 +139,7 @@ fun inviteRows(sent: List<SentInvite>, invitees: List<Invitee>, states: Map<Stri
 /** What became of an invitation, in words. */
 fun inviteStatus(row: InviteRow): String = when {
     row.pending -> t(R.string.wallet_invite_status_pending)
+    row.state == "Invite" && row.sent?.codeLost == true -> t(R.string.wallet_invite_status_code_lost)
     row.state == "Invite" ->
         t(if (row.sent?.code != null) R.string.wallet_invite_status_give_code else R.string.wallet_invite_status_not_accepted)
     row.state == "Candidate" -> t(R.string.wallet_invite_status_candidate)

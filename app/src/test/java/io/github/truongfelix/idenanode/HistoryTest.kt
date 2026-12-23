@@ -130,4 +130,28 @@ class HistoryTest {
         assertEquals("Mining status Off", txTypeName("online", "0x"))
         assertEquals(emptyList<HistoryTx>() to null, parseTransactions(JSONObject("""{"transactions": null, "token": null}""")))
     }
+
+    @Test
+    fun aContractsReceiptGivesTheWholeFeeAndTheRefusal() {
+        val me = "0xme"
+        val call = HistoryTx("0x1", "callContract", "0x", me, "0xc0", BigDecimal(5), BigDecimal("0.1"), 1, 1)
+        assertTrue(call.needsReceipt)
+        assertEquals(BigDecimal(-5), call.signedAmount(me))
+        val done = parseContractReceipt(JSONObject("""{"success": true, "gasCost": "0.25", "txFee": "0.1"}"""))!!
+        val refused = parseContractReceipt(JSONObject("""{"success": false, "gasCost": "0.02", "error": "voting is not running"}"""))!!
+        assertNull(parseContractReceipt(null))
+        val transfer = call.copy(hash = "0x2", type = "send")
+        val (paid, plain) = withReceipts(listOf(call, transfer), mapOf("0x1" to done, "0x2" to done))
+        assertEquals(BigDecimal("0.35"), paid.totalFee)
+        assertEquals(BigDecimal(-5), paid.signedAmount(me))
+        assertFalse(paid.needsReceipt)
+        // Only contracts have one.
+        assertEquals(transfer, plain)
+        assertFalse(transfer.needsReceipt)
+        // Refused: the amount came back, the fee did not.
+        val back = withReceipts(listOf(call), mapOf("0x1" to refused)).single()
+        assertTrue(back.refused)
+        assertEquals(0, back.signedAmount(me).signum())
+        assertEquals(BigDecimal("0.12"), back.totalFee)
+    }
 }

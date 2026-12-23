@@ -3,6 +3,7 @@ package io.github.truongfelix.idenanode
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,7 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /*
- * Muting an account (⋮ on its profile, ⋯ on its posts) and the Social setting "Pictures in posts": what leaves the
+ * Muting an account (⋮ on its profile, ⋮ on its posts) and the Social setting "Pictures in posts": what leaves the
  * feeds only ([Hiding.leavesFeeds]). Decided with the user (2026-10-17, B-56): a mute keeps the muted account's likes,
  * replies and tips on your posts notifying you and their messages arriving, and their profile still lists their posts.
  */
@@ -31,21 +32,19 @@ import androidx.compose.ui.unit.dp
 fun MutedView(model: SocialModel, modifier: Modifier = Modifier) {
     val muted = sortedPeople(model.people).filter { it.muted }
     val names = model.names
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text(t(R.string.socialb_muted_accounts), style = MaterialTheme.typography.titleLarge) }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
-            Text(
-                t(R.string.socialb_muted_accounts_note),
-                style = MaterialTheme.typography.bodySmall,
+            LearnMore(
+                t(R.string.socialb_muted_accounts_note), t(R.string.socialb_muted_accounts_note_more), title = t(R.string.socialb_muted_accounts),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (muted.isEmpty()) item { Text(t(R.string.socialb_nobody_muted), style = MaterialTheme.typography.bodyMedium) }
+        if (muted.isEmpty()) item { EmptyNote(t(R.string.socialb_nobody_muted)) }
         items(muted, key = { it.address }) { person ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     displayName(person.address, names),
-                    Modifier.weight(1f).clickable { model.openProfile(person.address) }.padding(vertical = 10.dp),
+                    Modifier.weight(1f).clickable { model.openProfile(person.address) }.padding(vertical = 12.dp),
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -60,8 +59,8 @@ fun MutedView(model: SocialModel, modifier: Modifier = Modifier) {
 @Composable
 fun PicturesSetting(mode: PicturesMode, onChange: (PicturesMode) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(t(R.string.socialb_pictures_in_posts), style = MaterialTheme.typography.bodyLarge)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionTitle(t(R.string.socialb_pictures_in_posts))
         PicturesMode.entries.forEach { choice ->
             Row(
                 Modifier.fillMaxWidth().selectable(selected = mode == choice, role = Role.RadioButton) { onChange(choice) },

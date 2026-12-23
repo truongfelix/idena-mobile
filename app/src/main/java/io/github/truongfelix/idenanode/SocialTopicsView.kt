@@ -1,21 +1,23 @@
 package io.github.truongfelix.idenanode
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -27,10 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -43,7 +43,7 @@ fun TopicTag(name: String) {
     val open = LocalOpenTopic.current
     Text(
         topicChannel(name),
-        Modifier.then(if (open != null) Modifier.clickable { open(name) } else Modifier).padding(vertical = 2.dp),
+        Modifier.then(if (open != null) Modifier.clickable { open(name) } else Modifier).padding(vertical = 4.dp),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
     )
@@ -64,10 +64,10 @@ fun TopicLine(name: String, time: Long?) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TopicAvatar(name, 36.dp)
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
             topicChannel(name),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
@@ -101,29 +101,24 @@ fun LazyListScope.topicItems(
         Column {
             HorizontalDivider()
             Row(
-                Modifier.fillMaxWidth().clickable { onOpen(topic.name) }.padding(vertical = 10.dp),
+                Modifier.fillMaxWidth().clickable { onOpen(topic.name) }.padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TopicAvatar(topic.name, 40.dp)
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(topicChannel(topic.name), style = MaterialTheme.typography.titleMedium)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(topicChannel(topic.name), style = MaterialTheme.typography.titleSmall)
                     Text(
                         tp(R.plurals.social_topic_summary, topic.posts, topic.posts, ago(topic.lastTime)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                FollowTopicButton(topic.name in followed) { onFollow(topic.name, it) }
+                val following = topic.name in followed
+                ProfileRowButton(t(if (following) R.string.social_following else R.string.social_follow), done = following) { onFollow(topic.name, !following) }
             }
         }
     }
-}
-
-@Composable
-private fun FollowTopicButton(following: Boolean, onFollow: (Boolean) -> Unit) {
-    if (following) OutlinedButton(onClick = { onFollow(false) }) { Text(t(R.string.social_following)) }
-    else Button(onClick = { onFollow(true) }) { Text(t(R.string.social_follow)) }
 }
 
 /**
@@ -150,13 +145,8 @@ fun TopicView(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TopicAvatar(name, 48.dp)
                     Spacer(Modifier.width(12.dp))
-                    Text(topicChannel(name), style = MaterialTheme.typography.headlineSmall)
+                    QuietText(tp(R.plurals.social_topic_header, posts.size, posts.size))
                 }
-                Text(
-                    tp(R.plurals.social_topic_header, posts.size, posts.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 if (blocked) {
                     Text(
                         t(R.string.social_topic_blocked),
@@ -166,15 +156,15 @@ fun TopicView(
                     OutlinedButton(onClick = { onBlock(false) }) { Text(t(R.string.social_unblock)) }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FollowTopicButton(following, onFollow)
-                        OutlinedButton(onClick = { onBlock(true) }) { Text(t(R.string.social_block)) }
+                        ProfileRowButton(t(if (following) R.string.social_following else R.string.social_follow), done = following) { onFollow(!following) }
+                        OutlinedButton(onClick = { onBlock(true) }, colors = dangerOutlined()) { Text(t(R.string.social_block)) }
                     }
                     trust()
                 }
-                Spacer(Modifier.padding(2.dp))
+                Spacer(Modifier.height(4.dp))
             }
         }
-        if (posts.isEmpty()) item(key = "empty") { Text(t(R.string.social_topic_empty), style = MaterialTheme.typography.bodySmall) }
+        if (posts.isEmpty()) item(key = "empty") { EmptyNote(t(R.string.social_topic_empty)) }
         items(posts, key = { it.id }) { post ->
             Column {
                 HorizontalDivider()

@@ -70,7 +70,7 @@ class StatusTest {
     fun theBarNamesTheFastSyncStep() {
         // Galaxy, 2026-10-12 19:30: "Syncing 99%" with its chain in 2022.
         val waiting = synced.copy(syncing = true, currentBlock = 11_429_095, highestBlock = 11_429_095, chainBlock = 4_873_470)
-        assertEquals(BarState(Health.Warn, "Waiting for the snapshot"), nodeBarState(running.copy(node = waiting, speed = 10.0)))
+        assertEquals(BarState(Health.Warn, "Waiting for the network's latest state"), nodeBarState(running.copy(node = waiting, speed = 10.0)))
         val slices = waiting.copy(currentBlock = 11_087_150, highestBlock = 11_430_011, chainBlock = 4_875_200)
         assertEquals("Syncing 42%", nodeBarState(running.copy(node = slices, chainMoving = true)).label)
     }
@@ -115,5 +115,41 @@ class StatusTest {
         assertTrue(validationIsClose(ceremony - Duration.ofHours(23), ceremony, "None"))
         assertTrue(validationIsClose(ceremony + Duration.ofMinutes(5), Instant.parse("2026-10-09T15:00:00Z"), "LongSession"))
         assertFalse("the period is not known yet", validationIsClose(ceremony - Duration.ofDays(2), null, ""))
+    }
+
+    @Test
+    fun theDotHasAWordAsSoonAsAllIsNotWell() {
+        assertNull(dotWord(running))
+        assertEquals("Off", dotWord(running.copy(syncEnabled = false)))
+        assertEquals("Off", dotWord(running.copy(syncEnabled = false, hasKey = false)))
+        assertEquals("Problem", dotWord(running.copy(startError = "no space")))
+        assertEquals("Problem", dotWord(running.copy(node = null)))
+        assertEquals("Starting", dotWord(running.copy(node = null, runningForMs = 30_000)))
+        assertEquals("Connecting", dotWord(running.copy(node = synced.copy(peers = 0), runningForMs = 60_000)))
+        assertEquals("Sync 82%", dotWord(running.copy(node = synced.copy(syncing = true, currentBlock = 8_200, highestBlock = 10_000))))
+        assertEquals("Sync", dotWord(running.copy(node = synced.copy(syncing = true, currentBlock = 0, highestBlock = 0))))
+        // The headers are all there, the state is not.
+        assertEquals("Sync", dotWord(running.copy(node = synced.copy(syncing = true, chainBlock = 100, currentBlock = 9_900, highestBlock = 10_000))))
+        assertEquals("Behind", dotWord(running.copy(node = synced.copy(headTime = 1_000), nowSeconds = 1_000 + STALE_HEAD_SECONDS + 1)))
+        assertEquals("To fix", dotWord(running.copy(backgroundIssue = "battery saver on")))
+    }
+
+    @Test
+    fun theNodePageNamesTheProblemNeverSyncedOverIt() {
+        assertEquals("Running, synced", nodeSyncLine(running))
+        assertEquals("No peers", nodeSyncLine(running.copy(node = synced.copy(peers = 0))))
+        assertEquals("Looking for peers · 1 min", nodeSyncLine(running.copy(node = synced.copy(peers = 0), runningForMs = 60_000)))
+        assertEquals(nodeBarState(running.copy(node = synced.copy(wrongTime = true))).label, nodeSyncLine(running.copy(node = synced.copy(wrongTime = true))))
+        assertEquals("The node does not answer", nodeSyncLine(running.copy(node = null)))
+        assertEquals("The node is slow to answer", nodeSyncLine(running.copy(silent = true)))
+        // The battery has its own row on the page.
+        assertEquals("Running, synced", nodeSyncLine(running.copy(backgroundIssue = "battery saver on")))
+    }
+
+    @Test
+    fun aSilentNodeIsSlowNotSyncedNorGone() {
+        assertEquals(BarState(Health.Warn, "The node is slow to answer"), nodeBarState(running.copy(silent = true)))
+        assertEquals("Slow", dotWord(running.copy(silent = true)))
+        assertEquals("Off", dotWord(running.copy(silent = true, syncEnabled = false)))
     }
 }

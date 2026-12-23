@@ -249,5 +249,8 @@ fun kindOfConversation(key: String): String = when {
 /** The people's part of a conversation key, its kind's prefix left out. */
 fun peopleOfConversation(key: String): String = key.removePrefix("$KIND_CLEAR:").removePrefix("$KIND_PUBLIC:")
 
+/** Whether the conversation of [key] may be one of [me]'s: a group's key does not say who is in it, another one names its people. */
+fun isChatOf(key: String, me: String): Boolean = isGroupKey(key) || me.lowercase() in peopleOfConversation(key).split("-")
+
 /** The kind's byte of [kind], as the node library's EncryptMessage takes it (1 private, 2 clear). */
 fun kindByte(kind: String): Int = KIND_BYTES.getValue(kind)

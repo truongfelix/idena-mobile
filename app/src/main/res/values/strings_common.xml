@@ -11,5 +11,7 @@
     <string name="common_delete">Delete</string>
     <string name="common_back">Back</string>
     <string name="common_more">More</string>
-    <string name="common_details">Details</string>
+    <string name="common_move_back">Move picture %1$d back one place</string>
+    <string name="common_move_on">Move picture %1$d on one place</string>
+    <string name="common_learn_more">Learn more</string>
 </resources>

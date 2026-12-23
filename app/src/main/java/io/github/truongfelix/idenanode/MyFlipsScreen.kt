@@ -6,17 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,14 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.math.BigDecimal
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.math.BigDecimal
-import java.time.Instant
 
 /*
  * The flips of the epoch ([MyFlips.kt]): the list the flip screen opens on, a flip shown as in the
@@ -65,11 +58,14 @@ private fun readMyFlips(context: Context): MyFlipsState {
     val identity = node.identity()
     val ceremony = node.ceremony()
     val quota = FlipQuota(identity.optString("state"), identity.optInt("requiredFlips"), identity.optInt("availableFlips"), identity.optInt("madeFlips"))
+    val published = identityFlips(identity)
+    val made = MadeFlipStore.list(context, ceremony.epoch).filter { isKeptFor(it.address, identity.optString("address")) }
+    runCatching { FlipDraftStore.forgetCounted(context, published, made) }
     return MyFlipsState(
         identity.optString("address"),
         quota,
-        identityFlips(identity),
-        MadeFlipStore.list(context, ceremony.epoch),
+        published,
+        made,
         ceremony.epoch,
         ceremony.period,
     )
@@ -101,11 +97,13 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
 
     val read = state?.getOrNull()
     val rows = read?.let { myFlipRows(it.published, it.made, deleting, System.currentTimeMillis()) }.orEmpty()
-    // Read again while a flip waits for its block or its delete.
-    LaunchedEffect(rows) {
-        if (rows.any { it.state != MyFlipState.Published }) {
+    // Read again and again while a flip waits for its block or its delete; a missed answer keeps the list.
+    val waits = rows.any { it.state != MyFlipState.Published }
+    LaunchedEffect(waits) {
+        while (waits) {
             delay(10_000)
-            reads++
+            val next = withContext(Dispatchers.IO) { runCatching { readMyFlips(context) } }
+            if (next.isSuccess) state = next
         }
     }
 
@@ -116,7 +114,7 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
         scope.launch {
             val fee = withContext(Dispatchers.IO) { runCatching { rpc(context).estimateDeleteFlip(current.address, row.cid) } }
             busy = null
-            fee.onSuccess { pending = PendingDelete(row, it) }.onFailure { message = t(R.string.flip_delete_refuses, it.message.toString()) }
+            fee.onSuccess { pending = PendingDelete(row, it) }.onFailure { e -> message = sendFailureText(e) { t(R.string.flip_delete_refuses, it) } }
         }
     }
 
@@ -126,7 +124,7 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
         scope.launch {
             val hash = withContext(Dispatchers.IO) { runCatching { rpc(context).deleteFlip(row.cid) } }.getOrElse {
                 busy = null
-                message = t(R.string.flip_delete_refused, it.message.toString())
+                message = sendFailureText(it) { reason -> t(R.string.flip_delete_refused, reason) }
                 return@launch
             }
             busy = null
@@ -139,21 +137,13 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
         }
     }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) { Text(t(R.string.common_close)) }
-            Spacer(Modifier.weight(1f))
-            Text(t(R.string.flip_my_flips), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
-            Spacer(Modifier.width(64.dp))
-        }
+    ScreenFrame(t(R.string.flip_my_flips), onClose, modifier) {
         val current = state
         when {
-            current == null -> { CircularProgressIndicator(); return@Column }
+            current == null -> { BusyLine(); return@ScreenFrame }
             current.isFailure -> {
-                Text(t(R.string.flip_node_no_answer, current.exceptionOrNull()?.message.toString()))
-                Button(onClick = { reads++ }) { Text(t(R.string.common_try_again)) }
-                return@Column
+                ErrorNote(t(R.string.flip_node_no_answer, current.exceptionOrNull()?.message.toString())) { reads++ }
+                return@ScreenFrame
             }
         }
         val node = read!!
@@ -172,10 +162,10 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
             node.period != "None" -> Text(t(R.string.flip_outside_validation), style = MaterialTheme.typography.bodySmall)
             q.copy(made = q.made + waiting).canMake -> Button(onClick = onMake, enabled = busy == null) { Text(t(R.string.flip_make_title)) }
         }
-        busy?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        busy?.let { BusyLine(it) }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (rows.isEmpty()) Text(t(R.string.flip_none_made), style = MaterialTheme.typography.bodyMedium)
+            if (rows.isEmpty()) EmptyNote(t(R.string.flip_none_made))
             rows.forEach { row ->
                 key(row.cid) {
                     HorizontalDivider()
@@ -200,11 +190,11 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
     pending?.let { delete ->
         val q = read?.quota
         val after = q?.let { it.made - 1 }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pending = null },
             title = { Text(t(R.string.flip_delete_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(t(R.string.flip_delete_text, idna(delete.fee.toPlainString())))
                     if (q != null && after != null && after < q.required) {
                         Text(
@@ -215,17 +205,17 @@ fun MyFlipsScreen(onMake: () -> Unit, onClose: () -> Unit, modifier: Modifier = 
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { delete(delete.row) }) { Text(t(R.string.common_delete)) } },
+            confirmButton = { TextButton(onClick = { delete(delete.row) }, colors = dangerText()) { Text(t(R.string.common_delete)) } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(t(R.string.flip_keep_it)) } },
         )
     }
 
     shown?.let { flip ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { shown = null },
             title = { Text(flip.keywords.joinToString(" / ") { it.name.uppercase() }) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(t(R.string.flip_as_validators_see), style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth().height(440.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Story(flip, flip.leftOrder, selected = false, modifier = Modifier.weight(1f), onImageClick = { zoomed = it }, onClick = null)
@@ -254,7 +244,7 @@ private fun FlipRowView(row: MyFlipRow, keywords: List<Keyword>, canDelete: Bool
             }
         }
         if (made != null) {
-            Text(made.words.mapNotNull { keywords.getOrNull(it)?.name?.uppercase() }.joinToString(" / "), fontWeight = FontWeight.Bold)
+            Text(made.words.mapNotNull { keywords.getOrNull(it)?.name?.uppercase() }.joinToString(" / "), style = MaterialTheme.typography.titleSmall)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val text = when (row.state) {
@@ -264,7 +254,7 @@ private fun FlipRowView(row: MyFlipRow, keywords: List<Keyword>, canDelete: Bool
                     if (made == null) t(R.string.flip_made_elsewhere) else t(R.string.flip_published_at, dateFormat.format(Instant.ofEpochMilli(made.sentAt)))
             }
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            if (canDelete) TextButton(onClick = onDelete) { Text(t(R.string.common_delete)) }
+            if (canDelete) TextButton(onClick = onDelete, colors = dangerText()) { Text(t(R.string.common_delete)) }
         }
     }
 }

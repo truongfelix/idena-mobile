@@ -8,20 +8,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -41,20 +40,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
- * My ads, opened from the Profile card: the ads this identity makes, each with its stage and its one next step
+ * My ads, opened from the Identity page: the ads this identity makes, each with its stage and its one next step
  * (MyAds.kt): a draft goes to review, an approved ad is shown, a shown ad gets more burns. + New opens the form.
  */
 class MyAdsActivity : AppActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            AppTheme {
+            PageTheme {
                 Scaffold { padding ->
                     MyAdsScreen(onClose = { finish() }, modifier = Modifier.padding(padding))
                 }
@@ -89,6 +88,15 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
     }
+    LaunchedEffect(Unit) { Publications.resume(context) }
+    // A review sent to its end, from here or before the app was stopped: said once, and the list read again.
+    val ended = Publications.endedAds()
+    LaunchedEffect(ended) {
+        if (ended.isEmpty()) return@LaunchedEffect
+        ended.values.mapNotNull { it.message }.takeIf { it.isNotEmpty() }?.let { message = it.joinToString("\n") }
+        ended.keys.forEach(Publications::seen)
+        reloads++
+    }
     val me = read?.getOrNull()?.first
     val reload: (String?) -> Unit = { text ->
         acting = null
@@ -109,15 +117,16 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
         return
     }
     BackHandler(onBack = onClose)
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ScreenTitle(t(R.string.ads_my_ads), onClose) { TextButton(onClick = { message = null; editing = "" }) { Text(t(R.string.ads_new_button)) } }
+    ScreenFrame(
+        t(R.string.ads_my_ads), onClose, modifier,
+        actions = { TextButton(onClick = { message = null; editing = "" }) { Text(t(R.string.ads_new_button), maxLines = 1) } },
+    ) {
         message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         val current = read
         when {
-            current == null -> CircularProgressIndicator()
+            current == null -> BusyLine()
             current.isFailure -> {
-                Text(t(R.string.ads_node_no_answer, current.exceptionOrNull()?.message.toString()))
-                Button(onClick = { reloads++ }) { Text(t(R.string.common_try_again)) }
+                ErrorNote(t(R.string.ads_node_no_answer, current.exceptionOrNull()?.message.toString())) { reloads++ }
             }
             else -> {
                 val ads = current.getOrThrow().second
@@ -127,7 +136,7 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ads.ads, key = { it.draft?.id ?: it.cid }) { ad ->
-                        AdCard(ad) { action ->
+                        AdCard(ad, sending = ad.draft?.let { Publications.of(it.id) }?.takeIf { it.outcome == null }?.status) { action ->
                             message = null
                             when (action) {
                                 AdAction.Edit -> editing = ad.draft?.id
@@ -139,7 +148,7 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                             }
                         }
                     }
-                    if (ads.ads.isEmpty()) item { Text(t(R.string.ads_empty), style = MaterialTheme.typography.bodyMedium) }
+                    if (ads.ads.isEmpty()) item { EmptyNote(t(R.string.ads_empty)) }
                 }
             }
         }
@@ -151,7 +160,7 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     when (action) {
         AdAction.Preview -> AdPreviewDialog(ad, close)
         AdAction.Delete -> DeleteDialog(ad, onClose = close) { reload(t(R.string.ads_deleted, ad.title)) }
-        AdAction.SendToReview -> ReviewDialog(ad, address, onClose = close, onDone = reload)
+        AdAction.SendToReview -> ReviewDialog(ad, address, onClose = close)
         AdAction.StartReview -> StartReviewDialog(ad, address, onClose = close, onDone = reload)
         AdAction.Show -> ShowAdDialog(ad, address, onClose = close, onDone = reload)
         AdAction.BurnMore -> BurnMoreDialog(ad, address, onClose = close, onDone = reload)
@@ -170,28 +179,33 @@ private fun copyAsDraft(context: Context, ad: MyAd): String {
     return copy.id
 }
 
-/** An ad in the list: thumbnail, title, line, stage; its next step and the ⋯ menu. */
+/** An ad in the list: thumbnail, title, line, stage; its next step and the ⋮ menu. [sending]: the step of its review being sent, which leaves only its preview. */
 @Composable
-private fun AdCard(ad: MyAd, onAction: (AdAction) -> Unit) {
+private fun AdCard(ad: MyAd, sending: String?, onAction: (AdAction) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AdImage(ad.thumb, maxSide = 160, Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)))
+                AdImage(ad.thumb, maxSide = 160, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(ad.title.ifBlank { t(R.string.ads_untitled) }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (ad.desc.isNotBlank()) {
                         Text(ad.desc, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(stageDot(ad.stage.kind) + " " + ad.stage.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    Text(sending ?: ad.stage.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                if (sending != null) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    TextButton(onClick = { onAction(AdAction.Preview) }) { Text(t(R.string.ads_preview)) }
+                    return@Row
+                }
                 val (label, main) = mainAction(ad.stage.kind)
-                Pill(label, enabled = true) { onAction(main) }
+                // The menu keeps its room beside a long label.
+                Box(Modifier.weight(1f, fill = false)) { Pill(label, enabled = true) { onAction(main) } }
                 Box {
-                    TextButton(onClick = { menu = true }) { Text("⋯") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = t(R.string.common_more), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         menuActions(ad.stage.kind, ad.draft != null, ad.contract.isNotEmpty()).forEach { (text, action) ->
                             DropdownMenuItem(text = { Text(text) }, onClick = { menu = false; onAction(action) })
@@ -203,17 +217,10 @@ private fun AdCard(ad: MyAd, onAction: (AdAction) -> Unit) {
     }
 }
 
-/** ○ draft, ◐ on its way, ● showing. */
-private fun stageDot(kind: AdStageKind): String = when (kind) {
-    AdStageKind.Draft, AdStageKind.Rejected -> "○"
-    AdStageKind.Showing -> "●"
-    else -> "◐"
-}
-
 @Composable
 private fun DeleteDialog(ad: MyAd, onClose: () -> Unit, onDeleted: () -> Unit) {
     val context = LocalContext.current
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onClose,
         title = { Text(t(R.string.ads_delete_title)) },
         text = { Text(t(R.string.ads_delete_confirm, ad.title.ifBlank { t(R.string.ads_untitled) })) },
@@ -221,7 +228,7 @@ private fun DeleteDialog(ad: MyAd, onClose: () -> Unit, onDeleted: () -> Unit) {
             TextButton(onClick = {
                 ad.draft?.let { adStore(context).delete(it.id) }
                 onDeleted()
-            }) { Text(t(R.string.common_delete)) }
+            }, colors = dangerText()) { Text(t(R.string.common_delete)) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(t(R.string.common_cancel)) } },
     )

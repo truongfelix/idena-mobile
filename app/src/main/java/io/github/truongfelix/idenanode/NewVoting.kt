@@ -186,8 +186,8 @@ data class PublishPlan(val args: JSONArray, val stake: BigDecimal, val cost: TxC
 
 /** What the confirmation says before publishing [form] as [plan]. [date] writes a time. */
 fun publishConfirmText(form: NewVotingForm, plan: PublishPlan, date: (Instant) -> String): String = buildString {
-    val launch = idna(plan.launchAmount.toPlainString())
-    append(t(R.string.voting_publish_confirm, form.title.trim(), idna(plan.stake.toPlainString())))
+    val launch = exactIdna(plan.launchAmount)
+    append(t(R.string.voting_publish_confirm, form.title.trim(), exactIdna(plan.stake)))
     append("\n\n")
     val start = form.startTime
     when {
@@ -197,6 +197,8 @@ fun publishConfirmText(form: NewVotingForm, plan: PublishPlan, date: (Instant) -
     }
     append("\n\n")
     append(t(R.string.voting_publish_durations, durationText(form.votingDuration), durationText(maxOf(form.countingDuration, MIN_COUNTING_BLOCKS))))
+    // As it is sent, all its decimals: "1,000" typed means 1.
+    append("\n\n").append(if (form.paymentArg.signum() == 0) t(R.string.voting_publish_free) else t(R.string.voting_publish_payment, exactIdna(form.paymentArg)))
     append("\n\n").append(feeLine(plan.cost))
 }
 

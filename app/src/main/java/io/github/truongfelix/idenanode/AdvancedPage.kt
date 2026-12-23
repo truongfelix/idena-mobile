@@ -2,22 +2,17 @@ package io.github.truongfelix.idenanode
 
 import android.app.ActivityManager
 import android.content.Context
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -26,21 +21,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 
+/** Whether the restart that applies the settings is being asked about. */
+class RestartQuestion {
+    var open by mutableStateOf(false)
+}
+
 /**
- * Advanced settings in the Node card, folded until opened, in four groups: Mining (the [delegation], once the node has
- * the account), Connections (the [routerPort] on Wi-Fi, given what its "Use port" does, the node port ([NODE_PORTS]),
- * the direct peers ([DirectPeersSection]), the peer level
- * ([PeerLevel]) and the IPFS connection limit ([IpfsConnections])), Storage (the write buffer of each database,
- * [WriteBuffer]) and the [NodeReportsSection]. The node takes the connection and storage settings at its start: while it runs with others, a line
- * under the title, shown folded too, offers the restart that applies them. [onChanged] runs after a choice is saved.
+ * The advanced settings of the node, in four groups: Mining (the [delegation], once the node has the account),
+ * Connections (the [routerPort] on Wi-Fi, given what its "Use port" does, the node port ([NODE_PORTS]), the direct peers
+ * ([DirectPeersSection]), the peer level ([PeerLevel]) and the IPFS connection limit ([IpfsConnections])), Storage (the
+ * write buffer of each database, [WriteBuffer]) and the [NodeReportsSection]. The node takes the connection and storage
+ * settings at its start: while it runs with others, [RestartToApply] offers the restart that applies them. [onChanged]
+ * runs after a choice is saved.
  */
 @Composable
 fun AdvancedSettings(
@@ -51,40 +51,17 @@ fun AdvancedSettings(
     onRestart: () -> Unit,
 ) {
     val context = LocalContext.current
-    var open by rememberSaveable { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
+    val question = remember { RestartQuestion() }
     val options = state.options
-    val pending = pendingChanges(state.syncEnabled, options, state.runningOptions)
 
     // Asks for the restart at once when the choice just saved is one the node does not run with.
     fun saved(title: String) {
         onChanged()
-        confirm = pendingChanges(state.syncEnabled, NodeSettings.options(context), state.runningOptions).any { it.title == title }
+        question.open = pendingChanges(state.syncEnabled, NodeSettings.options(context), state.runningOptions).any { it.title == title }
     }
 
-    Row(
-        Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(t(R.string.node_advanced_settings), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Icon(
-            if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-            contentDescription = if (open) t(R.string.node_advanced_fold) else t(R.string.node_advanced_open),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    if (pending.isNotEmpty()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                t(R.string.node_restart_to_apply, pending.joinToString(", ") { it.title }),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { confirm = true }) { Text(t(R.string.node_restart)) }
-        }
-    }
-    if (open) {
+    RestartToApply(state, question, onRestart)
+    PageCard {
         state.status?.takeUnless { it.accountPending }?.let {
             GroupTitle(t(R.string.node_group_mining))
             delegation(it)
@@ -156,11 +133,24 @@ fun AdvancedSettings(
         GroupTitle(t(R.string.node_reports_title))
         NodeReportsSection(state.syncEnabled)
     }
-    if (confirm) {
+}
+
+/** While the node runs with other settings than those chosen: which, and the restart that applies them, after [question]. */
+@Composable
+fun RestartToApply(state: ScreenState, question: RestartQuestion, onRestart: () -> Unit) {
+    val pending = pendingChanges(state.syncEnabled, state.options, state.runningOptions)
+    if (pending.isNotEmpty()) {
+        PageCard {
+            TextWithAction(Modifier.fillMaxWidth(), action = { TextButton(onClick = { question.open = true }) { Text(t(R.string.node_restart)) } }) {
+                Text(t(R.string.node_restart_to_apply, pending.joinToString(", ") { it.title }), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+    if (question.open) {
         val status = state.status
         val risk = status?.let { restartRisk(Instant.now(), parseValidationTime(it.nextValidation), it.period) }
-        AlertDialog(
-            onDismissRequest = { confirm = false },
+        AppDialog(
+            onDismissRequest = { question.open = false },
             title = { Text(t(R.string.node_restart_question)) },
             text = {
                 Text(
@@ -170,9 +160,9 @@ fun AdvancedSettings(
                 )
             },
             confirmButton = {
-                TextButton(enabled = risk?.canRestart != false, onClick = { confirm = false; onRestart() }) { Text(t(R.string.node_restart_now)) }
+                TextButton(enabled = risk?.canRestart != false, onClick = { question.open = false; onRestart() }) { Text(t(R.string.node_restart_now)) }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(t(R.string.node_later)) } },
+            dismissButton = { TextButton(onClick = { question.open = false }) { Text(t(R.string.node_later)) } },
         )
     }
 }
@@ -180,7 +170,7 @@ fun AdvancedSettings(
 /** The title of a group of advanced settings. */
 @Composable
 private fun GroupTitle(title: String) {
-    Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    SectionTitle(title, Modifier.padding(top = 8.dp))
 }
 
 /**
@@ -188,6 +178,7 @@ private fun GroupTitle(title: String) {
  * [choices], each with its [label] and an optional [note] under it; a choice not [enabled] shows but cannot be
  * picked.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> ChoiceRow(
     title: String,
@@ -201,18 +192,16 @@ private fun <T> ChoiceRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            Icon(
-                Icons.Outlined.Info,
-                contentDescription = t(R.string.node_about_setting, title),
-                Modifier.clickable { showInfo = true }.padding(6.dp).size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    // A long title takes two lines beside its choice; with larger fonts the choice goes under it.
+    val beside = if (LocalDensity.current.fontScale <= 1.15f) Modifier.widthIn(max = 180.dp) else Modifier
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(beside.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+            // The ⓘ keeps its room beside a long title.
+            Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge)
+            InfoButton(t(R.string.node_about_setting, title)) { showInfo = true }
         }
-        Box {
-            AssistChip(onClick = { menu = true }, label = { Text("${label(chosen)}  ▾") })
+        Box(Modifier.align(Alignment.CenterVertically)) {
+            MenuButton(label(chosen), Modifier.widthIn(max = 160.dp)) { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 choices.forEach { option ->
                     DropdownMenuItem(
@@ -236,11 +225,11 @@ private fun <T> ChoiceRow(
         }
     }
     if (showInfo) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showInfo = false },
             title = { Text(title) },
             text = { Text(info()) },
-            confirmButton = { TextButton(onClick = { showInfo = false }) { Text(t(R.string.common_ok)) } },
+            confirmButton = { TextButton(onClick = { showInfo = false }) { Text(t(R.string.common_close)) } },
         )
     }
 }

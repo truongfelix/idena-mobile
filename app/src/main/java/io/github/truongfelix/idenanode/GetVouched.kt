@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,9 +17,9 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun GetVouchedCard(address: String) {
     val context = LocalContext.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t(R.string.profile_get_vouched_title), style = MaterialTheme.typography.titleMedium)
+            SectionTitle(t(R.string.profile_get_vouched_title))
             Text(t(R.string.profile_get_vouched_text), style = MaterialTheme.typography.bodyMedium)
             Button(onClick = {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, address)

@@ -3,9 +3,11 @@ package io.github.truongfelix.idenanode
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
@@ -13,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -117,11 +120,16 @@ val CopyIcon: ImageVector = ImageVector.Builder("Copy", 24.dp, 24.dp, 24f, 24f).
     fill = SolidColor(Color.Black),
 ).build()
 
-/** A small round icon button ([size] high, for dense rows): [icon] tinted [tint]. */
+/** The least a finger needs. */
+private val TOUCH_SIZE = 48.dp
+
+/** A small round icon button ([size] high, for dense rows; 48 dp to the finger, over what is around it): [icon] tinted [tint]. */
 @Composable
-fun SmallIconButton(icon: ImageVector, description: String, tint: Color, size: Dp = 32.dp, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = description, Modifier.size(size * 0.6f), tint = tint)
+fun SmallIconButton(icon: ImageVector, description: String, tint: Color, size: Dp = 32.dp, iconSize: Dp = size * 0.6f, onClick: () -> Unit) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.requiredSize(TOUCH_SIZE).clip(CircleShape).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = description, Modifier.size(iconSize), tint = tint)
+        }
     }
 }
 
@@ -136,13 +144,19 @@ fun CopyAddressButton(address: String, tint: Color = MaterialTheme.colorScheme.o
     }
 }
 
-/** [address] in full (on two lines on a phone), in monospace, and the copy button (a check once copied). */
+/** [address] in full (on two lines on a phone) or as [shown], in monospace, and the copy button (a check once copied). */
 @Composable
-fun AddressLine(address: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+fun AddressLine(
+    address: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    shown: String = address,
+    textModifier: Modifier = Modifier,
+) {
     val clipboard = LocalClipboardManager.current
     var copied by remember(address) { mutableStateOf(false) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(address, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, color = color)
+        Text(shown, textModifier.weight(1f).padding(vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, color = color)
         IconButton(onClick = {
             clipboard.setText(AnnotatedString(address))
             copied = true

@@ -1,12 +1,14 @@
 package io.github.truongfelix.idenanode
 
 import android.content.Context
+import android.net.ConnectivityManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The blocks one bcn_blocksWithAddress call checks (at most api.MaxBlocksWithAddressRange, 100,000): on the
@@ -116,6 +118,10 @@ data class SocialCall(
     val args: List<Pair<String, String>>? = null,
 )
 
+/** Whether the call deletes, hides or bans: its Send is written in the error color. */
+val SocialCall.endsSomething: Boolean
+    get() = method in setOf("deletePost", "banTransaction", "banTransactions", "ban", "revokeVouches")
+
 /** [call]'s arguments for contract_call: its own formats, its JSON argument as a string, or none. */
 fun callArgList(call: SocialCall): JSONArray {
     call.args?.let { list ->
@@ -146,7 +152,7 @@ class SocialPosting(private val rpc: NodeRpc) {
      */
     fun estimateReceipt(from: String, call: SocialCall): JSONObject {
         val receipt = rpc.call("contract_estimateCall", callArgs(from, call, null)) as JSONObject
-        receiptErrors(receipt).firstOrNull()?.let { throw IOException(it) }
+        receiptErrors(receipt).firstOrNull()?.let { throw ContractRefusal(it) }
         return receipt
     }
 
@@ -158,14 +164,32 @@ class SocialPosting(private val rpc: NodeRpc) {
      */
     fun estimate(from: String, call: SocialCall): PostFee {
         val receipt = rpc.call("contract_estimateCall", callArgs(from, call, null)) as JSONObject
-        if (!receipt.optBoolean("success")) throw IOException(receipt.optString("error").ifEmpty { t(R.string.social_error_contract_refused) })
+        if (!receipt.optBoolean("success")) throw ContractRefusal(receipt.optString("error").ifEmpty { t(R.string.social_error_contract_refused) })
         val fee = BigDecimal(receipt.optString("txFee", "0")) + BigDecimal(receipt.optString("gasCost", "0"))
         return PostFee(fee, (fee * BigDecimal(2)).setScale(6, RoundingMode.UP))
     }
 
-    /** Sends the call; returns the transaction hash. */
-    fun send(from: String, call: SocialCall, maxFee: BigDecimal): String =
-        rpc.call("contract_call", callArgs(from, call, maxFee)) as String
+    /** Sends the call; returns the transaction hash. [key] names the action when the call differs at each try (an encrypted message). */
+    fun send(from: String, call: SocialCall, maxFee: BigDecimal, key: String? = null): String {
+        val params = callArgs(from, call, maxFee)
+        return rpc.send("contract_call", params) { callTrace(params, key ?: sendKey(call)) }
+    }
+
+    /**
+     * As [send]; a first try whose answer was lost and that the node has counts as sent, [first] is told of it. One of long
+     * ago does not: the same text may be meant once more, and is not to leave the editor unsent.
+     */
+    fun sendOnce(from: String, call: SocialCall, maxFee: BigDecimal, key: String?, first: (SendRepeated) -> Unit): String = try {
+        send(from, call, maxFee, key)
+    } catch (e: SendRepeated) {
+        if (e.since != null) throw e
+        first(e)
+        e.hash
+    }
+
+    /** A first try of [send] whose answer was lost ([TxSender.firstTry]). */
+    fun firstTry(from: String, call: SocialCall, maxFee: BigDecimal, key: String? = null): String? =
+        rpc.firstTry { callTrace(callArgs(from, call, maxFee), key ?: sendKey(call)) }
 
     /** The spendable balance of [address] in iDNA. */
     fun balance(address: String): BigDecimal =
@@ -217,9 +241,19 @@ class SocialPosting(private val rpc: NodeRpc) {
 
     /**
      * Sends the storeToIpfs transaction of [cid] (added before): the network's nodes keep the file. The node
-     * sets the nonce and a max fee of twice the fee. Returns the transaction hash.
+     * sets the nonce and a max fee of twice the fee. Returns the transaction hash; asked again after a lost answer, that
+     * of the first when the node has it.
      */
-    fun store(cid: String): String = rpc.call("dna_storeToIpfs", JSONArray().put(JSONObject().put("cid", cid))) as String
+    fun store(cid: String): String = try {
+        rpc.send("dna_storeToIpfs", JSONArray().put(JSONObject().put("cid", cid))) {
+            val from = rpc.call("dna_getCoinbaseAddr") as String
+            SendTrace("${from.lowercase()}:store:$cid", from, "storeToIpfs", pieces = listOf(bytesToHex(cidBytes(cid)).removePrefix("0x")))
+        }
+    } catch (e: SendRepeated) {
+        e.hash
+    } catch (e: SendUnsure) {
+        throw StoreUnsure(e)
+    }
 
     companion object {
         /** What goes with a post: nothing (contract v7 keeps what is sent with anything but a tip, as the website, Q-70). */
@@ -278,8 +312,12 @@ object SocialStore {
     fun save(context: Context, cache: SocialCache) {
         val file = cacheFile(context)
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(cache.toJson().toString())
-        if (!tmp.renameTo(file)) throw IOException(t(R.string.social_error_save_scan))
+        try {
+            tmp.bufferedWriter().use(cache::writeTo)
+            if (!tmp.renameTo(file)) throw IOException(t(R.string.social_error_save_scan))
+        } finally {
+            tmp.delete()
+        }
     }
 
     /** "Scan blocks": on until unselected. */
@@ -364,6 +402,11 @@ object SocialStore {
         blockedTopicsFile(context).writeText(topics.sorted().joinToString("\n"))
     }
 
+    /** Everything hidden on this phone ([Hiding]), with the accounts blocked and muted in [people]. */
+    fun hiding(context: Context, people: Map<String, Person>): Hiding = Hiding(
+        blockedAddresses(people), WordFilter(hiddenWords(context)), hiddenPosts(context), blockedTopics(context), mutedAddresses(people), picturesMode(context),
+    )
+
     private fun peopleFile(context: Context) = File(dir(context), "people.json")
 
     /** The People list ([Person]); empty when there is none yet. */
@@ -379,26 +422,87 @@ object SocialStore {
     }
 }
 
+/** How long content no peer could give stays marked unavailable: a peer that has it may connect meanwhile. */
+private const val UNAVAILABLE_FOR_MS = 60 * 60_000L
+
+/** The IPFS content kept on the phone, above which the one not shown for longest goes, down to nine tenths of it. */
+private const val IPFS_KEPT_BYTES = 200L * 1024 * 1024
+
+/** The files are counted at the first write of a process, then each time this much was written. */
+private const val IPFS_COUNT_EVERY_BYTES = 10L * 1024 * 1024
+
+/** How long the account's own content is kept whatever the size: it is being sent, and few peers have it yet. */
+private const val OWN_KEPT_MS = 30 * 24 * 60 * 60_000L
+
+/** Whether a mark of unavailable content made at [markedAt] still counts at [now]; one of the future (the clock changed) does not. */
+internal fun unavailableStill(markedAt: Long, now: Long): Boolean = now - markedAt in 0 until UNAVAILABLE_FOR_MS
+
+/** A file of the store: its [name], [size] and when it was last shown or written ([usedAt], ms). */
+internal data class KeptFile(val name: String, val size: Long, val usedAt: Long)
+
+/**
+ * The names of [files] to delete at [now]: above [limit] bytes in all, the contents not used for longest, until a tenth
+ * of the limit is free, but none of the account's own ("<cid>.own" beside it, [OWN_KEPT_MS]); and the marks past their time.
+ */
+internal fun ipfsToDelete(files: List<KeptFile>, now: Long, limit: Long = IPFS_KEPT_BYTES): List<String> {
+    val (marks, contents) = files.partition { '.' in it.name }
+    val oldMarks = marks.filter {
+        when (it.name.substringAfter('.')) {
+            "unavailable" -> !unavailableStill(it.usedAt, now)
+            "own" -> now - it.usedAt > OWN_KEPT_MS
+            // A write that was cut off.
+            else -> now - it.usedAt > UNAVAILABLE_FOR_MS
+        }
+    }.map { it.name }
+    val own = marks.map { it.name }.filter { it.endsWith(".own") && it !in oldMarks }.mapTo(HashSet()) { it.removeSuffix(".own") }
+    var total = contents.sumOf { it.size }
+    if (total <= limit) return oldMarks
+    return oldMarks + contents.filter { it.name !in own }.sortedBy { it.usedAt }
+        .takeWhile { (total > limit - limit / 10).also { over -> if (over) total -= it.size } }.map { it.name }
+}
+
 /**
  * Texts and media idena.social keeps on IPFS, fetched only through the phone's own node (ipfs_get, which
- * asks the node's IPFS peers) and kept in the app's files. Content no node could give is marked
- * unavailable until asked again ([retry]); a node that does not answer marks nothing.
+ * asks the node's IPFS peers) and kept in the app's files, up to [IPFS_KEPT_BYTES]. Content the node's peers could not
+ * give is marked unavailable for a while, or until asked again ([retry]); a node that does not answer, or has no peer
+ * to ask, marks nothing.
  */
 object IpfsStore {
     private fun dir(context: Context): File = File(context.filesDir, "social/ipfs").also { it.mkdirs() }
 
+    // What was written since the files were last counted.
+    private val uncounted = AtomicLong(IPFS_COUNT_EVERY_BYTES)
+
     /** The content of [cid] kept on the phone, or null. [cid] comes from [ipfsCid]: letters and digits. */
-    fun cached(context: Context, cid: String): ByteArray? = File(dir(context), cid).takeIf { it.exists() }?.readBytes()
+    fun cached(context: Context, cid: String): ByteArray? {
+        val file = File(dir(context), cid)
+        // Null too when it was just deleted for its room.
+        val bytes = runCatching { file.takeIf { it.exists() }?.readBytes() }.getOrNull() ?: return null
+        val now = System.currentTimeMillis()
+        // When it was last used, to the hour: a write less for each picture shown.
+        if (now - file.lastModified() !in 0 until 60 * 60_000L) file.setLastModified(now)
+        return bytes
+    }
 
-    fun isUnavailable(context: Context, cid: String): Boolean = File(dir(context), "$cid.unavailable").exists()
+    fun isUnavailable(context: Context, cid: String): Boolean =
+        File(dir(context), "$cid.unavailable").let { it.exists() && unavailableStill(it.lastModified(), System.currentTimeMillis()) }
 
-    /** Keeps [bytes], just added to IPFS as [cid], so that the post shows them without asking the node. */
+    /** Keeps [bytes], just added to IPFS as [cid] by the account, so that the post shows them without asking the node. */
     fun put(context: Context, cid: String, bytes: ByteArray) {
         if (ipfsCid("ipfs://$cid") == null) return
-        val file = File(dir(context), cid)
-        val tmp = File(file.parentFile, "$cid.tmp")
+        File(dir(context), "$cid.own").createNewFile()
+        keep(context, cid, bytes)
+    }
+
+    private fun keep(context: Context, cid: String, bytes: ByteArray) {
+        val dir = dir(context)
+        val tmp = File(dir, "$cid.tmp")
         tmp.writeBytes(bytes)
-        tmp.renameTo(file)
+        tmp.renameTo(File(dir, cid))
+        if (uncounted.addAndGet(bytes.size.toLong()) < IPFS_COUNT_EVERY_BYTES) return
+        uncounted.set(0)
+        val files = dir.listFiles().orEmpty().map { KeptFile(it.name, it.length(), it.lastModified()) }
+        ipfsToDelete(files, System.currentTimeMillis()).forEach { File(dir, it).delete() }
     }
 
     /** Forgets that [cid] was unavailable, so that it is fetched again. */
@@ -408,7 +512,7 @@ object IpfsStore {
 
     /**
      * Fetches [cid] through the node: the content, or null when the node could not find it on IPFS (then
-     * marked unavailable). Throws when the node does not answer.
+     * marked unavailable, unless the node had nobody to ask). Throws when the node does not answer.
      */
     fun fetch(context: Context, cid: String): ByteArray? {
         val rpc = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
@@ -421,14 +525,21 @@ object IpfsStore {
             null
         }
         if (hex.isNullOrEmpty() || hex == "0x") {
-            File(dir(context), "$cid.unavailable").createNewFile()
+            if (hasPeers(context, rpc)) markUnavailable(File(dir(context), "$cid.unavailable"))
             return null
         }
         val bytes = hexToBytes(hex)
-        val file = File(dir(context), cid)
-        val tmp = File(file.parentFile, "$cid.tmp")
-        tmp.writeBytes(bytes)
-        tmp.renameTo(file)
+        keep(context, cid, bytes)
         return bytes
+    }
+
+    /** Whether the node could ask anybody: the phone is on a network and the node has peers. */
+    private fun hasPeers(context: Context, rpc: NodeRpc): Boolean =
+        context.getSystemService(ConnectivityManager::class.java).activeNetwork != null &&
+            runCatching { (rpc.call("net_peers") as? JSONArray)?.length() ?: 0 }.getOrDefault(0) > 0
+
+    // An older mark counts from now again.
+    private fun markUnavailable(mark: File) {
+        if (!mark.createNewFile()) mark.setLastModified(System.currentTimeMillis())
     }
 }

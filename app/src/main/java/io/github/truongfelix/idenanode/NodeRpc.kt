@@ -10,10 +10,33 @@ import java.net.URL
 /** The mainnet god address (config.DefaultGodAddress); it takes part in the staking reward. */
 private const val GOD_ADDRESS = "0x4d60dc6a2cba8c3ef1ba5e1eba5c12c54cee6b61"
 
-/** A JSON-RPC client for the app's own node. Calls block: use them off the main thread. */
-class NodeRpc(private val port: Int, private val apiKey: String) {
+/** The key of the node's RPC, read again at each call: each start of the node has its own. Throws without a running node. */
+fun interface RpcKey {
+    fun read(): String
+}
 
-    fun call(method: String, params: JSONArray = JSONArray(), readTimeoutMs: Int = 10_000): Any? {
+/** The most pages of an account's transactions read to find one, of 30 each. */
+private const val MAX_RECENT_PAGES = 40
+
+/** Whether this transaction, as bcn_transactions gives it, is older than any [address] made after [mark]. */
+private fun JSONObject.isBefore(address: String, mark: SendMark): Boolean {
+    val epoch = optInt("epoch", Int.MAX_VALUE)
+    return epoch < mark.epoch || epoch == mark.epoch && optString("from").equals(address, ignoreCase = true) && optLong("nonce", Long.MAX_VALUE) <= mark.nonce
+}
+
+/** A JSON-RPC client for the app's own node. Calls block: use them off the main thread. */
+class NodeRpc(private val port: Int, private val key: RpcKey) {
+    // Read before the request connects: without a running node nothing is sent.
+    private val apiKey: String get() = key.read()
+
+    fun call(method: String, params: JSONArray = JSONArray(), readTimeoutMs: Int = 10_000): Any? =
+        exchange(method, params, readTimeoutMs, onWrite = null)
+
+    /**
+     * The request of [method] and its answer. [onWrite] is for a transaction: it runs once connected, before the request
+     * is written, and the connection then never writes it a second time by itself.
+     */
+    private fun exchange(method: String, params: JSONArray, readTimeoutMs: Int, onWrite: (() -> Unit)?): Any? {
         val conn = URL("http://127.0.0.1:$port").openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 2_000
@@ -27,14 +50,89 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
                 .put("method", method)
                 .put("params", params)
                 .put("key", apiKey)
-            conn.outputStream.use { it.write(request.toString().toByteArray()) }
+            val body = request.toString().toByteArray()
+            if (onWrite != null) {
+                conn.setFixedLengthStreamingMode(body.size)
+                conn.connect()
+                onWrite()
+            }
+            conn.outputStream.use { it.write(body) }
             val response = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val error = response.optJSONObject("error")
-            if (error != null) throw IOException(error.optString("message", "RPC error"))
+            if (error != null) throw RpcError(error.optString("message", "RPC error"))
             return if (response.isNull("result")) null else response.get("result")
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** Asks the node for a transaction, once: throws its refusal ([RpcError]), else what became of it ([SendFailure]). */
+    private fun write(method: String, params: JSONArray, listed: Boolean = true, readTimeoutMs: Int = 10_000): Any? {
+        var written = false
+        return try {
+            exchange(method, params, readTimeoutMs) { written = true }
+        } catch (e: Exception) {
+            throw when (sendOutcome(e, written)) {
+                SendOutcome.Refused -> e
+                SendOutcome.NotSent -> SendNotMade(e)
+                SendOutcome.Unknown -> SendUnsure(e, listed)
+            }
+        }
+    }
+
+    private val sender = TxSender(object : SendNode {
+        override fun write(method: String, params: JSONArray): Any? = this@NodeRpc.write(method, params)
+
+        override fun mark(address: String): SendMark {
+            fun epoch() = (call("dna_epoch") as JSONObject).getInt("epoch")
+            while (true) {
+                val epoch = epoch()
+                val nonce = (call("dna_getBalance", JSONArray().put(address)) as JSONObject).getLong("mempoolNonce")
+                // The nonces start again at an epoch: one of the next epoch would let the payments of the last one match.
+                if (epoch() == epoch) return SendMark(epoch, nonce)
+            }
+        }
+
+        override fun recent(address: String, since: SendMark): List<JSONObject> {
+            fun read(method: String, token: String?): Pair<List<JSONObject>, String?> {
+                val args = JSONObject().put("address", address).put("count", 30)
+                token?.let { args.put("token", it) }
+                val result = call(method, JSONArray().put(args)) as? JSONObject
+                val list = result?.optJSONArray("transactions") ?: JSONArray()
+                return (0 until list.length()).map { list.getJSONObject(it) } to
+                    result?.takeUnless { it.isNull("token") }?.optString("token")?.ifEmpty { null }
+            }
+            // The pool first: a transaction that leaves it meanwhile is in the blocks read next.
+            val txs = read("bcn_pendingTransactions", null).first.toMutableList()
+            var token: String? = null
+            // Page by page: after many others, the one looked for is no more among the last ones.
+            repeat(MAX_RECENT_PAGES) {
+                val (page, next) = read("bcn_transactions", token)
+                txs += page
+                if (next == null || next == token || page.any { it.isBefore(address, since) }) return txs
+                token = next
+            }
+            return txs
+        }
+
+        override fun synced(): Boolean = this@NodeRpc.synced()
+
+        override fun peers(): Int = (call("net_peers") as? JSONArray)?.length() ?: 0
+    })
+
+    /** Sends a transaction with [method] ([TxSender]), known again by [makeTrace]; returns its hash. */
+    fun send(method: String, params: JSONArray, makeTrace: () -> SendTrace): String = sender.send(method, params, makeTrace).hash
+
+    /** A first try of the send [makeTrace] names, whose answer was lost ([TxSender.firstTry]). */
+    fun firstTry(makeTrace: () -> SendTrace): String? = sender.firstTry(makeTrace)
+
+    /** Sends a transaction of the node's address with [method] and [args], of [type] as bcn_transaction names it. */
+    private fun sendOwn(method: String, args: JSONObject, type: String): String =
+        send(method, JSONArray().put(args)) { ownTrace(method, args, type) }
+
+    private fun ownTrace(method: String, args: JSONObject, type: String): SendTrace {
+        val from = call("dna_getCoinbaseAddr") as String
+        return SendTrace("${from.lowercase()}:$method:$args", from, type, args.optString("to").ifEmpty { null })
     }
 
     /**
@@ -45,7 +143,7 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
 
     /**
      * Calls [method] once per entry of [params] in one request (a JSON-RPC batch): each call's result, or its error
-     * as an [IOException] with the node's message, in the same order. Throws only when the request itself fails.
+     * as an [RpcError] with the node's message, in the same order. Throws only when the request itself fails.
      */
     fun batchSettled(method: String, params: List<JSONArray>): List<Result<Any?>> {
         if (params.isEmpty()) return emptyList()
@@ -58,6 +156,8 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             val requests = JSONArray()
+            // Once for all: each read asks Android for the app's processes.
+            val apiKey = apiKey
             params.forEachIndexed { id, p ->
                 requests.put(JSONObject().put("jsonrpc", "2.0").put("id", id).put("method", method).put("params", p).put("key", apiKey))
             }
@@ -123,7 +223,15 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
     fun sendInvite(to: String?): SentInviteTx {
         val args = JSONObject().put("amount", "0")
         to?.let { args.put("to", it) }
-        val result = call("dna_sendInvite", JSONArray().put(args)) as JSONObject
+        val sent = try {
+            sender.send("dna_sendInvite", JSONArray().put(args)) { ownTrace("dna_sendInvite", args, "invite") }
+        } catch (e: SendRepeated) {
+            // Kept as a lost code too: the invitation of the first try is used up, and must show.
+            SentTx(e.hash, null, e.found)
+        }
+        // The answer was lost, and with it the code of a new key.
+        sent.found?.let { return SentInviteTx(sent.hash.lowercase(), it.getString("to").lowercase(), null, codeLost = to == null) }
+        val result = sent.answer as JSONObject
         return SentInviteTx(
             result.getString("hash").lowercase(),
             result.getString("receiver").lowercase(),
@@ -131,25 +239,40 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
         )
     }
 
-    /** Activates invitation [code] for the node's address (dna_activateInvite, no fee); returns the transaction. */
-    fun activateInvite(code: String): String =
-        call("dna_activateInvite", JSONArray().put(JSONObject().put("key", code))) as String
+    /**
+     * Gives [keep] each invitation of [from] whose answer was lost and that the node turns out to have, with its epoch: it
+     * is used up, and its code, if it had one, is lost. Asks nothing of the node without such an invitation.
+     */
+    fun foundInvites(from: String, keep: (SentInviteTx, epoch: Int) -> Unit) = sender.foundSince(from, "invite") { sent, tx ->
+        keep(SentInviteTx(tx.getString("hash").lowercase(), tx.getString("to").lowercase(), null, codeLost = sent.to == null), tx.getInt("epoch"))
+    }
 
-    /** Spoils invitation [code]: activated to a new random address (no fee); returns the transaction. */
+    /** Ends the deploys of [from] whose answer was lost and that the node has ([TxSender.foundSince]). */
+    fun settleDeploys(from: String) = sender.foundSince(from, "deployContract") { _, _ -> }
+
+    /**
+     * Activates invitation [code] for the node's address (dna_activateInvite, no fee); returns the transaction. Its sender
+     * is the code's address and a code works once: a lost answer is not looked for, and trying again does no harm.
+     */
+    fun activateInvite(code: String): String =
+        write("dna_activateInvite", JSONArray().put(JSONObject().put("key", code)), listed = false) as? String ?: throw SendUnsure(listed = false)
+
+    /** Spoils invitation [code]: activated to a new random address (no fee), as [activateInvite]; returns the transaction. */
     fun spoilInvite(code: String): String =
-        (call("dna_activateInviteToRandAddr", JSONArray().put(JSONObject().put("key", code))) as JSONObject).getString("hash")
+        (write("dna_activateInviteToRandAddr", JSONArray().put(JSONObject().put("key", code)), listed = false) as? JSONObject)
+            ?.optString("hash")?.ifEmpty { null } ?: throw SendUnsure(listed = false)
 
     /** Mining transactions of the node's identity; each returns the transaction hash. */
-    fun startMining(): String = call("dna_becomeOnline", JSONArray().put(JSONObject())) as String
-    fun stopMining(): String = call("dna_becomeOffline", JSONArray().put(JSONObject())) as String
-    fun delegate(pool: String): String = call("dna_delegate", JSONArray().put(JSONObject().put("to", pool))) as String
-    fun undelegate(): String = call("dna_undelegate", JSONArray().put(JSONObject())) as String
+    fun startMining(): String = sendOwn("dna_becomeOnline", JSONObject(), "online")
+    fun stopMining(): String = sendOwn("dna_becomeOffline", JSONObject(), "online")
+    fun delegate(pool: String): String = sendOwn("dna_delegate", JSONObject().put("to", pool), "delegate")
+    fun undelegate(): String = sendOwn("dna_undelegate", JSONObject(), "undelegate")
 
     /**
      * Accepts the invitation sent to the node's address: an activation transaction from the address to
      * itself (dna_activateInvite without an invitation code). Returns the transaction hash.
      */
-    fun acceptInvitation(): String = call("dna_activateInvite", JSONArray().put(JSONObject())) as String
+    fun acceptInvitation(): String = sendOwn("dna_activateInvite", JSONObject(), "activation")
 
     /**
      * The network data of the APY (see [NetworkRewards]). Reads every identity and the last
@@ -220,7 +343,10 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
      * the fee). Returns the transaction hash.
      */
     fun sendTx(type: Int, from: String, to: String, amount: BigDecimal, payload: String? = null): String =
-        call("dna_sendTransaction", JSONArray().put(txArgs(type, from, to, amount, payload))) as String
+        sendTransaction(txArgs(type, from, to, amount, payload))
+
+    /** Sends the transaction of [args] with dna_sendTransaction; returns its hash. */
+    fun sendTransaction(args: JSONObject): String = send("dna_sendTransaction", JSONArray().put(args)) { txTrace(args) }
 
     private fun txArgs(type: Int, from: String, to: String, amount: BigDecimal, payload: String?) = JSONObject()
         .put("type", type).put("from", from).put("to", to).put("amount", amount.toPlainString())
@@ -283,10 +409,21 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
         return flipDeadline(validation, intervals.optDouble("FlipLotteryDuration", 0.0))
     }
 
-    /** Submits a flip: the node encrypts it, keeps it on IPFS and sends the transaction. */
-    fun submitFlip(flip: FlipHex, pairId: Int, epoch: Int): SentFlip {
-        val result = call("flip_submit", flipSubmitArgs(flip, pairId), readTimeoutMs = 60_000) as JSONObject
-        return SentFlip(result.getString("txHash"), result.optString("hash"), pairId, System.currentTimeMillis(), epoch)
+    /**
+     * Submits a flip, once: the node encrypts it, keeps it on IPFS and sends the transaction. Returns [asked] with what the
+     * node answered. Throws its refusal ([RpcError]), [SendNotMade], or [SendUnsure] when the answer was lost.
+     */
+    fun submitFlip(flip: FlipHex, asked: SentFlip): SentFlip {
+        val result = write("flip_submit", flipSubmitArgs(flip, asked.pairId), listed = false, readTimeoutMs = 60_000) as? JSONObject
+        val txHash = result?.optString("txHash").orEmpty().ifEmpty { throw SendUnsure(listed = false) }
+        return asked.copy(txHash = txHash, hash = result!!.optString("hash"), sentAt = System.currentTimeMillis())
+    }
+
+    /** The transactions of [address] in the node's pool: sent, and not in a block yet. */
+    fun pendingTransactions(address: String): List<JSONObject> {
+        val result = call("bcn_pendingTransactions", JSONArray().put(JSONObject().put("address", address).put("count", 30))) as? JSONObject
+        val list = result?.optJSONArray("transactions") ?: return emptyList()
+        return (0 until list.length()).map { list.getJSONObject(it) }
     }
 
     /** The fee of deleting flip [cid] (bcn_estimateTx of a DeleteFlipTx); throws with the node's reason. */
@@ -297,14 +434,27 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
         return java.math.BigDecimal(result.optString("txFee", "0"))
     }
 
-    /** Deletes flip [cid] (flip_delete); returns the transaction hash. */
-    fun deleteFlip(cid: String): String = call("flip_delete", JSONArray().put(cid)) as String
+    /** Deletes flip [cid] (flip_delete); returns the transaction hash, or that of a first try whose answer was lost. */
+    fun deleteFlip(cid: String): String = try {
+        send("flip_delete", JSONArray().put(cid)) {
+            val from = call("dna_getCoinbaseAddr") as String
+            SendTrace("${from.lowercase()}:deleteFlip:$cid", from, "deleteFlip", pieces = listOf(bytesToHex(cidBytes(cid)).removePrefix("0x")))
+        }
+    } catch (e: SendRepeated) {
+        e.hash
+    }
 
     /**
      * Whether the node is synced: a flip made on a node behind the chain uses the epoch, the keys and the
      * nonce of the past, and never counts.
      */
     fun synced(): Boolean = !(call("bcn_syncing") as JSONObject).optBoolean("syncing", true)
+
+    /** What to warn of during the ceremony ([ceremonyWarning]). */
+    fun ceremonyWarning(): CeremonyWarning? {
+        val sync = call("bcn_syncing") as JSONObject
+        return ceremonyWarning(sync.optBoolean("wrongTime"), sync.optBoolean("syncing"), (call("net_peers") as? JSONArray)?.length() ?: 0)
+    }
 
     /** The identity's last transactions in blocks (bcn_transactions): their type and epoch. */
     fun ownTransactions(count: Int = 30): List<Pair<String, Int>> {
@@ -326,8 +476,11 @@ class NodeRpc(private val port: Int, private val apiKey: String) {
     }
 }
 
-/** A sent invitation: its transaction, its receiver and its code (null for an invitation to an address). */
-data class SentInviteTx(val hash: String, val receiver: String, val code: String?)
+/**
+ * A sent invitation: its transaction, its receiver and its code (null for an invitation to an address, and when the node's
+ * answer was lost with it: [codeLost]).
+ */
+data class SentInviteTx(val hash: String, val receiver: String, val code: String?, val codeLost: Boolean = false)
 
 /** The identity's activated invitees (dna_identity invitees: TxHash, Address). */
 internal fun parseInvitees(array: JSONArray?): List<Invitee> {
@@ -420,7 +573,7 @@ internal fun settledResults(responses: JSONArray, count: Int): List<Result<Any?>
         val id = response.optInt("id", -1)
         if (id !in 0 until count) continue
         val error = response.optJSONObject("error")
-        results[id] = if (error != null) Result.failure(IOException(error.optString("message", "RPC error")))
+        results[id] = if (error != null) Result.failure(RpcError(error.optString("message", "RPC error")))
         else Result.success(if (response.isNull("result")) null else response.get("result"))
     }
     return results

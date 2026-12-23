@@ -2,11 +2,10 @@ package io.github.truongfelix.idenanode
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,12 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.io.IOException
 
 /*
  * The Following page (from the feed's filter, or the profile's counts): the people and the topics followed, kept on the phone
@@ -69,8 +67,7 @@ fun FollowingView(
     val topicNames = (openedTopics + model.followedTopics).sorted()
     LazyColumn(modifier, state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "header") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(t(R.string.socialb_following_title), style = MaterialTheme.typography.headlineSmall)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = tab == FollowingTab.People,
@@ -96,11 +93,7 @@ fun FollowingView(
                 items(people, key = { "p:${it.address}" }) { person ->
                     PersonRow(person, trailing = {
                         IconButton(onClick = { onName(person) }) { Icon(Icons.Filled.Edit, contentDescription = t(R.string.socialb_rename_short)) }
-                        FilterChip(
-                            selected = person.following,
-                            onClick = { model.setPerson(person.copy(following = !person.following)) },
-                            label = { Text(if (person.following) t(R.string.socialb_following) else t(R.string.socialb_follow)) },
-                        )
+                        ProfileRowButton(if (person.following) t(R.string.socialb_following) else t(R.string.socialb_follow), done = person.following) { model.setPerson(person.copy(following = !person.following)) }
                     }) { model.openProfile(person.address) }
                 }
             }
@@ -109,11 +102,7 @@ fun FollowingView(
                 items(topicNames, key = { "t:$it" }) { name ->
                     val following = name in model.followedTopics
                     TopicRow(name, topics[name]) {
-                        FilterChip(
-                            selected = following,
-                            onClick = { model.setTopicFollowed(name, !following) },
-                            label = { Text(if (following) t(R.string.socialb_following) else t(R.string.socialb_follow)) },
-                        )
+                        ProfileRowButton(if (following) t(R.string.socialb_following) else t(R.string.socialb_follow), done = following) { model.setTopicFollowed(name, !following) }
                     }
                 }
             }
@@ -125,11 +114,11 @@ fun FollowingView(
 @Composable
 private fun TopicRow(name: String, summary: TopicSummary?, trailing: @Composable () -> Unit) {
     val open = LocalOpenTopic.current
-    Card(Modifier.fillMaxWidth().then(if (open != null) Modifier.clickable { open(name) } else Modifier)) {
+    AppCard(Modifier.fillMaxWidth(), onClick = open?.let { { it(name) } }) {
         Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TopicAvatar(name, 40.dp)
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(topicChannel(name), style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 Text(
                     summary?.let { tp(R.plurals.socialb_topic_summary, it.posts, it.posts, ago(it.lastTime)) }
@@ -220,16 +209,15 @@ fun ListsBackup(model: SocialModel) {
             )
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(t(R.string.socialb_lists_title), style = MaterialTheme.typography.titleSmall)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(t(R.string.socialb_lists_title))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(t(R.string.socialb_export), enabled = true) { exporter.launch("idena-social-lists.json") }
             Pill(t(R.string.socialb_import), enabled = true) { importer.launch(arrayOf("application/json", "application/octet-stream", "text/*")) }
         }
         note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
-        Text(
-            t(R.string.socialb_lists_note),
-            style = MaterialTheme.typography.bodySmall,
+        LearnMore(
+            t(R.string.socialb_lists_note), t(R.string.socialb_lists_note_more), title = t(R.string.socialb_lists_title),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

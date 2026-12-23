@@ -27,7 +27,9 @@ fun SocialSending.prepareGroupKey(group: GroupKey?, name: String, members: List<
         if (parts.size != others.size + 1) throw IOException(t(R.string.social_error_parts, parts.size, others.size + 1))
         val call = SocialPosting.message(sendMessageArgument(parts, groupMessageHash(parts)))
         val what = t(if (group == null) R.string.group_what_create else R.string.group_what_change)
-        PendingPost(what, call, from, posting.estimate(from, call), tp(R.plurals.group_key_detail, others.size, others.size), onSent = onSent)
+        PendingPost(what, call, from, posting.estimate(from, call), tp(R.plurals.group_key_detail, others.size, others.size), onSent = onSent,
+            // Its key and its group's number are new at each try.
+            sendKey = "groupKey:${group?.group}:${group?.keyId}:${name.trim()}:$others")
     }
 
 /**
@@ -38,13 +40,15 @@ fun SocialSending.prepareGroupNotice(key: GroupKey, removed: List<String>, title
     prepareWith(t(R.string.group_what_notice)) { posting, from ->
         val parts = listOf(encryptGroupPart(groupNoticePlain(key.admin, key.group, key.keyId, removed), key.key))
         val call = SocialPosting.message(sendMessageArgument(parts, groupMessageHash(parts)))
-        PendingPost(t(R.string.group_what_notice), call, from, posting.estimate(from, call), t(R.string.group_notice_detail, title))
+        PendingPost(t(R.string.group_what_notice), call, from, posting.estimate(from, call), t(R.string.group_notice_detail, title),
+            sendKey = "groupNotice:${key.group}:${key.keyId}:$removed")
     }
 
 /** A message [text] to the group of [key] (its current key), named [title] on this phone. */
-fun SocialSending.prepareGroupMessage(key: GroupKey, text: String, title: String, onSent: () -> Unit = {}) =
+fun SocialSending.prepareGroupMessage(key: GroupKey, text: String, title: String, onFailed: (() -> Boolean)? = null, onSent: () -> Unit = {}) =
     prepareWith(t(R.string.social_what_message)) { posting, from ->
         val parts = listOf(encryptGroupPart(groupMessagePlain(key.admin, key.group, key.keyId, text), key.key))
         val call = SocialPosting.message(sendMessageArgument(parts, groupMessageHash(parts)))
-        PendingPost(t(R.string.social_what_message), call, from, posting.estimate(from, call), t(R.string.group_message_detail, title), onSent = onSent)
+        PendingPost(t(R.string.social_what_message), call, from, posting.estimate(from, call), t(R.string.group_message_detail, title), onSent = onSent, onFailed = onFailed,
+            sendKey = "groupMessage:${key.group}:${key.keyId}:$text")
     }

@@ -101,7 +101,7 @@ private fun WaitingAd(ad: ChainAd, onOpen: () -> Unit) {
     Surface(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onOpen), color = colors.surfaceContainerHigh) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             (ad.content.media ?: ad.content.thumb)?.let {
-                AdImage(it, maxSide = 720, Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Fit)
+                AdImage(it, maxSide = 720, Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Fit)
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,9 +132,9 @@ private fun WaitingAd(ad: ChainAd, onOpen: () -> Unit) {
 
 @Composable
 private fun AdFact(label: String, modifier: Modifier, value: @Composable () -> Unit) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { value() }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { value() }
     }
 }
 

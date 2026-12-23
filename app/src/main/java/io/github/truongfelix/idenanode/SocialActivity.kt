@@ -57,11 +57,12 @@ fun socialActivity(feed: List<SocialPost>, me: String): List<ActivityItem> {
                     }
                 }
             }
+            val answers by lazy { reply.replies.groupBy { it.call.replyTo } }
             for (mine in reply.replies) {
                 if (mine.call.author != me) continue
                 likesAndTips(mine, post.id)
-                for (comment in reply.replies) {
-                    if (comment.call.replyTo == mine.id.toString() && comment.call.author != me) {
+                for (comment in answers[mine.id.toString()].orEmpty()) {
+                    if (comment.call.author != me) {
                         items += ActivityItem(ActivityKind.Comment, comment.call.author, comment.call.height, comment.call.index, comment.call.time, post.id, comment.id, mine.call, comment.call)
                     }
                 }
@@ -70,6 +71,10 @@ fun socialActivity(feed: List<SocialPost>, me: String): List<ActivityItem> {
     }
     return items.sortedWith(compareByDescending<ActivityItem> { it.height }.thenByDescending { it.index })
 }
+
+/** The activity on [me]'s posts in the feed Community moderation shows: an answer it hid is none. */
+fun moderatedActivity(moderated: ModeratedFeed, me: String): List<ActivityItem> =
+    socialActivity(moderated.feed, me).filter { it.answer?.hash?.lowercase() !in moderated.placeholders }
 
 /** What can notify the identity, each kind on or off: likes, replies and comments, tips. */
 enum class NotifyKind(@StringRes private val titleId: Int) {

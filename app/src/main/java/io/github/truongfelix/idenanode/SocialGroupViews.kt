@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,13 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,12 +26,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -132,17 +127,18 @@ fun GroupInfoDialog(
 ) {
     // The group ("") or the member named on this phone.
     var renaming by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    AppDialog(
+        scrolls = false,
         onDismissRequest = onDismiss,
         title = { Text(title, Modifier.clickable { renaming = "" }) },
         text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Text(t(R.string.group_privacy_note), style = MaterialTheme.typography.bodySmall) }
                 // One action a line: side by side, the longer texts (French) were cut.
                 item {
                     Column {
-                        TextButton(onClick = { renaming = "" }, contentPadding = PaddingValues(0.dp)) { Text(t(R.string.group_rename_here)) }
-                        TextButton(onClick = { onDismiss(); onHide() }, contentPadding = PaddingValues(0.dp)) { Text(t(R.string.chat_hide)) }
+                        LinkButton(t(R.string.group_rename_here)) { renaming = "" }
+                        LinkButton(t(R.string.chat_hide)) { onDismiss(); onHide() }
                     }
                 }
                 items(group.key.members) { address ->
@@ -182,11 +178,11 @@ fun GroupInfoDialog(
 @Composable
 private fun NameHereDialog(initial: String, shown: String, note: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(initial) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.group_rename_here)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(note, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = name,
@@ -212,10 +208,7 @@ private fun NameHereDialog(initial: String, shown: String, note: String, onSave:
 fun GroupEditView(model: SocialModel, key: String?, canSend: Boolean, onBack: () -> Unit, modifier: Modifier = Modifier) {
     if (key != null) {
         Column(modifier) {
-            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t(R.string.common_back)) }
-                Text(t(R.string.group_change), style = MaterialTheme.typography.titleMedium)
-            }
+            PageHeader(t(R.string.group_change), onBack)
             Text(t(R.string.group_before_v7), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
         }
         return
@@ -233,10 +226,7 @@ fun GroupEditView(model: SocialModel, key: String?, canSend: Boolean, onBack: ()
     val candidates = chosen.toList() + chatCandidates(query, model.people, model.conversations, me, model.names, coded ?: holder).filter { it !in chosen }
     val ready = canSend && chosen.isNotEmpty() && chosen.size <= MAX_GROUP_MEMBERS && noKey.isEmpty() && !looking
     Column(modifier.imePadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t(R.string.common_back)) }
-            Text(t(R.string.group_new), style = MaterialTheme.typography.titleMedium)
-        }
+        PageHeader(t(R.string.group_new), onBack)
         Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 t(R.string.group_new_note_v7),
@@ -263,7 +253,7 @@ fun GroupEditView(model: SocialModel, key: String?, canSend: Boolean, onBack: ()
                 }
             }
             when {
-                noKey.isNotEmpty() -> Text(noKeyText(noKey, model.names), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                noKey.isNotEmpty() -> LearnMore(noKeyText(noKey, model.names), t(R.string.socialb_no_key_more), color = MaterialTheme.colorScheme.error)
                 looking -> Text(t(R.string.socialb_looking_up_keys), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 chosen.size > MAX_GROUP_MEMBERS -> Text(t(R.string.group_error_size, MAX_GROUP_MEMBERS), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }

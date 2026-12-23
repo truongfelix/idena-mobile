@@ -1,29 +1,29 @@
 package io.github.truongfelix.idenanode
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.annotation.StringRes
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,12 +31,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.math.BigDecimal
-import java.math.RoundingMode
 
 // A profile's people (B-79, B-89, user 2026-10-17): who trusts it and whom it trusts, the members it vouches for in
 // the profiles contract, and whom it invited and the node still links to it (until each is Verified or Human, or
@@ -110,13 +110,13 @@ fun PeopleCounts(trust: TrustCount?, circle: ProfileCircle?, onOpen: (PeopleList
     fun n(value: Int?) = value?.let { blockNumber.format(it) } ?: "…"
     // Each count goes on the next line when the line is full (a large font), never squeezed beside the other.
     FlowRow {
-        Text("🤝 ", style = style)
+        LineIcon(AppIcons.Trust)
         Count(tp(R.plurals.profile_count_trusts, trust?.total ?: 0, n(trust?.total)), PeopleList.TrustedBy)
         Text(" · ", style = style)
         Count(tp(R.plurals.profile_count_trusts_given, circle?.trustsGiven?.size ?: 0, n(circle?.trustsGiven?.size)), PeopleList.TrustsGiven)
     }
     FlowRow {
-        Text("👥 ", style = style)
+        LineIcon(AppIcons.People)
         Count(tp(R.plurals.profile_count_members, circle?.members?.size ?: 0, n(circle?.members?.size)), PeopleList.Members)
         Text(" · ", style = style)
         Count(tp(R.plurals.profile_count_invitees, circle?.invitees?.size ?: 0, n(circle?.invitees?.size)), PeopleList.Invitees)
@@ -161,7 +161,7 @@ fun CirclePersonRow(address: String, identity: ProfileIdentity?, onProfile: (Str
     ) {
         PersonAvatar(address, 40.dp)
         Column(Modifier.weight(1f)) {
-            Text(displayName(address, names), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(displayName(address, names), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(circleLine(identity, shownVouched, note, vouchedBy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -206,12 +206,12 @@ fun ProfilePeopleView(address: String, list: PeopleList, myAddress: String?, rel
     }
     val names = LocalNames.current
     val body = MaterialTheme.typography.bodyMedium
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        item { Text("${displayName(address, names)} · ${list.title}", style = MaterialTheme.typography.titleLarge) }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item { Text(displayName(address, names), style = MaterialTheme.typography.titleSmall) }
         val loaded = page
         when {
-            loaded == null -> item { Text(t(R.string.profile_asking_node), style = body) }
-            loaded.isFailure -> item { Text(t(R.string.profile_node_no_answer, "${loaded.exceptionOrNull()?.message}"), style = body) }
+            loaded == null -> item { BusyLine(t(R.string.profile_asking_node)) }
+            loaded.isFailure -> item { ErrorNote(t(R.string.profile_node_no_answer, "${loaded.exceptionOrNull()?.message}"), onRetry = null) }
             else -> {
                 val p = loaded.getOrThrow()
                 val c = p.circle
@@ -219,7 +219,7 @@ fun ProfilePeopleView(address: String, list: PeopleList, myAddress: String?, rel
                     PeopleList.TrustedBy -> {
                         val trust = p.trust ?: return@LazyColumn
                         item { Text(trustSplit(trust), style = body, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        if (trust.counted.isEmpty()) item { Text(emptyPeopleText(list, isMe), style = body) }
+                        if (trust.counted.isEmpty()) item { EmptyNote(emptyPeopleText(list, isMe)) }
                         val identities = trust.counted.filter { !it.vouched }
                         val vouched = trust.counted.filter { it.vouched }
                         if (identities.isNotEmpty()) item { Heading(t(R.string.profile_heading_identities)) }
@@ -231,7 +231,7 @@ fun ProfilePeopleView(address: String, list: PeopleList, myAddress: String?, rel
                         }
                     }
                     PeopleList.TrustsGiven -> {
-                        if (c.trustsGiven.isEmpty()) item { Text(emptyPeopleText(list, isMe), style = body) }
+                        if (c.trustsGiven.isEmpty()) item { EmptyNote(emptyPeopleText(list, isMe)) }
                         items(c.trustsGiven, key = { "trust:${it.address}" }) { TrustGivenRow(it.address, c.identities[it.address], onProfile, mine = isMe) }
                     }
                     PeopleList.Members -> {
@@ -240,7 +240,7 @@ fun ProfilePeopleView(address: String, list: PeopleList, myAddress: String?, rel
                         if (isMe && c.members.isNotEmpty()) {
                             item { Text(t(R.string.profile_vouch_cap, c.members.size, vouchCap(p.identity.state)), style = body, fontWeight = FontWeight.Medium) }
                         }
-                        if (c.members.isEmpty()) item { Text(emptyPeopleText(list, isMe), style = body) }
+                        if (c.members.isEmpty()) item { EmptyNote(emptyPeopleText(list, isMe)) }
                         items(c.members, key = { "member:$it" }) { member ->
                             val identity = c.identities[member]
                             val note = if (isMe && identity != null && !isVouchable(identity.state)) t(R.string.profile_member_has_identity) else null
@@ -265,7 +265,7 @@ fun ProfilePeopleView(address: String, list: PeopleList, myAddress: String?, rel
                             }
                             item { Heading(t(R.string.profile_list_invitees)) }
                         }
-                        if (c.invitees.isEmpty()) item { Text(emptyPeopleText(list, isMe), style = body) }
+                        if (c.invitees.isEmpty()) item { EmptyNote(emptyPeopleText(list, isMe)) }
                         items(c.invitees, key = { "invitee:$it" }) { invitee ->
                             val identity = c.identities[invitee]
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,6 +291,7 @@ fun ProfilePeopleView(address: String, list: PeopleList, myAddress: String?, rel
 private fun TerminateButton(me: String, invitee: String, name: String, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lock = rememberPhoneLock()
     var fee by remember(invitee) { mutableStateOf<BigDecimal?>(null) }
     var busy by remember(invitee) { mutableStateOf(false) }
     var waiting by remember(invitee) { mutableStateOf(false) }
@@ -303,7 +304,7 @@ private fun TerminateButton(me: String, invitee: String, name: String, onDone: (
                 scope.launch {
                     withContext(Dispatchers.IO) { runCatching { rpc(context).estimateTx(KILL_INVITEE_TX, me, invitee, BigDecimal.ZERO) } }
                         .onSuccess { fee = it }
-                        .onFailure { note = t(R.string.profile_node_refuses, "${it.message}") }
+                        .onFailure { e -> note = sendFailureText(e) { t(R.string.profile_node_refuses, it) } }
                     busy = false
                 }
             },
@@ -312,7 +313,7 @@ private fun TerminateButton(me: String, invitee: String, name: String, onDone: (
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
     fee?.let { f ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { fee = null },
             title = { Text(t(R.string.profile_terminate_ask, name)) },
             text = {
@@ -320,16 +321,19 @@ private fun TerminateButton(me: String, invitee: String, name: String, onDone: (
             },
             confirmButton = {
                 TextButton(onClick = {
-                    fee = null
-                    waiting = true
-                    scope.launch {
-                        val hash = withContext(Dispatchers.IO) { runCatching { rpc(context).sendTx(KILL_INVITEE_TX, me, invitee, BigDecimal.ZERO) } }
-                            .getOrElse { waiting = false; note = t(R.string.profile_node_refused, "${it.message}"); return@launch }
-                        val mined = waitUntilMined(context, hash)
-                        waiting = false
-                        if (mined) onDone() else note = t(R.string.profile_not_terminated, NOT_SENT)
+                    lock.ask(walletLock(KILL_INVITEE_TX)) {
+                        if (fee == null) return@ask
+                        fee = null
+                        waiting = true
+                        scope.launch {
+                            val hash = withContext(Dispatchers.IO) { runCatching { rpc(context).sendTx(KILL_INVITEE_TX, me, invitee, BigDecimal.ZERO) } }
+                                .getOrElse { waiting = false; note = sendFailureText(it) { reason -> t(R.string.profile_node_refused, reason) }; return@launch }
+                            val mined = waitUntilMined(context, hash)
+                            waiting = false
+                            if (mined) onDone() else note = t(R.string.profile_not_terminated, NOT_SENT)
+                        }
                     }
-                }) { Text(t(R.string.profile_terminate)) }
+                }, colors = dangerText()) { Text(t(R.string.profile_terminate)) }
             },
             dismissButton = { TextButton(onClick = { fee = null }) { Text(t(R.string.common_cancel)) } },
         )
@@ -338,7 +342,7 @@ private fun TerminateButton(me: String, invitee: String, name: String, onDone: (
 
 @Composable
 private fun Heading(text: String) {
-    Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
+    SectionTitle(text, Modifier.padding(top = 8.dp))
 }
 
 /** The vouch offers the account made that wait for an answer: each person, the epoch offered, and Withdraw. */
@@ -375,7 +379,7 @@ fun TrustGivenRow(target: String, identity: ProfileIdentity?, onProfile: (String
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     TopicAvatar(topic, 40.dp)
-                    Text(topicChannel(topic), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(topicChannel(topic), style = MaterialTheme.typography.titleSmall)
                 }
             } else {
                 CirclePersonRow(target, identity, onProfile)

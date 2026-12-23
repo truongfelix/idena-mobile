@@ -1,85 +1,86 @@
 package io.github.truongfelix.idenanode
 
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableFloatStateOf
-import kotlin.math.roundToInt
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.semantics.contentDescription
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.structuralEqualityPolicy
-import androidx.compose.runtime.key
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.CompositionLocalProvider
-import kotlinx.coroutines.delay
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
 
@@ -134,6 +135,7 @@ fun SocialScreen(
     val vouched by remember(model) { derivedStateOf(structuralEqualityPolicy()) { vouchedMembers(model.profiles.values) } }
     CompositionLocalProvider(
         LocalNames provides model.names,
+        LocalPublicName provides model::publicName,
         LocalPictures provides shownPictures(model.shownProfiles),
         LocalVouched provides vouched,
         LocalHiding provides HiddenContent(model.hiding, myAddress),
@@ -190,7 +192,7 @@ fun SocialScreen(
         }
     }
     LaunchedEffect(page, model.view) { barShown = true }
-    Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(barScroll)) {
+    PageFade(listOf(editing != null, page, model.view), Modifier.weight(1f).fillMaxWidth().nestedScroll(barScroll)) {
         val historyDone = model.cache?.historyDone == true
         // A like of a post of a list (a reply or comment is liked from its thread).
         val likePost = { post: SocialPost -> model.sending.preparePost(t(R.string.social_what_like), LIKE, PostTarget.onPost(post.id)) }
@@ -208,19 +210,19 @@ fun SocialScreen(
                     states = states,
                     myAddress = myAddress,
                     canAct = canAct,
-                    header = { BackRow(model::back) },
+                    header = { PageHeader(t(R.string.social_what_post), model::back) },
                     onProfile = model::openProfile,
                     onLike = { target -> model.sending.preparePost(t(R.string.social_what_like), LIKE, target) },
                     onAnswer = { model.sending.draft = it },
                     onTip = { tipping = it },
                     onWho = { who = it },
                     answeringId = current?.target?.replyTo?.takeIf { current.target.channel != null },
+                    loading = model.firstLoad,
                     footer = { if (!it.isOlder && !it.deleted) ReplyBar(model, it, canPost = canAct) },
                 )
             }
             page is SocialPage.Topic -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
+                SubPage(topicChannel(page.name), model::back) {
                     TopicView(
                         name = page.name,
                         feed = feedPosts(feed, model.hiding, myAddress),
@@ -251,8 +253,7 @@ fun SocialScreen(
                 ChatView(model, page.key, model.pageState(page).list, canSend = canAct, onBack = model::back, Modifier.fillMaxSize())
             }
             page is SocialPage.HiddenChats -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
+                SubPage(t(R.string.chat_hidden_title), model::back) {
                     HiddenChatsView(model, Modifier.weight(1f).padding(horizontal = 16.dp))
                 }
             }
@@ -260,89 +261,82 @@ fun SocialScreen(
                 GroupEditView(model, page.key, canSend = canAct, onBack = model::back, Modifier.fillMaxSize())
             }
             page is SocialPage.Moderation -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
+                SubPage(t(R.string.mod_setting_title), model::back) {
                     ModerationPage(model, model::openProfile, { root, focus -> model.open(SocialPage.Thread(root, focus)) }, Modifier.weight(1f))
                 }
             }
             page is SocialPage.Settings -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
+                SubPage(t(R.string.social_settings_title), model::back) {
                     SocialSettingsView(model, Modifier.weight(1f).padding(horizontal = 16.dp))
                 }
             }
             page is SocialPage.HiddenPosts -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
+                SubPage(t(R.string.socialb_hidden_posts), model::back) {
                     HiddenPostsView(model, Modifier.weight(1f).padding(horizontal = 16.dp))
                 }
             }
             page is SocialPage.BlockedTopics -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
+                SubPage(t(R.string.socialb_blocked_topics), model::back) {
                     BlockedTopicsView(model, Modifier.weight(1f).padding(horizontal = 16.dp))
                 }
             }
             page is SocialPage.People -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
+                SubPage(page.list.title, model::back) {
                     ProfilePeopleView(page.address, page.list, myAddress, model.profileWrites, model::openProfile, Modifier.weight(1f).padding(horizontal = 16.dp))
                 }
             }
             page is SocialPage.Muted -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
+                SubPage(t(R.string.socialb_muted_accounts), model::back) {
                     MutedView(model, Modifier.weight(1f).padding(horizontal = 16.dp))
                 }
             }
             page is SocialPage.Blocked -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
+                SubPage(t(R.string.socialb_blocked_accounts), model::back) {
                     BlockedView(model, Modifier.weight(1f).padding(horizontal = 16.dp))
                 }
             }
             page is SocialPage.HiddenWords -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
+                SubPage(t(R.string.socialb_hidden_words), model::back) {
                     HiddenWordsView(model, Modifier.weight(1f).padding(horizontal = 16.dp))
                 }
             }
             page is SocialPage.Following -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
+                SubPage(t(R.string.socialb_following_title), model::back) {
                     FollowingView(model, page.topics, model.pageState(page).list, onName = { naming = it }, Modifier.weight(1f).padding(horizontal = 16.dp))
                 }
             }
             page is SocialPage.Profile -> key(page) {
-                Column(Modifier.fillMaxSize()) {
-                    BackRow(model::back)
-                    ProfileList(
-                        address = page.address,
-                        feed = feed,
-                        states = states,
-                        myAddress = myAddress,
-                        canAct = canAct,
-                        historyDone = historyDone,
-                        person = model.person(page.address),
-                        onFollow = { model.setPerson(it) },
-                        onName = { naming = it },
-                        onBlock = { model.setPerson(it) },
-                        listState = model.pageState(page).list,
-                        tab = model.profileTabs[page.address] ?: ProfileTab.Posts,
-                        onTab = { model.profileTabs[page.address] = it },
-                        onOpen = openThread,
-                        onProfile = model::openProfile,
-                        onLike = likePost,
-                        onTip = { tipping = it },
-                        onWho = { who = it },
-                        modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
-                        contract = model.profiles[page.address.lowercase()]?.let(model::shownProfile),
-                        myContract = myAddress?.let { model.profiles[it.lowercase()] },
-                        onContract = { model.profiles[it.address] = it },
-                        reload = model.profileWrites,
-                        onProfileCall = model.profileAction,
-                        onPeople = { model.open(SocialPage.People(page.address, it)) },
-                    )
+                SubPage(t(R.string.profile_title), model::back) {
+                    PullRefresh(model.refreshing, model::refreshProfilePage, model.pageState(page).list, Modifier.weight(1f)) {
+                        ProfileList(
+                            address = page.address,
+                            feed = feed,
+                            states = states,
+                            myAddress = myAddress,
+                            canAct = canAct,
+                            historyDone = historyDone,
+                            person = model.person(page.address),
+                            onFollow = { model.setPerson(it) },
+                            onName = { naming = it },
+                            onBlock = { model.setPerson(it) },
+                            listState = model.pageState(page).list,
+                            tab = model.profileTabs[page.address] ?: ProfileTab.Posts,
+                            onTab = { model.profileTabs[page.address] = it },
+                            onOpen = openThread,
+                            onProfile = model::openProfile,
+                            onLike = likePost,
+                            onTip = { tipping = it },
+                            onWho = { who = it },
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                            loading = model.firstLoad,
+                            contract = model.profiles[page.address.lowercase()]?.let(model::shownProfile),
+                            myContract = myAddress?.let { model.profiles[it.lowercase()] },
+                            onContract = { model.profiles[it.address] = it },
+                            reload = model.profileWrites,
+                            onProfileCall = model.profileAction,
+                            onPeople = { model.open(SocialPage.People(page.address, it)) },
+                        )
+                    }
                 }
             }
             model.view == SocialView.Feed -> {
@@ -389,70 +383,79 @@ fun SocialScreen(
                 }
                 val headerDp = with(LocalDensity.current) { headerHeight.toDp() }
                 Box(Modifier.fillMaxSize().clipToBounds()) {
-                    LazyColumn(
-                        Modifier.fillMaxSize().nestedScroll(slide).padding(horizontal = 16.dp),
-                        state = model.feedState,
-                        contentPadding = PaddingValues(top = headerDp, bottom = POST_BUTTON_ROOM),
+                    PullRefresh(
+                        model.refreshing, model::refresh, model.feedState, Modifier.fillMaxSize(),
+                        // Under the header, wherever it slid to.
+                        indicatorTop = { headerHeight - headerOffset.roundToInt() },
                     ) {
-                        if (topicSearch) {
-                            topicItems(feed, query, model.followedTopics, model::openTopic, model::setTopicFollowed)
-                            return@LazyColumn
-                        }
-                        val found = hits
-                        if (query.length >= MIN_SEARCH) {
-                            when {
-                                found == null -> item(key = "searching") { Text(t(R.string.social_searching), style = MaterialTheme.typography.bodySmall) }
-                                found.isEmpty() -> item(key = "none") { Text(t(R.string.social_search_nothing), style = MaterialTheme.typography.bodySmall) }
-                                else -> itemsIndexed(found, key = { _, hit -> hitKey(hit) }) { i, hit ->
-                                    HitCard(
-                                        hit,
-                                        first = i == 0,
-                                        states = states,
-                                        myAddress = myAddress,
-                                        canAct = canAct,
-                                        onProfile = model::openProfile,
-                                        onOpen = openThread,
-                                        onLike = { target -> model.sending.preparePost(t(R.string.social_what_like), LIKE, target) },
-                                        onTip = { tipping = it },
-                                        onWho = { who = it },
-                                    )
+                        LazyColumn(
+                            Modifier.fillMaxSize().nestedScroll(slide).padding(horizontal = 16.dp),
+                            state = model.feedState,
+                            contentPadding = PaddingValues(top = headerDp, bottom = POST_BUTTON_ROOM),
+                        ) {
+                            if (topicSearch) {
+                                topicItems(feed, query, model.followedTopics, model::openTopic, model::setTopicFollowed)
+                                return@LazyColumn
+                            }
+                            val found = hits
+                            if (query.length >= MIN_SEARCH) {
+                                when {
+                                    found == null -> item(key = "searching") { BusyLine(t(R.string.social_searching)) }
+                                    found.isEmpty() -> item(key = "none") { EmptyNote(t(R.string.social_search_nothing)) }
+                                    else -> itemsIndexed(found, key = { _, hit -> hitKey(hit) }) { i, hit ->
+                                        HitCard(
+                                            hit,
+                                            first = i == 0,
+                                            states = states,
+                                            myAddress = myAddress,
+                                            canAct = canAct,
+                                            onProfile = model::openProfile,
+                                            onOpen = openThread,
+                                            onLike = { target -> model.sending.preparePost(t(R.string.social_what_like), LIKE, target) },
+                                            onTip = { tipping = it },
+                                            onWho = { who = it },
+                                        )
+                                    }
                                 }
+                                return@LazyColumn
                             }
-                            return@LazyColumn
-                        }
-                        // Nothing read yet: the way there (B-128); then, while the older posts are read, why to stay (B-130).
-                        if (feed.isEmpty()) item(key = "empty") { guide?.invoke() ?: Text(t(R.string.social_no_posts_yet), style = MaterialTheme.typography.bodySmall) }
-                        else if (sorted.isEmpty()) item(key = "empty") { Text(emptyFeedText(model), style = MaterialTheme.typography.bodySmall) }
-                        if (feed.isNotEmpty()) historyLine(model.cache, model.scanning)?.let { line ->
-                            item(key = "history") {
-                                Text(line, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // Nothing read yet: the way there (B-128); then, while the older posts are read, why to stay (B-130).
+                            // The first posts being read: placeholders in their place, over the guide.
+                            if (feed.isEmpty() && model.firstLoad) {
+                                historyLine(model.cache, model.scanning)?.let { line -> item(key = "history") { HistoryLine(line) } }
+                                item(key = "loading") { FeedPlaceholder() }
+                                if (model.ready) guide?.let { item(key = "empty") { it() } }
+                            } else if (feed.isEmpty()) item(key = "empty") { guide?.invoke() ?: EmptyNote(t(R.string.social_no_posts_yet)) }
+                            else if (sorted.isEmpty()) item(key = "empty") { EmptyNote(emptyFeedText(model)) }
+                            if (feed.isNotEmpty()) historyLine(model.cache, model.scanning)?.let { line ->
+                                item(key = "history") { HistoryLine(line) }
                             }
-                        }
-                        // An ad after each POSTS_PER_AD posts.
-                        items(
-                            feedRows(sorted.size),
-                            key = { row -> feedAdAt(row)?.let { "ad:$it" } ?: sorted[feedPostAt(row)].id },
-                            contentType = { row -> if (feedAdAt(row) != null) "ad" else "post" },
-                        ) { row ->
-                            val adNumber = feedAdAt(row)
-                            // A thin line between the rows, as Reddit's feed.
-                            Column {
-                                if (row > 0) HorizontalDivider()
-                                if (adNumber != null) {
-                                    FeedAd(ads, adNumber, Modifier.padding(vertical = 8.dp))
-                                } else {
-                                    val post = sorted[feedPostAt(row)]
-                                    PostCard(
-                                        post = post,
-                                        states = states,
-                                        myAddress = myAddress,
-                                        canAct = canAct,
-                                        onOpen = { openThread(post.id, null) },
-                                        onProfile = model::openProfile,
-                                        onLike = { likePost(post) },
-                                        onTip = { tipping = post },
-                                        onWho = { who = post },
-                                    )
+                            // An ad after each POSTS_PER_AD posts.
+                            items(
+                                feedRows(sorted.size),
+                                key = { row -> feedAdAt(row)?.let { "ad:$it" } ?: sorted[feedPostAt(row)].id },
+                                contentType = { row -> if (feedAdAt(row) != null) "ad" else "post" },
+                            ) { row ->
+                                val adNumber = feedAdAt(row)
+                                // A thin line between the rows, as Reddit's feed.
+                                Column {
+                                    if (row > 0) HorizontalDivider()
+                                    if (adNumber != null) {
+                                        FeedAd(ads, adNumber, Modifier.padding(vertical = 8.dp))
+                                    } else {
+                                        val post = sorted[feedPostAt(row)]
+                                        PostCard(
+                                            post = post,
+                                            states = states,
+                                            myAddress = myAddress,
+                                            canAct = canAct,
+                                            onOpen = { openThread(post.id, null) },
+                                            onProfile = model::openProfile,
+                                            onLike = { likePost(post) },
+                                            onTip = { tipping = post },
+                                            onWho = { who = post },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -465,7 +468,7 @@ fun SocialScreen(
                             .background(MaterialTheme.colorScheme.surface),
                     ) {
                         topBar()
-                        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Spacer(Modifier.height(2.dp))
                             SearchField(model) { FeedFilterButton(filter) { filtering = true } }
                             FeedFilterLine(filter, onOpen = { filtering = true }, onReset = { model.filterFeed(FeedFilter()) })
@@ -476,51 +479,57 @@ fun SocialScreen(
             }
 
             else -> {
-                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Spacer(Modifier.height(2.dp))
-                    if (model.view == SocialView.Activity) Text(t(R.string.social_tab_notifications), style = MaterialTheme.typography.titleLarge)
+                    if (model.view == SocialView.Activity) Text(t(R.string.social_tab_notifications), Modifier.padding(vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     when (model.view) {
-                        SocialView.Activity -> ActivityList(model, Modifier.weight(1f)) { item -> openThread(item.threadId, item.focusId) }
+                        SocialView.Activity -> PullRefresh(model.refreshing, model::refresh, model.activityState, Modifier.weight(1f)) {
+                            ActivityList(model, Modifier.fillMaxSize()) { item -> openThread(item.threadId, item.focusId) }
+                        }
                         SocialView.Messages -> MessagesList(model, Modifier.weight(1f))
                         SocialView.Me -> {
                             if (myAddress == null) {
-                                if (guide != null) Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { guide() }
-                                else Text(t(R.string.social_waiting_address), style = MaterialTheme.typography.bodyMedium)
+                                if (model.firstLoad) ProfilePlaceholder(Modifier.weight(1f))
+                                else if (guide != null) Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { guide() }
+                                else EmptyNote(t(R.string.social_waiting_address))
                             }
-                            else ProfileList(
-                                address = myAddress,
-                                feed = feed,
-                                states = states,
-                                myAddress = myAddress,
-                                canAct = canAct,
-                                historyDone = historyDone,
-                                person = model.person(myAddress),
-                                onFollow = { model.setPerson(it) },
-                                onName = { naming = it },
-                                onBlock = { model.setPerson(it) },
-                                listState = model.myProfileState,
-                                mine = MyProfileLinks(
-                                    people = followedPeople(model.people).size,
-                                    topics = model.followedTopics.size,
-                                    onFollowing = { topics -> model.open(SocialPage.Following(topics)) },
-                                    onSettings = { model.open(SocialPage.Settings) },
-                                ),
-                                tab = model.profileTabs[myAddress] ?: ProfileTab.Posts,
-                                onTab = { model.profileTabs[myAddress] = it },
-                                onOpen = openThread,
-                                onProfile = model::openProfile,
-                                onLike = likePost,
-                                onTip = { tipping = it },
-                                onWho = { who = it },
-                                modifier = Modifier.weight(1f),
-                                contract = model.profiles[myAddress.lowercase()],
-                                onContract = { model.profiles[it.address] = it },
-                                onEditProfile = { editingProfile = true },
-                                reload = model.profileWrites,
-                                onProfileCall = model.profileAction,
-                                onPeople = { model.open(SocialPage.People(myAddress, it)) },
-                                myTask = myTask,
-                            )
+                            else PullRefresh(model.refreshing, model::refreshProfilePage, model.myProfileState, Modifier.weight(1f)) {
+                                ProfileList(
+                                    address = myAddress,
+                                    feed = feed,
+                                    states = states,
+                                    myAddress = myAddress,
+                                    canAct = canAct,
+                                    historyDone = historyDone,
+                                    person = model.person(myAddress),
+                                    onFollow = { model.setPerson(it) },
+                                    onName = { naming = it },
+                                    onBlock = { model.setPerson(it) },
+                                    listState = model.myProfileState,
+                                    mine = MyProfileLinks(
+                                        people = followedPeople(model.people).size,
+                                        topics = model.followedTopics.size,
+                                        onFollowing = { topics -> model.open(SocialPage.Following(topics)) },
+                                        onSettings = { model.open(SocialPage.Settings) },
+                                    ),
+                                    tab = model.profileTabs[myAddress] ?: ProfileTab.Posts,
+                                    onTab = { model.profileTabs[myAddress] = it },
+                                    onOpen = openThread,
+                                    onProfile = model::openProfile,
+                                    onLike = likePost,
+                                    onTip = { tipping = it },
+                                    onWho = { who = it },
+                                    modifier = Modifier.fillMaxSize(),
+                                    loading = model.firstLoad,
+                                    contract = model.profiles[myAddress.lowercase()],
+                                    onContract = { model.profiles[it.address] = it },
+                                    onEditProfile = { editingProfile = true },
+                                    reload = model.profileWrites,
+                                    onProfileCall = model.profileAction,
+                                    onPeople = { model.open(SocialPage.People(myAddress, it)) },
+                                    myTask = myTask,
+                                )
+                            }
                         }
                         SocialView.Feed -> {}
                     }
@@ -537,11 +546,11 @@ fun SocialScreen(
         if (model.sending.noIdna) NoIdnaDialog(myAddress) { model.sending.noIdna = false }
         // + while posting cannot go: why, instead of a tap that does nothing (owner 2026-10-17).
         postWait?.let { text ->
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { postWait = null },
                 title = { Text(t(R.string.social_post_wait_title)) },
                 text = { Text(text) },
-                confirmButton = { TextButton(onClick = { postWait = null }) { Text(t(R.string.common_ok)) } },
+                confirmButton = { TextButton(onClick = { postWait = null }) { Text(t(R.string.common_close)) } },
             )
         }
     }
@@ -551,12 +560,22 @@ fun SocialScreen(
     }
     }
 
+    val lock = rememberPhoneLock()
     model.sending.confirm?.let { pending ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { model.sending.confirm = null },
             title = { Text(t(R.string.social_confirm_title, pending.what, placeOf(pending))) },
             text = { Text(confirmText(pending)) },
-            confirmButton = { TextButton(onClick = { model.sending.confirm = null; model.sending.send(pending) }) { Text(t(R.string.common_send)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    lock.ask(socialLock(pending.call, pending.memberExtra)) {
+                        if (model.sending.confirm === pending) {
+                            model.sending.confirm = null
+                            model.sending.send(pending)
+                        }
+                    }
+                }, colors = confirmColors(pending.call.endsSomething)) { Text(t(R.string.common_send)) }
+            },
             dismissButton = { TextButton(onClick = { model.sending.confirm = null }) { Text(t(R.string.common_cancel)) } },
         )
     }
@@ -610,6 +629,12 @@ fun SocialScreen(
     }
 }
 
+/** How far the older posts are read ([historyLine]), over the feed. */
+@Composable
+private fun HistoryLine(line: String) {
+    Text(line, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 /** Opens the editor for a new post, in topic [topic] when given (else in the topic typed last, if any). */
 private fun newPost(model: SocialModel, topic: String?) {
     topic?.let { model.sending.draftTopic = it }
@@ -635,15 +660,12 @@ private fun PostButton(enabled: Boolean, onBlocked: () -> Unit, onClick: () -> U
     ) { Icon(Icons.Filled.Add, contentDescription = t(R.string.social_new_post)) }
 }
 
-/** Back, at the top of a thread, a profile or a topic. */
+/** A page over Social's lists: its [title] with Back, then its [content]. */
 @Composable
-private fun BackRow(onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack, Modifier.height(48.dp), contentPadding = PaddingValues(start = 6.dp, end = 14.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, Modifier.size(26.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(t(R.string.common_back), style = MaterialTheme.typography.titleMedium)
-        }
+private fun SubPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
+        PageHeader(title, onBack)
+        content()
     }
 }
 
@@ -691,6 +713,8 @@ private fun RowScope.BarItem(label: String, icon: ImageVector, selected: Boolean
         BadgedBox(badge = { if (badge > 0) Badge { Text(if (badge > 99) "99+" else "$badge") } }) {
             if (picture != null) picture() else Icon(icon, contentDescription = null, tint = color)
         }
-        Text(label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = if (selected) FontWeight.Bold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // "Notifications" is wider than a quarter of a small phone's screen: the four labels shrink together.
+        val labels = listOf(R.string.social_tab_feed, R.string.social_tab_messages, R.string.social_tab_notifications, R.string.social_tab_profile).map { t(it) }
+        FitText(label, MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium), color = color, beside = labels)
     }
 }

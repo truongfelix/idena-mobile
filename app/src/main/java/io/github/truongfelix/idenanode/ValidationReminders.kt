@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
  * The reminders of the validation: a day, an hour and ten minutes before it, saying what is not ready (the node off or
  * syncing, flips missing). The node's service keeps what it last read ([ReminderPlan]); an alarm of Android then rings
  * whether the node runs or not, wakes the phone and asks the node again. A restart of the phone, which forgets alarms,
- * sets them again. On unless switched off in the identity's panel; only for an identity that can take part.
+ * sets them again. On unless switched off on the Identity page; only for an identity that can take part.
  */
 
 /** When a reminder shows, [before] the validation; in their order in time. */
@@ -78,8 +78,51 @@ fun nextReminderAt(now: Instant, plan: ReminderPlan, told: ReminderTold?): Insta
     return ReminderStep.entries.map { plan.start - it.before }.firstOrNull { it.isAfter(now) }
 }
 
+/** The later of two notes of a reminder shown: the file's, and this process's, which a full storage does not lose. */
+fun laterTold(a: ReminderTold?, b: ReminderTold?): ReminderTold? =
+    listOfNotNull(a, b).maxWithOrNull(compareBy({ it.start }, { it.step }))
+
+/**
+ * When the alarm rings after a reminder was dealt with at [now]: the time wanted ([at]), but not at once for one still
+ * due then, which failed: it must not ring for ever.
+ */
+fun alarmAfterRun(now: Instant, at: Instant): Instant = if (at.isAfter(now)) at else now + Duration.ofMinutes(5)
+
+/**
+ * How long after a validation the next one's date may stay unknown before it is said: the node reads it once it runs
+ * again in the new epoch, and a node switched off since never does.
+ */
+val NEXT_UNKNOWN_AFTER: Duration = Duration.ofDays(3)
+
+/**
+ * Whether to say at [now] that the next date is unknown: once per validation ([toldStart], the last one said), and only
+ * when the node will not read it by itself: Sync is off, or a full storage keeps the node off ([keptOffByStorage]).
+ */
+fun nextUnknownDue(now: Instant, plan: ReminderPlan, toldStart: Instant?, syncOn: Boolean, storageFull: Boolean = false): Boolean =
+    plan.takesPart && (!syncOn || storageFull) && toldStart != plan.start && !now.isBefore(plan.start + NEXT_UNKNOWN_AFTER)
+
+/** When to look at [nextUnknownDue]: its time, then once a day (Sync may be on now, and off later); null once said. */
+fun nextUnknownAt(now: Instant, plan: ReminderPlan, toldStart: Instant?): Instant? = when {
+    !plan.takesPart || toldStart == plan.start -> null
+    now.isBefore(plan.start + NEXT_UNKNOWN_AFTER) -> plan.start + NEXT_UNKNOWN_AFTER
+    else -> now + Duration.ofDays(1)
+}
+
+/**
+ * Whether [now] is around the validation at [start], from three hours before it to two after: a node that may not run
+ * for long, or that stopped, is then tried all the same, and at once.
+ */
+fun aroundValidation(now: Instant, start: Instant): Boolean =
+    !now.isBefore(start - Duration.ofHours(3)) && now.isBefore(start + Duration.ofHours(2))
+
+/**
+ * Whether a full storage keeps the node off with sync on ([syncOn]), without the [room] a start needs: it does not run
+ * ([runs]), or its process was [started] just now, only to refuse the start.
+ */
+fun keptOffByStorage(syncOn: Boolean, room: Boolean, runs: Boolean, started: Boolean): Boolean = syncOn && !room && (started || !runs)
+
 /** How the node is when a reminder shows. */
-enum class ReminderNode { Off, Syncing, Ready }
+enum class ReminderNode { Off, StorageFull, Starting, Syncing, Ready }
 
 /** The reminder's text: when the validation starts ([at]), then what is not ready, else what to do. */
 fun reminderText(step: ReminderStep, plan: ReminderPlan, node: ReminderNode, at: String): String = listOfNotNull(
@@ -87,6 +130,8 @@ fun reminderText(step: ReminderStep, plan: ReminderPlan, node: ReminderNode, at:
     plan.missingFlips.takeIf { it > 0 }?.let { tp(R.plurals.reminder_flips, it, it) },
     when (node) {
         ReminderNode.Off -> t(R.string.reminder_node_off)
+        ReminderNode.StorageFull -> t(R.string.node_storage_full)
+        ReminderNode.Starting -> t(R.string.reminder_node_starting)
         ReminderNode.Syncing -> t(R.string.reminder_node_syncing)
         ReminderNode.Ready -> if (step == ReminderStep.Soon) t(R.string.reminder_open_now) else t(R.string.reminder_keep_sync)
     },
@@ -99,12 +144,16 @@ object ValidationReminders {
     private const val NOTIFICATION_ID = 5
     const val ACTION_REMIND = "io.github.truongfelix.idenanode.REMIND_VALIDATION"
 
+    /** The extra of the notification's tap: [MainActivity] opens the Identity page, with the validation and the flips. */
+    const val EXTRA_SHOW_IDENTITY = "showIdentity"
+
     /** How long the node may take to answer: Android gives an alarm's receiver about ten seconds. */
     private const val NODE_ANSWER_MS = 6_000L
 
     private fun dir(context: Context) = File(context.filesDir, "reminders").also { it.mkdirs() }
     private fun planFile(context: Context) = File(dir(context), "plan.json")
     private fun toldFile(context: Context) = File(dir(context), "told")
+    private fun nextToldFile(context: Context) = File(dir(context), "next_told")
     private fun offFile(context: Context) = File(dir(context), "off")
 
     fun isOn(context: Context): Boolean = !offFile(context).exists()
@@ -122,6 +171,15 @@ object ValidationReminders {
         arm(context)
     }
 
+    /** [write], or nothing on a full storage: a reminder shows all the same. */
+    private fun tryWrite(file: File, text: String) {
+        runCatching { write(file, text) }.onFailure { Log.w(TAG, "${file.name}: $it") }
+    }
+
+    // What this process showed: known even when the phone has no room for the files.
+    @Volatile private var toldNow: ReminderTold? = null
+    @Volatile private var nextToldNow: Instant? = null
+
     private fun write(file: File, text: String) {
         val tmp = File(file.path + ".tmp")
         tmp.writeText(text)
@@ -130,10 +188,21 @@ object ValidationReminders {
 
     private fun plan(context: Context): ReminderPlan? = runCatching { ReminderPlan.fromJson(JSONObject(planFile(context).readText())) }.getOrNull()
 
-    private fun told(context: Context): ReminderTold? = runCatching {
-        val (start, step) = toldFile(context).readText().trim().split(' ')
-        ReminderTold(Instant.ofEpochSecond(start.toLong()), ReminderStep.valueOf(step))
-    }.getOrNull()
+    /** [aroundValidation] now, for the validation the node last told; false while none is known. */
+    fun aroundValidation(context: Context): Boolean =
+        plan(context)?.let { it.takesPart && aroundValidation(Instant.now(), it.start) } == true
+
+    private fun told(context: Context): ReminderTold? = laterTold(
+        toldNow,
+        runCatching {
+            val (start, step) = toldFile(context).readText().trim().split(' ')
+            ReminderTold(Instant.ofEpochSecond(start.toLong()), ReminderStep.valueOf(step))
+        }.getOrNull(),
+    )
+
+    /** The validation after which the unknown next date was last said ([nextUnknownDue]). */
+    private fun nextTold(context: Context): Instant? =
+        listOfNotNull(nextToldNow, runCatching { Instant.ofEpochSecond(nextToldFile(context).readText().trim().toLong()) }.getOrNull()).maxOrNull()
 
     // The plan the service last kept, in its process: written, and the alarm set, only when it changes.
     private var kept: ReminderPlan? = null
@@ -154,9 +223,14 @@ object ValidationReminders {
     )
 
     /** Sets the alarm of the next reminder, in place of the one set before; none when switched off. */
-    fun arm(context: Context) {
+    fun arm(context: Context) = arm(context, plan(context)) { _, at -> at }
+
+    private fun arm(context: Context, plan: ReminderPlan?, moment: (now: Instant, at: Instant) -> Instant) {
         val manager = context.getSystemService(AlarmManager::class.java)
-        val at = if (isOn(context)) plan(context)?.let { nextReminderAt(Instant.now(), it, told(context)) } else null
+        val now = Instant.now()
+        val at = if (isOn(context)) plan?.let {
+            nextReminderAt(now, it, told(context)) ?: nextUnknownAt(now, it, nextTold(context))
+        }?.let { moment(now, it) } else null
         if (at == null) {
             manager.cancel(alarm(context))
             return
@@ -167,28 +241,49 @@ object ValidationReminders {
         else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), alarm(context))
     }
 
-    /** The alarm rang, or the phone restarted: shows the reminder due, if any, and sets the next alarm. Off the main thread. */
+    /**
+     * The alarm rang, or the phone restarted: shows the reminder due, if any, and sets the next alarm. [nodeStarted]: the
+     * node was started just now, and has not answered yet. Off the main thread.
+     */
     @Synchronized
-    fun run(context: Context) {
+    fun run(context: Context, nodeStarted: Boolean = false) {
+        val saved = plan(context)
+        var plan = saved
         try {
-            val saved = plan(context) ?: return
+            if (saved == null) return
+            val syncOn = NodeSettings.isSyncEnabled(context)
+            val storageFull = keptOffByStorage(syncOn, NodeService.hasRoom(context), NodeService.processRuns(context), nodeStarted)
+            if (isOn(context) && nextUnknownDue(Instant.now(), saved, nextTold(context), syncOn, storageFull)) {
+                Txt.refresh(context)
+                // Noted first: never said twice.
+                nextToldNow = saved.start
+                tryWrite(nextToldFile(context), saved.start.epochSecond.toString())
+                postNextUnknown(context, storageFull)
+                return
+            }
             if (!isOn(context) || dueReminder(Instant.now(), saved, told(context)) == null) return
             Txt.refresh(context)
             val status = readNode(context)
             // The node's own word when it gives one: the flips made since, or another time.
-            val plan = status?.let(ReminderPlan::of) ?: saved
-            if (plan != saved) write(planFile(context), plan.toJson().toString())
+            plan = status?.let(ReminderPlan::of) ?: saved
+            if (plan != saved) tryWrite(planFile(context), plan.toJson().toString())
             val step = dueReminder(Instant.now(), plan, told(context)) ?: return
             val node = when {
-                status == null -> ReminderNode.Off
+                status == null -> when {
+                    storageFull -> ReminderNode.StorageFull
+                    // Just started, by this reminder or with the phone, say: it answers in a while.
+                    nodeStarted || NodeService.isStarting(context) -> ReminderNode.Starting
+                    else -> ReminderNode.Off
+                }
                 status.syncing -> ReminderNode.Syncing
                 else -> ReminderNode.Ready
             }
             // Noted first: a notification that fails must not ring again at once, for ever.
-            write(toldFile(context), "${plan.start.epochSecond} ${step.name}")
+            toldNow = ReminderTold(plan.start, step)
+            tryWrite(toldFile(context), "${plan.start.epochSecond} ${step.name}")
             post(context, step, plan, node)
         } finally {
-            arm(context)
+            arm(context, plan, ::alarmAfterRun)
         }
     }
 
@@ -204,16 +299,44 @@ object ValidationReminders {
         }
     }
 
-    private fun post(context: Context, step: ReminderStep, plan: ReminderPlan, node: ReminderNode) {
-        val manager = context.getSystemService(NotificationManager::class.java)
+    private fun makeChannel(manager: NotificationManager) {
         val channel = NotificationChannel(CHANNEL_ID, t(R.string.reminder_channel), NotificationManager.IMPORTANCE_HIGH)
         channel.description = t(R.string.reminder_channel_description)
         channel.setShowBadge(false)
         manager.createNotificationChannel(channel)
-        val open = PendingIntent.getActivity(
-            context, 5, Intent(context, MainActivity::class.java).putExtra(NodeService.EXTRA_SHOW_NODE, true),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+    }
+
+    /** The reminders' channel, made; null when the person silenced it. */
+    fun channel(context: Context): String? {
+        makeChannel(context.getSystemService(NotificationManager::class.java))
+        return CHANNEL_ID.takeIf { allowed(context) }
+    }
+
+    private fun openIdentity(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 5, Intent(context, MainActivity::class.java).putExtra(EXTRA_SHOW_IDENTITY, true),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** Sync is off since the last validation, or the storage is full ([storageFull]): only the node can tell when the next one is. */
+    private fun postNextUnknown(context: Context, storageFull: Boolean) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        makeChannel(manager)
+        val text = t(if (storageFull) R.string.node_storage_full else R.string.reminder_next_unknown_text)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_idena)
+            .setContentTitle(t(R.string.reminder_next_unknown_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(openIdentity(context))
+            .setAutoCancel(true)
+            .build()
+        manager.notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun post(context: Context, step: ReminderStep, plan: ReminderPlan, node: ReminderNode) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        makeChannel(manager)
         val at = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(plan.start)
         val text = reminderText(step, plan, node, at)
         val now = Instant.now()
@@ -224,7 +347,7 @@ object ValidationReminders {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(open)
+            .setContentIntent(openIdentity(context))
             .setAutoCancel(true)
             // Gone once the validation began: the app then shows it.
             .setTimeoutAfter(Duration.between(now, plan.start).toMillis())
@@ -236,14 +359,21 @@ object ValidationReminders {
     private const val LATE_SECONDS = 30L
 }
 
-/** The alarm of the reminders, and what makes Android forget it: a restart of the phone, an update of the app. */
+/**
+ * The alarm of the reminders, and what makes Android forget it: a restart of the phone, an update of the app. These two
+ * end the node too: it starts again, and at a reminder too when it does not run, in time for the validation.
+ */
 class ValidationReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in setOf(ValidationReminders.ACTION_REMIND, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) return
         val pending = goAsync()
         Thread({
             try {
-                ValidationReminders.run(context.applicationContext)
+                // The phone restarted, an update ended the node, or an exact alarm: Android lets these start it in the background.
+                val app = context.applicationContext
+                val ran = NodeService.processRuns(app)
+                val started = NodeService.startAgain(app) && !ran
+                ValidationReminders.run(app, nodeStarted = started)
             } catch (e: Exception) {
                 Log.w("ValidationReminders", "reminder: $e")
             } finally {

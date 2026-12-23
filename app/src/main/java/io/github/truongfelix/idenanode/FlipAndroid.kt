@@ -147,7 +147,8 @@ object FlipDraftStore {
     }
 
     /** See [FlipDrafts.open]. */
-    fun open(context: Context, free: List<KeywordPair>): FlipDraft? = synchronized(this) { drafts(context).open(free) }
+    fun open(context: Context, free: List<KeywordPair>, sent: List<Int>?, account: String, epoch: Int): FlipDraft? =
+        synchronized(this) { drafts(context).open(free, sent, account, epoch) }
 
     /** See [FlipDrafts.switchTo]. */
     fun switchTo(context: Context, pair: KeywordPair): FlipDraft = synchronized(this) { drafts(context).switchTo(pair) }
@@ -160,12 +161,19 @@ object FlipDraftStore {
 
     private fun sentFile(context: Context) = File(context.filesDir, "flips/sent.json")
 
-    /** The flip sent last while it may not be in a block yet ([SentFlip]). */
+    /** The flip sent last from this phone, by any account, while it may not be in a block yet ([SentFlip]). */
     fun sent(context: Context): SentFlip? = runCatching { SentFlip.fromJson(JSONObject(sentFile(context).readText())) }.getOrNull()
 
     fun setSent(context: Context, sent: SentFlip?) {
         val file = sentFile(context)
         if (sent == null) file.delete() else { file.parentFile?.mkdirs(); file.writeText(sent.toJson().toString()) }
+    }
+
+    /** Forgets the flip sent last and its draft once it is among the [published] flips: in a block, it needs no second try. */
+    fun forgetCounted(context: Context, published: List<String>, made: List<MadeFlip>) {
+        val sent = sent(context)?.takeIf { it.hash in published } ?: return
+        made.find { it.cid == sent.hash }?.let { clear(context, it.words) }
+        setSent(context, null)
     }
 
     /** What the anti-AI picture is made from (B-200); [AdversarialSource.Both] until chosen. */

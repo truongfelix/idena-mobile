@@ -11,11 +11,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -85,11 +82,11 @@ fun ProfileEditDialog(
     val nameValid = PROFILE_NAME.matches(name)
     val profileChanged = bio != profile?.bio.orEmpty() || newPicture != null || (removed && oldPicture.isNotEmpty())
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.profile_public_profile)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     t(R.string.profile_public_note),
                     style = MaterialTheme.typography.bodySmall, color = muted,
@@ -132,7 +129,7 @@ fun ProfileEditDialog(
                     val chosen = newPicture
                     when {
                         chosen != null -> remember(chosen) { decodeScaled(chosen, PICTURE_SIDE) }?.let {
-                            Image(it, t(R.string.profile_new_picture), Modifier.size(56.dp).clip(RoundedCornerShape(11.dp)))
+                            Image(it, t(R.string.profile_new_picture), Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)))
                         }
                         removed -> Avatar(address, 56.dp)
                         else -> ProfilePicture(address, ipfsCid(oldPicture), 56.dp)

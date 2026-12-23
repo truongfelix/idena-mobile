@@ -17,10 +17,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -186,6 +188,49 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     /** Whether the Social tab is shown: the whole scan runs only then. */
     var visible by mutableStateOf(false)
 
+    // For [firstLoad]: the scan kept on the phone was read back, the last step failed, the scan waits for the node's
+    // newest blocks to start, and the account's messages were looked for in the scan.
+    private var restored by mutableStateOf(false)
+    private var stepFailed by mutableStateOf(false)
+    private var waitsForBlocks by mutableStateOf(false)
+    private var chatsRead by mutableStateOf(false)
+
+    /** Whether the feed is empty because its first posts are still being read ([isFirstLoad]), or held by moderation's first read. */
+    val firstLoad: Boolean
+        get() = moderation.loading && ready && !stepFailed ||
+            scannedFeed.isEmpty() && isFirstLoad(restored, ready, scanning, stepFailed, waitsForBlocks, cache?.historyDone == true)
+
+    /** Whether the conversations are missing because the account's messages are still being read ([isFirstChatLoad]). */
+    val firstChatLoad: Boolean
+        get() = isFirstChatLoad(
+            restored, answers = node != null, failed = stepFailed, read = chatsRead, hasScan = cache != null,
+            starts = ready && scanning && !waitsForBlocks,
+        )
+
+    // The pulls of a list ([refresh]) and those whose read ended: only the scan's own loop reads, one step at a time.
+    private var pullsAsked by mutableIntStateOf(0)
+    private var pullsRead by mutableIntStateOf(0)
+
+    /** Whether the read asked by a pull goes on: the lists' indicator turns. */
+    val refreshing: Boolean
+        get() = pullsRead < pullsAsked
+
+    /**
+     * Reads the new blocks at once (a pull at the top of a list), also without "Scan blocks": the scan's wait ends, or
+     * its step under way ends first. The read ends, well or not, with [refreshing].
+     */
+    fun refresh() {
+        if (!refreshing) pullsAsked++
+    }
+
+    /** [refresh], and what the contracts and the node hold for the profile shown ([profileWrites]). */
+    fun refreshProfilePage() {
+        refresh()
+        profileWrites++
+    }
+
+    private val saver = ScanSaver { SocialStore.save(context, it) }
+
     // The scan runs on an IO thread and reads these between two batches.
     private val scanningFlag = AtomicBoolean(scanning)
 
@@ -244,6 +289,10 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     /** The names shown: those given on the phone, else the names claimed in the profiles contract ([mergedNames]). */
     val names: Map<String, String>
         get() = mergedNames(peopleNames(people), shownNames(shownProfiles))
+
+    /** [address]'s name as anyone may see it (a share): the one of its profile, not the one given on this phone. */
+    fun publicName(address: String): String =
+        profiles[address.lowercase()]?.let { shownProfile(it).shownName } ?: shortAddress(address)
 
     /** [profile] as shown: a banned account's (Community moderation) without its name, bio and picture; one's own kept. */
     fun shownProfile(profile: ContractProfile): ContractProfile =
@@ -337,14 +386,9 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     val pages: SnapshotStateList<SocialPage>
         get() = stacks.getValue(view)
 
-    /** Each conversation's text not sent yet, by its key, while the app runs (emptied once the node took it). */
-    val chatDrafts = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    /** The messages being written, each until the node took it. */
+    val drafts = ChatDrafts()
 
-    /** By conversation key: the message the text being written answers (contract v7). */
-    val chatReplies = mutableStateMapOf<String, ChatMessage>()
-
-    /** By conversation key: the picture or video the message being written carries. */
-    val chatMedia = mutableStateMapOf<String, ChatMedia>()
     private val pageStates = HashMap<SocialPage, PageState>()
     val profileTabs = mutableStateMapOf<String, ProfileTab>()
     val feedState = LazyListState()
@@ -352,11 +396,11 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     val messagesState = LazyListState()
     val myProfileState = LazyListState()
 
-    /** The editor and the paid actions. */
-    /** Counts the sent actions found in a block: the profile pages read the contract again at each. */
+    /** Counts the sent actions found in a block and the pulls of a profile: its page reads the contract again at each. */
     var profileWrites by mutableIntStateOf(0)
         private set
 
+    /** The editor and the paid actions. */
     val sending = SocialSending(context, scope) {
         scanNewOnce.set(true)
         wake++
@@ -368,14 +412,17 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     }
 
     /** The vouch offers made to the account that wait for its answer (B-81): in Notifications, counted in its badge. */
-    var offersToMe by mutableStateOf<List<VouchEntry>>(emptyList())
-        private set
+    private var allOffers by mutableStateOf<List<VouchEntry>>(emptyList())
+
+    /** [allOffers] without those of blocked accounts, nor of accounts banned while Community moderation is on. */
+    val offersToMe: List<VouchEntry>
+        get() = allOffers.filter { it.address.lowercase() !in blocked && (!moderation.on || moderation.state.activeBan(it.address, moderation.epoch) == null) }
 
     /** Reads the vouch offers to the account again (after each scan step and each action in a block). */
     fun refreshOffers() {
         val me = myAddress ?: return
         scope.launch {
-            withContext(Dispatchers.IO) { runCatching { NodeProfilesSource(rpc(context)).offersTo(me) }.getOrNull() }?.let { offersToMe = it }
+            withContext(Dispatchers.IO) { runCatching { NodeProfilesSource(rpc(context)).offersTo(me) }.getOrNull() }?.let { allOffers = it }
         }
     }
 
@@ -409,13 +456,16 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         markSeen()
     }
 
-    /** Shows the conversation of [key] (a message notification's tap) over the Messages list. */
+    /**
+     * Shows the conversation of [key] (a message notification's tap) over the Messages list; the list alone when it is
+     * one of an account that the node had before ([isChatOf]).
+     */
     fun showChat(key: String) {
         stacks.getValue(SocialView.Messages).clear()
         dropClosedPageStates()
         sending.draft = null
         view = SocialView.Messages
-        open(SocialPage.Chat(key))
+        if (myAddress?.let { isChatOf(key, it) } != false) open(SocialPage.Chat(key))
     }
 
     /** Shows the Activity from a notice: its list, not a page over it nor the editor (the draft's text stays). */
@@ -514,6 +564,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     private suspend fun show(next: SocialCache) {
         cache = next
         scannedFeed = withContext(Dispatchers.Default) { next.feed() }
+        restored = true
         // What was sent is in the feed now when its block was read.
         sending.sent.scanned(next.authorsHeight)
         // The ages and states change at the validation: ask again in a new epoch.
@@ -583,6 +634,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
             // A node that does not answer, or without social_decrypt: tried again after the next scan step.
             runCatching { chats.update(calls, current.messages17, current.high, rpc(context)) }
         }
+        chatsRead = true
     }
 
     /** Opens the conversation of the account with [others] (lowercase), with or without messages yet. */
@@ -628,20 +680,18 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     }
 
     /**
-     * Sends [text] to [others] (lowercase) once each one's public key is known, with the media chosen ([chatMedia]) and
-     * answering the message picked ([chatReplies]).
+     * Sends [text] to [others] (lowercase) once each one's public key is known, with the media chosen and
+     * answering the message picked ([drafts]).
      */
     fun sendMessage(others: List<String>, text: String, conversation: String) {
         // The conversation's kind (contract v7): a public message is not encrypted and needs no key.
         val kind = kindOfConversation(conversation)
         val keys = others.map { messageKeys[it].orEmpty() }
         if (kind != KIND_PUBLIC && keys.any { it.isEmpty() }) return
-        val answered = chatReplies[conversation]
-        val media = chatMedia[conversation]
-        sending.prepareMessage(others, keys, MessageBody(text, replyToMessageId = answered?.messageId?.toString().orEmpty()), kind, media = media) {
-            chatDrafts.remove(conversation)
-            if (chatReplies[conversation] == answered) chatReplies.remove(conversation)
-            if (chatMedia[conversation] === media) chatMedia.remove(conversation)
+        val draft = drafts.of(conversation, text)
+        val body = MessageBody(text, replyToMessageId = draft.reply?.messageId?.toString().orEmpty())
+        sending.prepareMessage(others, keys, body, kind, media = draft.media, onFailed = { drafts.putBack(conversation, draft) }) {
+            drafts.sent(conversation, draft)
         }
     }
 
@@ -665,11 +715,13 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
 
     /**
      * The conversation shown, with no message yet, takes another kind ([conversationKeyOf]: private, clear or public)
-     * for the same people, in place of the page shown.
+     * for the same people, in place of the page shown. What is being written goes along; the new kind shows over it, and
+     * again before it is sent.
      */
     fun switchChatKind(key: String, kind: String) {
         val people = peopleOfConversation(key)
         val next = SocialPage.Chat(if (kind == KIND_PRIVATE) people else "$kind:$people")
+        drafts.move(key, next.key)
         val last = pages.lastIndex
         if (last >= 0 && pages[last] == SocialPage.Chat(key)) pages[last] = next else open(next)
     }
@@ -710,7 +762,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
             val latest = allConversations.firstOrNull { it.key == key }
             val group = latest?.group?.key
             if (group == null || latest.removedMe) return@launch
-            sending.prepareGroupMessage(group, text, chatTitle(latest)) { chatDrafts.remove(key) }
+            val draft = ChatDraft(text)
+            sending.prepareGroupMessage(group, text, chatTitle(latest), onFailed = { drafts.putBack(key, draft) }) { drafts.sent(key, draft) }
         }
     }
 
@@ -748,7 +801,14 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     private suspend fun setAccount(address: String) {
         val switched = myAddress != null
         myAddress = address
+        // Opened from a notification before the account was known: it may be of the account the node had before.
+        stacks.values.forEach { pages -> pages.removeAll { it is SocialPage.Chat && !isChatOf(it.key, address) } }
         if (switched) {
+            chatsRead = false
+            // Prepared, and shown with its fee, for the account left.
+            sending.confirm = null
+            // A conversation of the account left would show, and send, as one with it.
+            stacks.values.forEach { pages -> pages.removeAll { it is SocialPage.Chat } }
             ProfileReads.clear()
             markSeen()
             highlightAfter = seenThrough
@@ -764,12 +824,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         // While Community moderation's first read holds the feed, nothing is announced: the empty feed holds no news.
         if (moderation.loading) return
         refreshOffers()
-        val current = feed
-        val placeholders = moderated.placeholders
-        // An answer Community moderation hid is no notification.
-        allActivity = withContext(Dispatchers.Default) {
-            socialActivity(current, me).filter { item -> item.answer?.hash?.lowercase() !in placeholders }
-        }
+        val current = moderated
+        allActivity = withContext(Dispatchers.Default) { moderatedActivity(current, me) }
         val through = cache?.authorsHeight ?: return
         if (seenThrough == null) {
             // The first scan: what is there already is not news.
@@ -787,108 +843,136 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         if (news.isNotEmpty()) notices.trySend(noticeText(news) { displayName(it, names) })
     }
 
-    /** Waits [ms], or less when a button changes, the tab is shown or hidden, or a post was made. */
+    /** Waits [ms], or less when a button changes, the tab is shown or hidden, a post was made or a list was pulled. */
     private suspend fun pause(ms: Long) {
-        withTimeoutOrNull(ms) { snapshotFlow { listOf(scanning, wake, visible, notify, moderation.on) }.drop(1).first() }
+        // Pulled during the step that just ended: read at once.
+        if (refreshing) return
+        withTimeoutOrNull(ms) { snapshotFlow { listOf(scanning, wake, visible, notify, moderation.on, pullsAsked) }.drop(1).first() }
     }
 
     /** Scans while the app is shown (see the class); returns when [lifecycle] ends. */
     suspend fun run(lifecycle: Lifecycle) {
-        withContext(Dispatchers.IO) { SocialStore.load(context) }?.let { show(it) }
+        withContext(Dispatchers.IO) { SocialStore.load(context)?.also(saver::loaded) }?.let { show(it) }
+        restored = true
         // New Community moderation decisions (or its first read ended): the notifications follow the feed shown.
         scope.launch { snapshotFlow { moderated }.drop(1).collect { if (cache != null) updateActivity() } }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                // The Social tab on screen shows the news: the icon's notification goes ([SocialBadge]).
-                if (visible) SocialBadge.clear(context)
-                try {
-                    // On the Node tab, only the new blocks for the notifications; else nothing is asked.
-                    if (!visible && !(scanning && notify.isNotEmpty() && cache != null)) {
-                        pause(60_000)
-                        continue
-                    }
-                    val view = try {
-                        withContext(Dispatchers.IO) { readNode(rpc(context)) }
-                    } catch (e: IOException) {
-                        node = null
-                        nodeFailed = true
-                        ready = false
+            try {
+                while (true) {
+                    // The Social tab on screen shows the news: the icon's notification goes ([SocialBadge]).
+                    if (visible) SocialBadge.clear(context)
+                    val pull = pullsAsked
+                    val wait = try {
+                        step(pull).also { stepFailed = false }
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        stepFailed = true
                         scanStatus = t(R.string.social_scan_no_answer, "${e.message}")
-                        pause(10_000)
-                        continue
+                        10_000L
                     }
-                    node = view
-                    nodeFailed = false
-                    // The node's account, at each step: another one after a key import (the node restarts with it).
-                    val address = withContext(Dispatchers.IO) { rpc(context).call("dna_getCoinbaseAddr") as String }.lowercase()
-                    if (address != myAddress) setAccount(address)
-                    ready = !view.syncing && !view.validation
-                    if (!ready) {
-                        scanStatus = if (view.syncing) t(R.string.social_scan_waiting_sync) else t(R.string.social_scan_paused_validation)
-                        pause(30_000)
-                        continue
-                    }
-                    // Community moderation's decisions, read on at most once a minute while it is on.
-                    moderation.syncIfDue(rpc(context), myAddress)
-                    val source = NodeSocialSource(rpc(context))
-                    val (nodeHead, headTime) = withContext(Dispatchers.IO) { source.headBlock() }
-                    head = nodeHead
-                    val current = cache
-                    val wantsNew = scanningFlag.get() || scanNewOnce.get()
-                    val startWait = scanStartWait(nodeHead, headTime, System.currentTimeMillis() / 1000)
-                    when {
-                        current == null && wantsNew && startWait != null -> {
-                            scanStatus = startWait
-                            pause(30_000)
-                        }
-                        // The first time, the scan starts at the head: nothing to read yet.
-                        current == null && wantsNew -> {
-                            scanStatus = t(R.string.social_scan_starting)
-                            show(withContext(Dispatchers.IO) { checkNewBlocks(null, source) { SocialStore.save(context, it) } })
-                        }
-                        current == null -> {
-                            scanStatus = t(R.string.social_scan_select)
-                            pause(20_000)
-                        }
-                        wantsNew && (current.high < nodeHead || current.authorsHeight < current.high) -> {
-                            scanStatus = t(R.string.social_scan_new_blocks)
-                            val next = withContext(Dispatchers.IO) {
-                                checkNewBlocks(current, source, keepGoing = { scanningFlag.get() || scanNewOnce.get() }) { SocialStore.save(context, it) }
-                            }
-                            if (next.authorsHeight >= next.high) scanNewOnce.set(false)
-                            show(next)
-                        }
-                        // Once, for a scan made before the app read messages: those of the blocks already read.
-                        visible && current.messagesPending && scanningFlag.get() -> {
-                            scanStatus = t(R.string.social_scan_messages)
-                            show(withContext(Dispatchers.IO) { scanOlderMessages(current, source) { SocialStore.save(context, it) } })
-                        }
-                        // Once, beside the history: v12's calls since v7 came, so its ids count from its newest post.
-                        visible && current.v12TailPending && scanningFlag.get() -> {
-                            scanStatus = t(R.string.social_scan_history)
-                            show(withContext(Dispatchers.IO) { readV12Tail(current, source) { SocialStore.save(context, it) } })
-                        }
-                        visible && !current.historyDone && scanningFlag.get() -> {
-                            scanStatus = t(R.string.social_scan_history)
-                            show(withContext(Dispatchers.IO) { scanOlderBlocks(current, source) { SocialStore.save(context, it) } })
-                        }
-                        else -> {
-                            scanNewOnce.set(false)
-                            scanStatus = when {
-                                !scanningFlag.get() -> t(R.string.social_scan_stopped)
-                                else -> t(R.string.social_scan_up_to_date)
-                            }
-                            // A new block comes about every 20 seconds.
-                            pause(20_000)
-                        }
-                    }
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    scanStatus = t(R.string.social_scan_no_answer, "${e.message}")
-                    pause(10_000)
+                    pullsRead = pull
+                    if (wait > 0) pause(wait)
                 }
+            } finally {
+                // The app leaves the screen, and may be stopped there: the scan's last blocks are written.
+                withContext(NonCancellable + Dispatchers.IO) { saver.flush() }
             }
         }
+    }
+
+    /** One step of the scan ([run]), which reads what pull [pull] asked for; how long (ms) to wait before the next one. */
+    private suspend fun step(pull: Int): Long {
+        // On the Node tab, only the new blocks for the notifications; else nothing is asked.
+        if (!visible && !(scanning && notify.isNotEmpty() && cache != null)) {
+            return 60_000
+        }
+        val view = try {
+            withContext(Dispatchers.IO) { readNode(rpc(context)) }
+        } catch (e: IOException) {
+            node = null
+            nodeFailed = true
+            ready = false
+            scanStatus = t(R.string.social_scan_no_answer, "${e.message}")
+            return 10_000
+        }
+        node = view
+        nodeFailed = false
+        // The node's account, at each step: another one after a key import (the node restarts with it).
+        val address = withContext(Dispatchers.IO) { rpc(context).call("dna_getCoinbaseAddr") as String }.lowercase()
+        if (address != myAddress) setAccount(address)
+        ready = !view.syncing && !view.validation
+        if (!ready) {
+            scanStatus = if (view.syncing) t(R.string.social_scan_waiting_sync) else t(R.string.social_scan_paused_validation)
+            return 30_000
+        }
+        // Community moderation's decisions, read on at most once a minute while it is on.
+        moderation.syncIfDue(rpc(context), myAddress)
+        val source = NodeSocialSource(rpc(context))
+        val (nodeHead, headTime) = withContext(Dispatchers.IO) { source.headBlock() }
+        head = nodeHead
+        val current = cache
+        val pulled = pull > pullsRead
+        // A pull with "Scan blocks" off reads to the end; with it on, switching it off still stops the read.
+        val pulledAlone = pulled && !scanningFlag.get()
+        val wantsNew = scanningFlag.get() || scanNewOnce.get() || pulled
+        val startWait = scanStartWait(nodeHead, headTime, System.currentTimeMillis() / 1000)
+        waitsForBlocks = current == null && startWait != null
+        val newBlocks = current != null && wantsNew && (current.high < nodeHead || current.authorsHeight < current.high)
+        // Nothing newer: a pull's read ends here, not with the older blocks a step may read below.
+        if (current != null && !newBlocks) pullsRead = pull
+        when {
+            current == null && wantsNew && startWait != null -> {
+                scanStatus = startWait
+                return 30_000
+            }
+            // The first time, the scan starts at the head: nothing to read yet.
+            current == null && wantsNew -> {
+                scanStatus = t(R.string.social_scan_starting)
+                show(withContext(Dispatchers.IO) { checkNewBlocks(null, source) { saver.offer(it) } })
+            }
+            current == null -> {
+                scanStatus = t(R.string.social_scan_select)
+                return 20_000
+            }
+            newBlocks -> {
+                scanStatus = t(R.string.social_scan_new_blocks)
+                val next = withContext(Dispatchers.IO) {
+                    // Hidden meanwhile, the app reads no further batch.
+                    checkNewBlocks(current, source, keepGoing = { isActive && (scanningFlag.get() || scanNewOnce.get() || pulledAlone) }) { saver.offer(it) }
+                }
+                if (next.authorsHeight >= next.high) scanNewOnce.set(false)
+                show(next)
+            }
+            // Once, for a scan made before the app read messages: those of the blocks already read.
+            visible && current.messagesPending && scanningFlag.get() -> {
+                scanStatus = t(R.string.social_scan_messages)
+                show(withContext(Dispatchers.IO) { scanOlderMessages(current, source) { saver.offer(it) } })
+            }
+            // Once, for the posts read by a build that kept their first media only.
+            visible && current.mediaToRead.isNotEmpty() && scanningFlag.get() -> {
+                scanStatus = t(R.string.social_scan_media)
+                show(withContext(Dispatchers.IO) { readPostMedia(current, source) { saver.offer(it) } })
+            }
+            // Once, beside the history: v12's calls since v7 came, so its ids count from its newest post.
+            visible && current.v12TailPending && scanningFlag.get() -> {
+                scanStatus = t(R.string.social_scan_history)
+                show(withContext(Dispatchers.IO) { readV12Tail(current, source) { saver.offer(it) } })
+            }
+            visible && !current.historyDone && scanningFlag.get() -> {
+                scanStatus = t(R.string.social_scan_history)
+                show(withContext(Dispatchers.IO) { scanOlderBlocks(current, source) { saver.offer(it) } })
+            }
+            else -> {
+                scanNewOnce.set(false)
+                scanStatus = when {
+                    !scanningFlag.get() -> t(R.string.social_scan_stopped)
+                    else -> t(R.string.social_scan_up_to_date)
+                }
+                // A new block comes about every 20 seconds.
+                return 20_000
+            }
+        }
+        return 0
     }
 
 }

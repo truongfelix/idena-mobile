@@ -1,11 +1,10 @@
 package io.github.truongfelix.idenanode
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,8 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,8 +25,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -89,9 +89,10 @@ fun PostHeader(
     val identity = states[call.author]?.among(call.author, LocalVouched.current)
     val styles = addressLinkStyles()
     val palette = statusPalette()
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    // With large fonts the name keeps its line: what stands beside it goes under it.
+    val below = largeFonts()
     if (compact) {
-        // The feed's one line, as Reddit's: avatar, name, state, time, and ⋯ on the right; the name is cut first.
+        // The feed's one line, as Reddit's: avatar, name, state, time, and ⋮ on the right; the name is cut first.
         Row(verticalAlignment = Alignment.CenterVertically) {
           Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             PersonAvatar(call.author, 32.dp, Modifier.clickable { onProfile(call.author) })
@@ -104,26 +105,24 @@ fun PostHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            identity?.let {
-                Text(
-                    "  ·  " + it.status,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette(it.colorKey),
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                )
+            if (!below) {
+                identity?.let { StatusText("  ·  " + it.status, palette(it.colorKey)) }
+                BannedLabel(call.author)
+                TimeText("  ·  " + ago(call.time))
             }
-            BannedLabel(call.author)
-            Text("  ·  " + ago(call.time), style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, softWrap = false)
           }
           PostMenuButton(call)
+        }
+        if (below) Row(Modifier.padding(start = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            identity?.let { StatusText(it.status + "  ·  ", palette(it.colorKey)) }
+            TimeText(ago(call.time))
+            BannedLabel(call.author)
         }
         return
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         PersonAvatar(call.author, avatar, Modifier.clickable { onProfile(call.author) })
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             // The time stays at the top right; the name is cut first.
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -138,7 +137,7 @@ fun PostHeader(
                     // A tag: the names are blue too.
                     if (op) Text(
                         "OP",
-                        Modifier.padding(start = 6.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+                        Modifier.padding(start = 8.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimary,
                         fontWeight = FontWeight.Bold,
@@ -147,7 +146,7 @@ fun PostHeader(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(ago(call.time), style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, softWrap = false)
+                if (!below) TimeText(ago(call.time))
                 PostMenuButton(call)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -162,11 +161,22 @@ fun PostHeader(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (below) TimeText((if (identity != null) "  ·  " else "") + ago(call.time))
                 BannedLabel(call.author)
             }
         }
     }
 }
+
+/** The state of a post's author, in the state's color. */
+@Composable
+private fun StatusText(text: String, color: Color) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+
+/** How long ago a post was written. */
+@Composable
+private fun TimeText(text: String) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
 
 /**
  * A post of the feed: its start and its actions ([ActionBar]); a tap on the text or on the answers opens the thread, a tap
@@ -189,14 +199,14 @@ fun PostCard(
     // Deleted by its author, or hidden by Community moderation, with answers under it: one line and the answers'
     // count, no author or actions.
     if (post.deleted || LocalModeration.current?.isPlaceholder(post) == true) {
-        Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 10.dp)) {
+        Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 12.dp)) {
             PlaceholderLine(post)
-            Text("💬 ${replyCount(post)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            QuietText(tp(R.plurals.social_thread_answers, replyCount(post), replyCount(post)), style = MaterialTheme.typography.bodySmall)
         }
         return
     }
     // Flat, as Reddit's feed: the list draws a thin line between posts.
-    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PostHeader(post.call, states, onProfile, compact = true)
             if (topic != null) TopicTag(topic)
@@ -212,27 +222,23 @@ enum class TopicShown { AsTag, Not }
 /** The lines of a post's text in the feed; the thread shows all of it. */
 const val FEED_TEXT_LINES = 8
 
-/** A small outlined button (lower than Material's chips), its text on one line. */
+/** A secondary button, with an [icon] before its text when given; a long text takes two lines. */
 @Composable
-fun Pill(text: String, enabled: Boolean, description: String? = null, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(50)
-    Box(
-        Modifier
-            .clip(shape)
-            .border(1.dp, colors.outlineVariant, shape)
-            .clickable(enabled = enabled, onClick = onClick)
-            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+fun Pill(text: String, enabled: Boolean, description: String? = null, icon: ImageVector? = null, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick, if (description != null) Modifier.semantics { contentDescription = description } else Modifier, enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.45f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        icon?.let { Icon(it, contentDescription = null, Modifier.padding(end = 8.dp).size(20.dp)) }
+        Text(text)
     }
 }
 
 /** Who liked and who tipped [post], newest first, as idena.social's likes and tips lists; a tap on a line opens the profile. */
 @Composable
 fun WhoDialog(post: SocialPost, states: Map<String, AuthorIdentity>, onProfile: (String) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    AppDialog(
+        scrolls = false,
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.social_who_title)) },
         text = {
@@ -266,9 +272,9 @@ fun WhoDialog(post: SocialPost, states: Map<String, AuthorIdentity>, onProfile: 
 private fun WhoRow(address: String, identity: AuthorIdentity?, time: String, amount: String?, onProfile: (String) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val palette = statusPalette()
-    Row(Modifier.fillMaxWidth().clickable { onProfile(address) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable { onProfile(address) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         PersonAvatar(address, 32.dp)
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 displayName(address, LocalNames.current),

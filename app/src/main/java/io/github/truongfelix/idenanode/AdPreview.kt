@@ -8,11 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,7 +44,7 @@ fun AdPreviewDialog(ad: MyAd, onClose: () -> Unit) {
     }
     val shown = content
     if (shown == null) {
-        AlertDialog(onDismissRequest = onClose, confirmButton = {}, text = { CircularProgressIndicator() })
+        AppDialog(onDismissRequest = onClose, confirmButton = {}, text = { BusyLine() })
     } else {
         AdContentPreview(shown, onClose)
     }
@@ -58,18 +54,18 @@ fun AdPreviewDialog(ad: MyAd, onClose: () -> Unit) {
 @Composable
 fun AdContentPreview(content: AdContent, onClose: () -> Unit) {
     val small = MaterialTheme.typography.bodySmall
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onClose,
         title = { Text(t(R.string.ads_preview)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.ads_preview_in_banner), style = small)
                 Surface(
                     Modifier.fillMaxWidth().height(AD_BANNER_HEIGHT).clip(RoundedCornerShape(12.dp)),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                 ) {
                     Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AdImage(content.thumb, maxSide = 160, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)))
+                        AdImage(content.thumb, maxSide = 160, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
                         BannerText(content.title.ifBlank { t(R.string.ads_field_title) }, content.desc.ifBlank { t(R.string.ads_field_description) }, Modifier.weight(1f))
                         Label(t(R.string.ads_label_ad))
                     }

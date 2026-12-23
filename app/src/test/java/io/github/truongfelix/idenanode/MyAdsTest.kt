@@ -72,9 +72,16 @@ class MyAdsTest {
         assertEquals("In review · too few votes: prolong it on its page", stage(voting = voting(VotingState.CAN_BE_PROLONGED)).text)
         assertEquals(AdStage(AdStageKind.Approved, "Approved: ready to show"), stage(review = AdReview(over = true, approved = true)))
         assertEquals(AdStageKind.Rejected, stage(review = AdReview(over = true, approved = false)).kind)
+        // Over without a winner (the contract then stores no result), or terminated with nothing left: no more in review.
+        val undecided = AdStage(AdStageKind.Rejected, "The review ended without a decision")
+        assertEquals(undecided, stage(voting = voting(VotingState.ARCHIVE)))
+        assertEquals(undecided, stage(voting = voting(VotingState.TERMINATED)))
+        assertEquals(undecided, adStage("0xc0", null, null, false, BigDecimal.ZERO, now, gone = true))
+        // A result the review could not be read for is not "without a decision".
+        assertEquals(AdStageKind.InReview, stage(voting = voting(VotingState.ARCHIVE, "result" to 0)).kind)
         // A review still running is no verdict.
         assertEquals(AdStageKind.InReview, stage(review = AdReview(over = false, approved = false)).kind)
-        assertEquals(AdStage(AdStageKind.Showing, "Showing · 120 iDNA burnt in 24 h"), stage(inProfile = true, burnt = "120"))
+        assertEquals(AdStage(AdStageKind.Showing, "Showing · 120 iDNA burned in 24 h"), stage(inProfile = true, burnt = "120"))
         assertEquals(AdStageKind.NotShowing, stage(inProfile = true).kind)
     }
 
@@ -141,7 +148,7 @@ class MyAdsTest {
         // Another audience is another entry.
         assertEquals(listOf(a), withoutProfileEntry(listOf(a), a.copy(target = "")))
         assertEquals(
-            "Take “Fresh bread” out of your profile? No app shows it any more; the iDNA already burnt for it stays burnt." +
+            "Take “Fresh bread” out of your profile? No app shows it any more; the iDNA already burned for it stays burned." +
                 "\n\nFees: about 0.29 iDNA.",
             removeConfirmText("Fresh bread", BigDecimal("0.2835")),
         )
@@ -166,9 +173,9 @@ class MyAdsTest {
         assertTrue(reviewConfirmText("Fresh bread", costs, BigDecimal(6240), short).contains("secret voting of 5 min, then the votes are counted for 33 min."))
         assertEquals(
             "Show “Fresh bread” for 24 h to its audience (French · Android · age 5+)? It burns 100 iDNA: the coins are " +
-                "destroyed. The ad then ranks against the other ads by the iDNA burnt for it over the last 24 h; burn again to " +
-                "keep it shown.\n\nFirst your profile gets the ad and its audience (stored on IPFS, then a profile change), as the " +
-                "desktop's campaigns.\n\nFees: about 0.52 iDNA.",
+                "destroyed. The ad then ranks against the other ads by the iDNA burned for it over the last 24 h; burn again to " +
+                "keep it shown.\n\nFirst the ad and its audience are added to your profile: stored on IPFS, then a " +
+                "profile change.\n\nFees: about 0.52 iDNA.",
             showConfirmText("Fresh bread", AdTarget("fr", 5, "android"), BigDecimal(100), true, BigDecimal("0.511")),
         )
         assertTrue(showConfirmText("Fresh bread", AdTarget(), BigDecimal(1), false, BigDecimal.ONE).startsWith("Show “Fresh bread” for 24 h to anyone?"))

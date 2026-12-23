@@ -1,36 +1,34 @@
 package io.github.truongfelix.idenanode
 
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.Icons
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.graphics.SolidColor
 
 /** The feed's search bar, a rounded bar: texts of the posts read, contact names, or a pasted address; [trailing] at its end. */
 @Composable
@@ -43,13 +41,13 @@ fun SearchField(model: SocialModel, trailing: @Composable () -> Unit) {
             // The results show in the feed's list.
             model.showFeedList()
         },
-        modifier = Modifier.fillMaxWidth().height(40.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxSize().background(colors.surfaceContainerHighest, RoundedCornerShape(20.dp)).padding(start = 12.dp),
+                Modifier.fillMaxSize().background(colors.surfaceContainerHighest, RoundedCornerShape(24.dp)).padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Filled.Search, contentDescription = null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
@@ -59,7 +57,7 @@ fun SearchField(model: SocialModel, trailing: @Composable () -> Unit) {
                     field()
                 }
                 if (model.searchQuery.isNotEmpty()) {
-                    TextButton(onClick = { model.searchQuery = "" }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("✕") }
+                    IconButton(onClick = { model.searchQuery = "" }) { Icon(Icons.Filled.Close, contentDescription = t(R.string.socialb_clear), Modifier.size(20.dp), tint = colors.onSurfaceVariant) }
                 }
                 trailing()
             }
@@ -91,11 +89,11 @@ fun HitCard(
     onWho: (SocialPost) -> Unit,
 ) {
     when (hit) {
-        is SearchHit.Address -> Card(Modifier.fillMaxWidth().clickable { onProfile(hit.address) }) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        is SearchHit.Address -> AppCard(Modifier.fillMaxWidth(), onClick = { onProfile(hit.address) }) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 PersonAvatar(hit.address, 40.dp)
                 Spacer(Modifier.width(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(t(R.string.social_search_open_profile, displayName(hit.address, LocalNames.current)), style = MaterialTheme.typography.titleSmall)
                     Text(shortAddress(hit.address), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 }

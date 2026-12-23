@@ -1,20 +1,14 @@
 package io.github.truongfelix.idenanode
 
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -28,13 +22,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the Router port row of the advanced settings knows. */
 sealed interface RouterPortState {
@@ -66,11 +60,11 @@ sealed interface RouterPortState {
 
 /**
  * Runs the Router port row in the app's process: reads the forwarding of the node's port on a router found
- * before, else asks the node process to look for the router ([RouterSearch]: up to ~16 min, on the Node tab when
+ * before, else asks the node process to look for the router ([RouterSearch]: up to ~16 min, on the Node page when
  * none was looked for in the last hours, and on request) and follows that search; opens or closes the forwarding
  * at the user's request. The node process keeps the opening afterwards ([RouterPortUpkeep]).
  */
-/** How long after a search the Node tab starts another by itself; "Search again" starts one at any time. */
+/** How long after a search the Node page starts another by itself; "Search again" starts one at any time. */
 const val SEARCH_AGAIN_MS = 6 * 3_600_000L
 
 class RouterPortModel(private val context: Context) {
@@ -263,15 +257,10 @@ fun RouterPortRow(model: RouterPortModel, syncEnabled: Boolean, validation: Inst
     val state = model.state
     if (state == RouterPortState.Hidden) return
 
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(ROUTER_PORT_TITLE, style = MaterialTheme.typography.bodyMedium)
-            Icon(
-                Icons.Outlined.Info,
-                contentDescription = t(R.string.node_about_setting, ROUTER_PORT_TITLE),
-                Modifier.clickable { showInfo = true }.padding(6.dp).size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            InfoButton(t(R.string.node_about_setting, ROUTER_PORT_TITLE)) { showInfo = true }
         }
         val small = MaterialTheme.typography.bodySmall
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -281,21 +270,21 @@ fun RouterPortRow(model: RouterPortModel, syncEnabled: Boolean, validation: Inst
                 val minutes = (System.currentTimeMillis() - state.startedMs) / 60_000
                 Text(routerSearchingText(state.heard, minutes), style = small, color = muted)
             }
-            is RouterPortState.NotFound -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(routerNotFoundText(state.heard), style = small, color = muted, modifier = Modifier.weight(1f))
-                TextButton(onClick = { model.searchAgain() }) { Text(t(R.string.router_search_again)) }
+            is RouterPortState.NotFound -> {
+                Text(routerNotFoundText(state.heard), style = small, color = muted)
+                LinkButton(t(R.string.router_search_again), Modifier.align(Alignment.End)) { model.searchAgain() }
             }
-            is RouterPortState.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t(R.string.router_failed, state.message), style = small, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-                TextButton(onClick = { scope.launch { model.refresh(syncEnabled, search = true) } }) { Text(t(R.string.common_try_again)) }
+            is RouterPortState.Failed -> {
+                Text(t(R.string.router_failed, state.message), style = small, color = MaterialTheme.colorScheme.error)
+                LinkButton(t(R.string.common_try_again), Modifier.align(Alignment.End)) { scope.launch { model.refresh(syncEnabled, search = true) } }
             }
             is RouterPortState.Found -> {
                 val view = routerPortView(state, Instant.now())
                 Text(view.text, style = small, color = muted)
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    view.usePort?.let { port -> TextButton(onClick = { onUsePort(port) }) { Text(t(R.string.router_use_port, port)) } }
-                    if (view.canOpen) TextButton(enabled = !model.busy, onClick = { choose = true }) { Text(t(R.string.router_open_ellipsis)) }
-                    if (view.canClose) TextButton(enabled = !model.busy, onClick = { confirmClose = true }) { Text(t(R.string.common_close)) }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.End)) {
+                    view.usePort?.let { port -> LinkButton(t(R.string.router_use_port, port)) { onUsePort(port) } }
+                    if (view.canOpen) LinkButton(t(R.string.router_open_ellipsis), enabled = !model.busy) { choose = true }
+                    if (view.canClose) LinkButton(t(R.string.common_close), enabled = !model.busy) { confirmClose = true }
                 }
                 if (choose) {
                     OpenDialog(state.gateway.name, validation, onDismiss = { choose = false }) { end ->
@@ -304,14 +293,14 @@ fun RouterPortRow(model: RouterPortModel, syncEnabled: Boolean, validation: Inst
                     }
                 }
                 if (confirmClose) {
-                    AlertDialog(
+                    AppDialog(
                         onDismissRequest = { confirmClose = false },
                         title = { Text(t(R.string.router_close_question)) },
                         text = {
                             Text(t(R.string.router_close_text))
                         },
                         confirmButton = {
-                            TextButton(onClick = { confirmClose = false; scope.launch { model.close(state) } }) { Text(t(R.string.router_close_port)) }
+                            TextButton(onClick = { confirmClose = false; scope.launch { model.close(state) } }, colors = dangerText()) { Text(t(R.string.router_close_port)) }
                         },
                         dismissButton = { TextButton(onClick = { confirmClose = false }) { Text(t(R.string.common_cancel)) } },
                     )
@@ -320,11 +309,11 @@ fun RouterPortRow(model: RouterPortModel, syncEnabled: Boolean, validation: Inst
         }
     }
     if (showInfo) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showInfo = false },
             title = { Text(ROUTER_PORT_TITLE) },
             text = { Text(routerPortInfo((state as? RouterPortState.Found)?.port ?: DEFAULT_NODE_PORT)) },
-            confirmButton = { TextButton(onClick = { showInfo = false }) { Text(t(R.string.common_ok)) } },
+            confirmButton = { TextButton(onClick = { showInfo = false }) { Text(t(R.string.common_close)) } },
         )
     }
 }
@@ -334,7 +323,7 @@ fun RouterPortRow(model: RouterPortModel, syncEnabled: Boolean, validation: Inst
 private fun OpenDialog(routerName: String, validation: Instant?, onDismiss: () -> Unit, onOpen: (Instant) -> Unit) {
     val now = Instant.now()
     var chosen by remember { mutableStateOf(PortDuration.H6) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.router_open_question, routerName)) },
         text = {

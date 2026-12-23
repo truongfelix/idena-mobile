@@ -49,6 +49,48 @@ class ValidationRemindersTest {
     }
 
     @Test
+    fun aReminderThatCouldNotBeNotedDoesNotRingForEver() {
+        val now = before(20)
+        assertEquals(now + Duration.ofMinutes(5), alarmAfterRun(now, now))
+        assertEquals("a later one keeps its time", before(1), alarmAfterRun(now, before(1)))
+        // The file was not written: what this process remembers silences the reminder and gives the next one.
+        val day = ReminderTold(start, ReminderStep.Day)
+        val old = ReminderTold(start - Duration.ofDays(21), ReminderStep.Soon)
+        assertEquals(day, laterTold(day, old))
+        assertEquals(day, laterTold(old, day))
+        assertEquals(ReminderTold(start, ReminderStep.Hour), laterTold(day, ReminderTold(start, ReminderStep.Hour)))
+        assertEquals(day, laterTold(null, day))
+        assertNull(laterTold(null, null))
+        assertEquals(before(1), nextReminderAt(now, plan, laterTold(day, old)))
+    }
+
+    @Test
+    fun anUnknownNextDateIsSaidOnceSomeDaysAfterWithSyncOff() {
+        val due = start + Duration.ofDays(3)
+        assertTrue(!nextUnknownDue(due.minusSeconds(1), plan, null, syncOn = false))
+        assertTrue(nextUnknownDue(due, plan, null, syncOn = false))
+        assertTrue("the node will read it", !nextUnknownDue(due, plan, null, syncOn = true))
+        assertTrue("a full storage keeps it from reading it", nextUnknownDue(due, plan, null, syncOn = true, storageFull = true))
+        assertTrue("said", !nextUnknownDue(due + Duration.ofDays(9), plan, start, syncOn = false))
+        assertTrue("said after another validation", nextUnknownDue(due, plan, start - Duration.ofDays(21), syncOn = false))
+        assertTrue(!nextUnknownDue(due, plan.copy(identityState = "Killed"), null, syncOn = false))
+
+        assertEquals(due, nextUnknownAt(start, plan, null))
+        assertEquals("never at once: an alarm must not ring for ever", due + Duration.ofDays(1), nextUnknownAt(due, plan, null))
+        assertNull(nextUnknownAt(due, plan, start))
+        assertNull(nextUnknownAt(start, plan.copy(identityState = "Invite"), null))
+    }
+
+    @Test
+    fun aNodeStartedOnlyToBeRefusedIsKeptOffByTheStorage() {
+        assertTrue(keptOffByStorage(syncOn = true, room = false, runs = false, started = false))
+        assertTrue("its process ends in a moment", keptOffByStorage(syncOn = true, room = false, runs = true, started = true))
+        assertTrue("a node that runs goes on", !keptOffByStorage(syncOn = true, room = false, runs = true, started = false))
+        assertTrue(!keptOffByStorage(syncOn = true, room = true, runs = false, started = true))
+        assertTrue(!keptOffByStorage(syncOn = false, room = false, runs = false, started = false))
+    }
+
+    @Test
     fun onlyAnIdentityThatCanTakePartIsReminded() {
         for (state in listOf("Undefined", "Invite", "Killed", "")) {
             assertNull(state, dueReminder(before(1), plan.copy(identityState = state), null))
@@ -64,6 +106,9 @@ class ValidationRemindersTest {
         val missing = plan.copy(madeFlips = 1)
         val text = reminderText(ReminderStep.Hour, missing, ReminderNode.Off, "10 Jan")
         assertTrue(text, "2 flips are missing" in text && "does not answer" in text)
+        val starting = reminderText(ReminderStep.Hour, plan, ReminderNode.Starting, "10 Jan")
+        assertTrue(starting, "is starting" in starting && "does not answer" !in starting)
+        assertTrue("storage is full" in reminderText(ReminderStep.Hour, plan, ReminderNode.StorageFull, "10 Jan"))
         assertTrue("still syncing" in reminderText(ReminderStep.Soon, plan, ReminderNode.Syncing, "10 Jan"))
         assertEquals("more flips than required", 0, plan.copy(madeFlips = 5).missingFlips)
     }

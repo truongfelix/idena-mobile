@@ -23,13 +23,15 @@ fun isAddress(text: String): Boolean = ADDRESS.matches(text.trim())
  * An iDNA amount typed by the user: positive, at most 18 decimals (the coin's smallest unit), a comma
  * accepted as the decimal separator; null otherwise.
  */
-fun parseIdna(text: String): BigDecimal? {
+fun parseIdna(text: String): BigDecimal? = parseIdnaOrZero(text)?.takeIf { it.signum() > 0 }
+
+/** As [parseIdna], for an amount that may be zero (no payment, no rewards fund, no fee). */
+fun parseIdnaOrZero(text: String): BigDecimal? {
     val normalized = text.trim().replace(',', '.')
     // Digits with an optional decimal part only: no sign, no exponent ("1e3").
     if (!PLAIN_DECIMAL.matches(normalized)) return null
     val amount = normalized.toBigDecimalOrNull() ?: return null
-    if (amount.signum() <= 0 || amount.stripTrailingZeros().scale() > 18) return null
-    return amount
+    return amount.takeIf { it.stripTrailingZeros().scale() <= 18 }
 }
 
 /**

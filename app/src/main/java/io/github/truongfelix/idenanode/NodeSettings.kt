@@ -4,6 +4,8 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.net.ConnectException
 import java.security.SecureRandom
 
 /**
@@ -23,8 +25,42 @@ object NodeSettings {
     /** The last error of a node start, written by the node process for the screen. */
     fun startErrorFile(context: Context): File = File(nodeDir(context), "start_error.txt")
 
-    /** When the service last started the node (milliseconds since 1970), written by the service. */
+    /** The node could not start for lack of storage: kept for the screen, and sync stays on, for the next tries. */
+    fun startRefused(context: Context, error: String) {
+        runCatching { startErrorFile(context).writeText(error) }
+    }
+
+    /**
+     * The node could not start for [error]: kept for the screen, and sync off. Without room to write it, the switch's
+     * own file, empty, becomes the error's: it says that the storage is full ([startError]).
+     */
+    fun startFailed(context: Context, error: String) = startFailed(startErrorFile(context), syncEnabledFile(context), error)
+
+    internal fun startFailed(errorFile: File, syncFile: File, error: String) {
+        runCatching { errorFile.writeText(error) }.onFailure {
+            if (!errorFile.exists()) syncFile.renameTo(errorFile)
+        }
+        syncFile.delete()
+    }
+
+    /** Why the last start failed ([startFailed], [startRefused]); null when it did not. */
+    fun startError(context: Context): String? {
+        val error = read(startErrorFile(context))
+        val syncOn = isSyncEnabled(context)
+        return when {
+            // No room to write the error, or even its file.
+            error?.isBlank() == true || error == null && syncOn && NodeService.storageRefuses(context) -> startErrorText(STORAGE_FULL, syncOn)
+            else -> error
+        }
+    }
+
+    /** When the service last started the node (milliseconds since 1970), or was asked to ([markStarting]). */
     fun startedAtFile(context: Context): File = File(nodeDir(context), "started_at")
+
+    /** Counts the node's start from now: until its first answer it is starting, not a node that stopped answering. */
+    fun markStarting(context: Context) {
+        runCatching { startedAtFile(context).writeText(System.currentTimeMillis().toString()) }
+    }
 
     /** How long ago the service started the node; null when unknown. */
     fun runningForMs(context: Context): Long? =
@@ -52,20 +88,44 @@ object NodeSettings {
         NodeDatabase.Ipfs -> "ipfs_"
     }
 
-    /** A random key for the node RPC, created once. Other apps can reach loopback ports too. */
-    @Synchronized
-    fun apiKey(context: Context): String {
-        val file = apiKeyFile(context)
-        if (file.exists()) return file.readText().trim()
-        val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val key = bytes.joinToString("") { "%02x".format(it) }
-        writeAtomically(file, key)
-        return key
+    /**
+     * The key of the running node's RPC, for [NodeRpc]: only while sync is on, the node's process is not known to be gone
+     * and its RPC is open ([setApiKey]); else a call fails as to a port nothing listens on, and sends nothing.
+     */
+    fun apiKey(context: Context): RpcKey {
+        val app = context.applicationContext
+        return RpcKey {
+            val key = if (isSyncEnabled(app)) read(apiKeyFile(app))?.let(::parseApiKey) else null
+            if (key == null || NodeService.processGone(app)) throw ConnectException(t(R.string.status_no_answer))
+            key
+        }
+    }
+
+    /** A new random key for one start of the node. */
+    internal fun newApiKey(): String =
+        ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    /** The key a key file's [text] holds; null for a blank or damaged file. */
+    internal fun parseApiKey(text: String): String? = text.trim().takeIf { it.matches(Regex("[0-9a-f]{32}")) }
+
+    /** Gives the app the key of this start, once the node's RPC is open with it. Written by the node's process only. */
+    fun setApiKey(context: Context, key: String) = writeAtomically(apiKeyFile(context), key)
+
+    /** Whether the app was given [key], or any key when null: a node whose RPC is open gave its own. */
+    fun hasApiKey(context: Context, key: String? = null): Boolean =
+        read(apiKeyFile(context))?.let(::parseApiKey).let { it != null && (key == null || it == key) }
+
+    /** Forgets the key of the start before: it opens nothing any more. */
+    fun clearApiKey(context: Context) {
+        apiKeyFile(context).delete()
     }
 
     private fun writeAtomically(file: File, text: String) {
         val tmp = File(file.path + ".tmp")
-        tmp.writeText(text)
+        FileOutputStream(tmp).use {
+            it.write(text.toByteArray())
+            it.fd.sync()
+        }
         tmp.renameTo(file)
     }
 
@@ -76,6 +136,55 @@ object NodeSettings {
     /** Kept beside [answersSentFile] when the node refused the answers as sent before ([isSentBefore]). */
     fun answersSentBeforeFile(context: Context, epoch: Int, short: Boolean): File =
         File(nodeDir(context), "answers_sent_before_${epoch}_${if (short) "short" else "long"}")
+
+    // The sessions the node took the answers of since the app opened: known even when the phone has no room for their files.
+    private val sentNow = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Whether the answers of a session of [epoch] reached the node from this phone ([markAnswersSent]). */
+    fun answersSent(context: Context, epoch: Int, short: Boolean): Boolean =
+        answersSentFile(context, epoch, short).let { it.name in sentNow || it.exists() }
+
+    /**
+     * Notes that the node has the answers; [before]: it refused them as sent before; [blank]: these were blank
+     * ([blankWasSent]). A full storage does not stop the session.
+     */
+    fun markAnswersSent(context: Context, epoch: Int, short: Boolean, before: Boolean, blank: Boolean = false) {
+        // First: the end screen may open as soon as the answers are noted as sent.
+        if (blank) blankSentFile(context, epoch, short).let { blankNow += it.name; runCatching { it.createNewFile() } }
+        val file = answersSentFile(context, epoch, short)
+        sentNow += file.name
+        runCatching { file.createNewFile() }
+        if (before) runCatching { answersSentBeforeFile(context, epoch, short).createNewFile() }
+    }
+
+    /** Whether a session of [epoch] was not sent because nobody answered it ([holdsBack]); [answersSent] wins over it. */
+    fun leftBlank(context: Context, epoch: Int, short: Boolean): Boolean =
+        leftBlankFile(context, epoch, short).let { it.name in blankNow || it.exists() }
+
+    /** Notes that nobody answered the session when its time was up, or, no longer [blank], that it was answered since. */
+    fun markLeftBlank(context: Context, epoch: Int, short: Boolean, blank: Boolean) {
+        val file = leftBlankFile(context, epoch, short)
+        if (blank) blankNow += file.name else blankNow -= file.name
+        runCatching { if (blank) file.createNewFile() else file.delete() }
+    }
+
+    /** Whether the answers of a session of [epoch] went blank: nobody answered it, and they were sent all the same. */
+    fun blankSent(context: Context, epoch: Int, short: Boolean): Boolean =
+        blankSentFile(context, epoch, short).let { it.name in blankNow || it.exists() }
+
+    /**
+     * Written when the node took the short answers only after the session's end ([takenLate]). Without room for it the
+     * screens say "sent", as they did.
+     */
+    fun shortSentLateFile(context: Context, epoch: Int): File = File(nodeDir(context), "answers_sent_late_${epoch}_short")
+
+    private val blankNow = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private fun leftBlankFile(context: Context, epoch: Int, short: Boolean): File =
+        File(nodeDir(context), "answers_blank_${epoch}_${if (short) "short" else "long"}")
+
+    private fun blankSentFile(context: Context, epoch: Int, short: Boolean): File =
+        File(nodeDir(context), "answers_sent_blank_${epoch}_${if (short) "short" else "long"}")
 
     /** Written once the long session's notice of [answersSentBeforeFile] (short) was dismissed: said once. */
     fun sentBeforeNoticeSeenFile(context: Context, epoch: Int): File =
@@ -156,16 +265,13 @@ object NodeSettings {
     }
 
     /**
-     * The node configuration, applied over the mobile defaults: RPC on loopback with the app's key and
+     * The node configuration, applied over the mobile defaults: RPC on loopback with [apiKey], this start's, and
      * no browser access (no CORS), and no IPFS "server" profile, whose address filters block peers on
      * the home network. The IPFS port stays fixed: otherwise the node moves to the next port after two
      * minutes without IPFS peers (a Wi-Fi outage), and a port opened for it on the router no longer
      * matches. The write buffers of the chain and IPFS databases, the peer level, the IPFS connection
      * limit and the direct peers are the user's choice ([NodeOptions]).
      */
-    fun nodeConfig(context: Context, options: NodeOptions = options(context)): String = nodeConfig(apiKey(context), options)
-
-    /** [nodeConfig] from its parts. */
     internal fun nodeConfig(apiKey: String, options: NodeOptions): String {
         val level = options.peerLevel
         val limit = options.ipfsConnections.atLeastFor(level)
@@ -200,7 +306,7 @@ object NodeSettings {
     }
 }
 
-/** The settings the node takes at its start, in the Node card's Advanced settings. */
+/** The settings the node takes at its start, on the node's Advanced settings page. */
 data class NodeOptions(
     val writeBuffers: Map<NodeDatabase, WriteBuffer> = NodeDatabase.entries.associateWith { WriteBuffer.DEFAULT },
     val peerLevel: PeerLevel = PeerLevel.DEFAULT,

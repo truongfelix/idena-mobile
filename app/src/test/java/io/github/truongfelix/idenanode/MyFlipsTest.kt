@@ -66,4 +66,10 @@ class MyFlipsTest {
         assertEquals(listOf("bafkreia", "bafkreib"), identityFlips(JSONObject().put("flips", JSONArray(listOf("bafkreia", "bafkreib")))))
         assertEquals(emptyList<String>(), identityFlips(JSONObject().put("flips", JSONObject.NULL)))
     }
+
+    @Test
+    fun aMadeFlipKeepsItsAccount() {
+        val made = MadeFlip(cid, "0xtx", 2, listOf(5, 9), listOf(2, 0, 3, 1), 230, 1_000, address = "0xaa")
+        assertEquals(made, MadeFlip.fromJson(made.toJson()))
+    }
 }

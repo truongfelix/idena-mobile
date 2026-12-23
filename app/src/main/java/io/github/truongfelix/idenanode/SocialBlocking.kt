@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,7 +16,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -28,8 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -43,7 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /*
- * Blocking or muting an account (⋮ on its profile, ⋯ on its posts), hiding a post, blocking a topic (⋯, or its page),
+ * Blocking or muting an account (⋮ on its profile, ⋮ on its posts), hiding a post, blocking a topic (⋮, or its page),
  * and the hidden words: the lists of Social settings, each entry undone there. What they hide: [visibleFeed],
  * [Hiding.leavesFeeds].
  */
@@ -116,11 +116,11 @@ private fun BlockDialog(person: Person, onBlock: (Person) -> Unit, onDismiss: ()
         onDismiss()
         onBlock(person.copy(blocked = true))
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.socialb_block_ask, name)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(t(R.string.socialb_block_note))
                 if (giver) Text(t(R.string.socialb_block_trust_note, name))
             }
@@ -130,22 +130,21 @@ private fun BlockDialog(person: Person, onBlock: (Person) -> Unit, onDismiss: ()
                 TextButton(onClick = {
                     block()
                     access.onCall(t(R.string.profile_untrust_what), t(R.string.profile_untrust_detail), ProfileCalls.untrust(person.address))
-                }, enabled = access.canAct) { Text(t(R.string.socialb_block_and_untrust)) }
+                }, enabled = access.canAct, colors = dangerText()) { Text(t(R.string.socialb_block_and_untrust)) }
             } else {
-                TextButton(onClick = block) { Text(t(R.string.socialb_block)) }
+                TextButton(onClick = block, colors = dangerText()) { Text(t(R.string.socialb_block)) }
             }
         },
         dismissButton = {
-            Row {
-                TextButton(onClick = onDismiss) { Text(t(R.string.common_cancel)) }
-                if (giver) TextButton(onClick = block) { Text(t(R.string.socialb_block_only)) }
-            }
+            // Each on its own line when they do not fit ([AppDialog]).
+            TextButton(onClick = onDismiss) { Text(t(R.string.common_cancel)) }
+            if (giver) TextButton(onClick = block, colors = dangerText()) { Text(t(R.string.socialb_block_only)) }
         },
     )
 }
 
 /**
- * What ⋯ of a post, reply or comment of another can do: hide it, block its author, block its topic; of one's own v7
+ * What ⋮ of a post, reply or comment of another can do: hide it, block its author, block its topic; of one's own v7
  * post: delete it ([onDelete], its id; while [canAct]).
  */
 class PostMenu(
@@ -158,11 +157,11 @@ class PostMenu(
     val onDelete: (Long) -> Unit = {},
 )
 
-/** The post menu of the Social tab; none: no ⋯ (as in the editor). */
+/** The post menu of the Social tab; none: no ⋮ (as in the editor). */
 val LocalPostMenu = staticCompositionLocalOf<PostMenu?> { null }
 
 /**
- * ⋯ at the top right of [call] (a post, reply or comment, not one's own): Hide (or Show again), Mute (or Unmute) its
+ * ⋮ at the top right of [call] (a post, reply or comment, not one's own): Hide (or Show again), Mute (or Unmute) its
  * author, Block its author (asked first), Block its topic. On one's own v7 post: Delete post… ([OwnPostMenuButton]).
  */
 @Composable
@@ -178,9 +177,7 @@ fun PostMenuButton(call: PostCall) {
     val hidden = call.hash.lowercase() in LocalHiding.current.hiding.posts
     val name = displayName(call.author, LocalNames.current)
     Box {
-        IconButton(onClick = { open = true }, Modifier.size(28.dp)) {
-            Icon(Icons.Filled.MoreVert, contentDescription = t(R.string.common_more), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        SmallIconButton(Icons.Filled.MoreVert, t(R.string.common_more), MaterialTheme.colorScheme.onSurfaceVariant, size = 28.dp, iconSize = 18.dp) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(if (hidden) t(R.string.socialb_show_again) else t(R.string.socialb_hide)) }, onClick = {
                 open = false
@@ -213,7 +210,7 @@ fun PostMenuButton(call: PostCall) {
 }
 
 /**
- * ⋯ on one's own post, reply or comment of contract v7: Delete post…, its fee and what deleting means (copies stay on
+ * ⋮ on one's own post, reply or comment of contract v7: Delete post…, its fee and what deleting means (copies stay on
  * the chain) shown before anything is sent. None on an older contract's (read only) or a deleted one.
  */
 @Composable
@@ -221,9 +218,7 @@ private fun OwnPostMenuButton(call: PostCall, menu: PostMenu) {
     if (!call.isV17 || call.deleted) return
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, Modifier.size(28.dp)) {
-            Icon(Icons.Filled.MoreVert, contentDescription = t(R.string.common_more), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        SmallIconButton(Icons.Filled.MoreVert, t(R.string.common_more), MaterialTheme.colorScheme.onSurfaceVariant, size = 28.dp, iconSize = 18.dp) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(t(R.string.social_delete_item)) }, enabled = menu.canAct, onClick = {
                 open = false
@@ -237,8 +232,7 @@ private fun OwnPostMenuButton(call: PostCall, menu: PostMenu) {
 @Composable
 fun BlockedView(model: SocialModel, modifier: Modifier = Modifier) {
     val blocked = sortedPeople(model.people).filter { it.blocked }
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text(t(R.string.socialb_blocked_accounts), style = MaterialTheme.typography.titleLarge) }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             Text(
                 t(R.string.socialb_blocked_accounts_note),
@@ -246,12 +240,12 @@ fun BlockedView(model: SocialModel, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (blocked.isEmpty()) item { Text(t(R.string.socialb_nobody_blocked), style = MaterialTheme.typography.bodyMedium) }
+        if (blocked.isEmpty()) item { EmptyNote(t(R.string.socialb_nobody_blocked)) }
         items(blocked, key = { it.address }) { person ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     person.name.ifEmpty { shortAddress(person.address) },
-                    Modifier.weight(1f).clickable { model.openProfile(person.address) }.padding(vertical = 10.dp),
+                    Modifier.weight(1f).clickable { model.openProfile(person.address) }.padding(vertical = 12.dp),
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -273,12 +267,10 @@ fun HiddenWordsView(model: SocialModel, modifier: Modifier = Modifier) {
         if (word != null && !full && words.none { matchForm(it) == matchForm(word) }) model.hidden.changeWords(model.hidden.words + word)
         text = ""
     }
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text(t(R.string.socialb_hidden_words), style = MaterialTheme.typography.titleLarge) }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
-            Text(
-                t(R.string.socialb_hidden_words_note),
-                style = MaterialTheme.typography.bodySmall,
+            LearnMore(
+                t(R.string.socialb_hidden_words_note), t(R.string.socialb_hidden_words_note_more), title = t(R.string.socialb_hidden_words),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

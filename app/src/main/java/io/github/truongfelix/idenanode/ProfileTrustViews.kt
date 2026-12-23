@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,23 +30,9 @@ private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.
 typealias ProfileAction = (what: String, detail: String?, call: SocialCall) -> Unit
 
 /**
- * Trust or take it back, for a person (an address) or a topic ("r/<name>"): selected while [me]'s Trust is given,
+ * Trust or take it back, for a person (an address) or a topic ("r/<name>"): filled while [me]'s Trust is given,
  * counted or not (it can always be taken back); none for [me] itself. [trust] null while it is read.
  */
-@Composable
-fun TrustChip(target: String, trust: TrustCount?, me: String?, canAct: Boolean, onCall: ProfileAction?) {
-    if (onCall == null || me == null || me.lowercase() == target.lowercase()) return
-    val mine = trust?.givenBy(me) == true
-    val waiting = trustWaiting(target)
-    FilterChip(
-        selected = mine,
-        enabled = canAct && trust != null && !waiting,
-        onClick = { sendTrust(target, mine, onCall) },
-        label = { Text(trustLabel(mine, waiting)) },
-    )
-}
-
-/** A person's Trust on its profile's row of buttons ([ProfileRowButton]): filled while [me]'s Trust is given. */
 @Composable
 fun TrustButton(target: String, trust: TrustCount?, me: String?, canAct: Boolean, onCall: ProfileAction?) {
     if (onCall == null || me == null || me.lowercase() == target.lowercase()) return
@@ -88,7 +70,7 @@ private fun sendTrust(target: String, mine: Boolean, onCall: ProfileAction) {
 }
 
 /**
- * A topic's Trust: the button ([TrustChip]) and "Trusted by 15", the sum; a tap lists the givers counted now, split in
+ * A topic's Trust: the button ([TrustButton]) and "Trusted by 15", the sum; a tap lists the givers counted now, split in
  * identities and vouched members ([onProfile] opens one). [failed] when the node did not answer.
  */
 @Composable
@@ -96,12 +78,12 @@ fun TrustRow(target: String, trust: TrustCount?, failed: Boolean, me: String?, c
     var listing by remember(target) { mutableStateOf(false) }
     val body = MaterialTheme.typography.bodyMedium
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TrustChip(target, trust, me, canAct, onCall)
+        TrustButton(target, trust, me, canAct, onCall)
         when {
             failed -> Text(t(R.string.profile_trust_no_answer), style = body)
             trust == null -> Text(t(R.string.profile_trust_reading), style = body)
             else -> Text(
-                "🤝 ${trustText(trust) ?: t(R.string.profile_trusted_by_nobody)}",
+                trustText(trust) ?: t(R.string.profile_trusted_by_nobody),
                 Modifier.clickable(enabled = trust.counted.isNotEmpty()) { listing = true },
                 style = body,
                 fontWeight = FontWeight.Medium,
@@ -117,17 +99,17 @@ fun TrustRow(target: String, trust: TrustCount?, failed: Boolean, me: String?, c
 @Composable
 private fun TrustGiversDialog(trust: TrustCount, onDismiss: () -> Unit, onProfile: (String) -> Unit) {
     val names = LocalNames.current
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(R.string.profile_trusted_by_n, trust.total)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 Text(trustSplit(trust), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 trust.counted.sortedBy { it.vouched }.forEach { giver ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { onProfile(giver.address) }.padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth().clickable { onProfile(giver.address) }.padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         PersonAvatar(giver.address, 32.dp)
                         Text(if (giver.vouched) t(R.string.profile_giver_vouched, displayName(giver.address, names)) else displayName(giver.address, names), style = MaterialTheme.typography.bodyMedium)

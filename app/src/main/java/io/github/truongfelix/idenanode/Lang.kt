@@ -10,7 +10,7 @@ import java.util.Locale
 
 /**
  * The app's language: the phone's (French when the phone is set to French, English otherwise), or the one chosen in
- * the Node card. The choice is a small file, as [NodeSettings], so that the node process reads it too. Only the texts
+ * the menu. The choice is a small file, as [NodeSettings], so that the node process reads it too. Only the texts
  * change: numbers and dates keep the phone's own format, so [Locale.setDefault] is left alone.
  */
 object Lang {
@@ -37,7 +37,10 @@ object Lang {
     fun wrap(base: Context): Context {
         val tag = chosen(base)
         if (tag == PHONE) return base
-        val config = Configuration(base.resources.configuration)
+        // The language alone: a whole configuration would keep the sizes, the fonts and the theme of now in an activity
+        // that stays open while they change (configChanges).
+        val config = Configuration()
+        config.fontScale = 0f
         config.setLocale(Locale.forLanguageTag(tag))
         return base.createConfigurationContext(config)
     }
@@ -55,5 +58,6 @@ class IdenaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Txt.init(this)
+        SendMemory.shared.keepIn(File(filesDir, "sends"))
     }
 }

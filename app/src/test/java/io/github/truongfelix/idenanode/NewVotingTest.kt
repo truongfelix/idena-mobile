@@ -167,7 +167,7 @@ class NewVotingTest {
         assertEquals(
             "Publish “Best fruit?”? It stakes 0.003 iDNA: half of it comes back to you when the voting is terminated, the other half is burned." +
                 "\n\nThen a second transaction launches it, with its own fee: 260 iDNA to the voting (the owner deposit and the rewards fund)." +
-                "\n\nSecret voting 1 day, then counting 12 h.\n\nFee: about 0.13 iDNA (at most 0.25).",
+                "\n\nSecret voting 1 day, then counting 12 h.\n\nVoting is free: no payment per vote.\n\nFee: about 0.13 iDNA (at most 0.25).",
             atOnce,
         )
         val later = publishConfirmText(filled.copy(startNow = false, startTime = now, countingDuration = 15), plan) { "DATE" }
@@ -176,6 +176,17 @@ class NewVotingTest {
         assertTrue(later, later.contains("then counting 33 min."))
         assertTrue(launchesAtOnce(filled))
         assertFalse(launchesAtOnce(filled.copy(refundAddress = "0x" + "11".repeat(20))))
+    }
+
+    @Test
+    fun theConfirmationSaysThePaymentPerVoteAsItIsSent() {
+        val plan = PublishPlan(JSONArray(), BigDecimal("0.003"), TxCost(BigDecimal("0.123"), BigDecimal("0.246")), "0xc0", BigDecimal("260"))
+        fun said(typed: String) = publishConfirmText(filled.copy(freeVoting = false, minPayment = parseIdnaOrZero(typed)!!), plan) { "DATE" }
+        // A comma is the decimal one: "1,000" is 1, not a thousand.
+        assertTrue(said("1,000"), said("1,000").contains("\n\nEach vote pays 1 iDNA to the voting.\n\n"))
+        assertTrue(said("1000").contains("Each vote pays 1000 iDNA to the voting."))
+        assertTrue(said("0,123456789").contains("Each vote pays 0.123456789 iDNA to the voting."))
+        assertTrue(said("0").contains("Voting is free: no payment per vote."))
     }
 
     @Test

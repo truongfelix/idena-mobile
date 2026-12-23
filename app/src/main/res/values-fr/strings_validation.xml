@@ -13,7 +13,7 @@
     <string name="ceremony_practice_title">Validation d\'entraînement</string>
     <string name="ceremony_practice_intro">Les écrans de la validation, avec les flips d\'exemple de l\'application web Idena. Rien n\'est envoyé.</string>
     <string name="ceremony_practice_short">Session courte : %1$d flips en 2 minutes. Pour chaque flip, touchez l\'histoire qui a du sens.</string>
-    <string name="ceremony_practice_long">Session longue : %1$d flips en %1$d minutes. Résolvez-les, puis vérifiez les mots-clés de chaque flip (les histoires ne peuvent plus changer ensuite) : approuvez-le, ou signalez-le (jusqu\'à %2$d flips) quand un mot-clé n\'est pas dans l\'histoire, que des chiffres ou des lettres montrent l\'ordre, qu\'il faut lire un texte, ou qu\'il énumère des objets au lieu de raconter une histoire. Marquez ensuite un flip approuvé comme le meilleur. « Envoyer les réponses » apparaît une fois que chaque flip a une réponse.</string>
+    <string name="ceremony_practice_long">Session longue : %1$d flips en %1$d minutes. Résolvez-les, puis vérifiez leurs mots-clés (les histoires ne peuvent plus changer ensuite).\n\nApprouvez un flip, ou signalez-le (jusqu\'à %2$d flips) quand un mot-clé n\'est pas dans l\'histoire, que des chiffres ou des lettres montrent l\'ordre, qu\'il faut lire un texte, ou qu\'il énumère des objets au lieu de raconter une histoire. Marquez ensuite un flip approuvé comme le meilleur.\n\n« Envoyer les réponses » apparaît une fois que chaque flip a une réponse.</string>
     <string name="ceremony_start_short">Commencer la session courte</string>
     <string name="ceremony_results_title">Résultats de l\'entraînement</string>
     <string name="ceremony_stories_right">%1$d histoires justes sur %2$d</string>
@@ -40,6 +40,13 @@
     <string name="validation_change_best_text">Le flip %1$d est le meilleur pour l\'instant. Ce flip devient le meilleur, et le flip %1$d reste approuvé.</string>
     <string name="validation_change">Changer</string>
     <string name="validation_flip_of">Flip %1$d sur %2$d</string>
+    <string name="validation_blank_soon">Vous n\'avez répondu à aucun flip. Sans choix de votre part, rien ne sera envoyé.</string>
+    <string name="validation_blank_soon_sent">Vous n\'avez répondu à aucun flip. Sans choix de votre part, des réponses vides seront envoyées.</string>
+    <string name="validation_blank_held">Non envoyé : vous n\'avez répondu à aucun flip. Vous pouvez encore répondre et envoyer.</string>
+    <string name="validation_held_submit">Touchez « Envoyer les réponses » : elles ne partent pas toutes seules.</string>
+    <string name="validation_none_loaded_soon">Aucun flip n\'est encore chargé. Si vous ne pouvez pas choisir d\'histoire, rien ne sera envoyé.</string>
+    <string name="validation_none_loaded_soon_sent">Aucun flip n\'est encore chargé. Si vous ne pouvez pas choisir d\'histoire, des réponses vides seront envoyées.</string>
+    <string name="validation_none_loaded_held">Non envoyé : aucun flip ne s\'est chargé sur ce téléphone. S\'ils se chargent, vous pouvez encore répondre et envoyer.</string>
     <string name="validation_flips_loading">Les flips se chargent.</string>
     <string name="validation_wait_solve">« Vérifier les mots-clés » apparaît une fois chaque flip résolu : %1$d sur %2$d.</string>
     <string name="validation_wait_answer">« Envoyer les réponses » apparaît une fois que chaque flip a une réponse : %1$d sur %2$d.</string>
@@ -70,24 +77,42 @@
         <item quantity="many">%1$s %2$d non chargés.</item>
     </plurals>
     <string name="validation_keyword_check">Vérification des mots-clés</string>
-    <string name="validation_keyword_rules">Approuvez un flip quand son histoire montre les deux mots-clés. Signalez-le quand un mot-clé n\'est pas dans l\'histoire, que des chiffres ou des lettres montrent l\'ordre, qu\'il faut lire un texte, ou qu\'il énumère des objets au lieu de raconter une histoire. Signalez au plus %1$d de ces %2$d flips et marquez un flip approuvé comme le meilleur (★) : au-delà, le nœud ignore toutes vos notes. « Envoyer les réponses » apparaît une fois que chaque flip avec des mots-clés est approuvé ou signalé et que le meilleur est marqué. Touchez une image pour la voir en plein écran. Les histoires ne peuvent plus être modifiées.</string>
+    <string name="validation_keyword_rules">Approuvez un flip quand son histoire montre les deux mots-clés.\n\nSignalez-le quand :\n• un mot-clé n\'est pas dans l\'histoire\n• des chiffres ou des lettres montrent l\'ordre\n• il faut lire un texte\n• il énumère des objets au lieu de raconter une histoire\n\nSignalez au plus %1$d de ces %2$d flips et marquez un flip approuvé comme le meilleur (★). Avec plus de signalements, le nœud ignore toutes vos notes.\n\n« Envoyer les réponses » apparaît une fois que chaque flip avec des mots-clés est approuvé ou signalé et que le meilleur est marqué. Touchez une image pour la voir en plein écran. Les histoires ne peuvent plus être modifiées.</string>
     <string name="validation_keywords_not_available">Les mots-clés de ce flip ne sont pas encore disponibles.</string>
     <string name="validation_loading">Chargement…</string>
     <string name="validation_none_now">Pas de validation en ce moment</string>
     <string name="validation_no_time">Le nœud n\'a pas donné l\'heure de la validation.</string>
     <string name="validation_next_time">Prochaine validation : %1$s (%2$s).</string>
     <string name="validation_node_no_answer">Le nœud ne répond pas</string>
-    <string name="validation_node_no_answer_text">Activez la synchronisation sur l\'écran principal, et attendez que le nœud soit synchronisé.</string>
+    <string name="validation_node_no_answer_text">Activez la synchronisation sur la page Nœud, et attendez que le nœud soit synchronisé.</string>
     <string name="validation_leave_title">Quitter la validation ?</string>
     <string name="validation_leave_text">Les réponses de cette session ne sont pas encore envoyées. Vous pouvez revenir tant que la session dure.</string>
     <string name="validation_answers_sent">Réponses envoyées</string>
-    <string name="validation_sent_before">Les réponses de cette identité ont déjà été envoyées, par cette application plus tôt ou par une autre application avec la même clé. Valider une identité dans deux applications à la fois peut faire échouer la validation.</string>
+    <string name="validation_sent_before">Les réponses de cette identité ont déjà été envoyées, par cette application ou par une autre avec la même clé. Valider dans deux applications à la fois peut faire échouer la validation.</string>
+    <string name="validation_short_late">Le nœud n\'a confirmé vos réponses courtes qu\'après la fin de la session courte : elles ne compteront peut-être pas.</string>
+    <string name="validation_not_all_sent">Réponses non envoyées par ce téléphone</string>
+    <string name="validation_no_short_sent">Ce téléphone n\'a pas de trace d\'un envoi des réponses de la session courte.</string>
+    <string name="validation_no_long_sent">Ce téléphone n\'a pas de trace d\'un envoi des réponses de la session longue.</string>
+    <string name="validation_none_sent">Ce téléphone n\'a pas de trace d\'un envoi de réponses pour cette validation.</string>
+    <string name="validation_blank_both">Non envoyé : aucun flip n\'a reçu de réponse.</string>
+    <string name="validation_blank_short">Session courte non envoyée : aucun flip n\'a reçu de réponse.</string>
+    <string name="validation_blank_long">Session longue non envoyée : aucun flip n\'a reçu de réponse.</string>
+    <string name="validation_blank_sent_title">Réponses vides envoyées</string>
+    <string name="validation_blank_sent_both">Aucun flip n\'a reçu de réponse : des réponses vides ont été envoyées.</string>
+    <string name="validation_blank_sent_short">Session courte : aucun flip n\'a reçu de réponse, des réponses vides ont été envoyées.</string>
+    <string name="validation_blank_sent_long">Session longue : aucun flip n\'a reçu de réponse, des réponses vides ont été envoyées.</string>
+    <string name="validation_blank_short_notice">Session courte non envoyée : aucun flip n\'a reçu de réponse. Sauf si une autre application avec la même clé y a répondu, cette validation compte comme manquée, quelles que soient vos réponses maintenant.</string>
+    <string name="validation_maybe_other_app">Si une autre application avec la même clé les a envoyées, elles comptent. Sinon, cette validation compte comme manquée.</string>
+    <string name="validation_keep_sync_to_end">Laissez la synchronisation activée jusqu\'à la fin de la validation : le nœud a peut-être encore des réponses à envoyer.</string>
+    <string name="validation_no_short_notice">Ce téléphone n\'a pas de trace de l\'envoi de vos réponses courtes. Sauf si une autre application avec la même clé les a envoyées, cette validation compte comme manquée.</string>
     <string name="validation_in_blocks">Vos réponses courtes et longues sont dans des blocs : vous pouvez fermer l\'application.</string>
     <string name="validation_putting_in_blocks">Le nœud inscrit vos réponses dans des blocs. Gardez l\'application ouverte jusqu\'à ce que cet écran indique que c\'est fait.</string>
-    <string name="validation_ends_at">La validation se termine le %1$s. Son résultat s\'affiche sur l\'écran principal quelques minutes plus tard, comme statut de l\'identité.</string>
+    <string name="validation_ends_at">La validation se termine le %1$s. Son résultat s\'affiche sur la page Identité quelques minutes plus tard.</string>
     <string name="validation_title">Validation</string>
     <string name="validation_short_starts_at">La session courte commence le %1$s (%2$s).</string>
     <string name="validation_keep_open">Gardez cet écran ouvert : la session s\'ouvre d\'elle-même. Les flips se chargent en attendant.</string>
+    <string name="validation_wrong_clock">Heure du téléphone fausse</string>
+    <string name="validation_no_peers">Votre nœud n\'a aucune connexion : vérifiez la connexion internet du téléphone.</string>
     <string name="validation_flips_ready">Flips prêts : %1$d sur %2$d</string>
     <string name="validation_sending">Envoi des réponses…</string>
     <string name="validation_send_retrying">Le nœud ne les a pas encore acceptées (%1$s) : nouvel essai.</string>
@@ -126,7 +151,7 @@
     <string name="flip_pictures_changed">Une image a changé pendant leur protection : touchez Suivant à nouveau.</string>
     <string name="flip_sending">Envoi du flip au nœud…</string>
     <string name="flip_too_large">le flip est trop volumineux</string>
-    <string name="flip_submitted">Flip envoyé (%1$s…). Le nœud le garde sur IPFS et l\'envoie lors de la validation.</string>
+    <string name="flip_submitted">Flip envoyé (%1$s…). Le nœud le garde et l\'envoie lors de la validation.</string>
     <string name="flip_refused">Le nœud a refusé le flip : %1$s</string>
     <string name="flip_quota">Flips : %1$d sur %2$d créés</string>
     <string name="flip_quota_up_to">Flips : %1$d sur %2$d créés (jusqu\'à %3$d)</string>
@@ -137,7 +162,7 @@
         <item quantity="many">S\'il manque encore %1$d flips obligatoires à la validation, l\'identité passe à l\'état %2$s.</item>
     </plurals>
     <string name="flip_words_intro">Racontez une courte histoire en quatre images qui utilise les deux mots :</string>
-    <string name="flip_words_rules">Rendez l\'histoire claire pour des humains, pas pour un ordinateur : l\'ordre des images doit compter. Pas de texte, de lettres ni de chiffres dans les images, pas de violence. L\'une des quatre sera une image « anti-IA » sans signification.</string>
+    <string name="flip_words_rules">Des humains doivent comprendre l\'histoire, pas un ordinateur : l\'ordre des images doit compter. Pas de texte, de lettres, de chiffres ni de violence. L\'une des quatre sera une image « anti-IA » sans signification.</string>
     <string name="flip_other_words">Autres mots</string>
     <string name="flip_android_cannot_read">Android ne peut pas lire cette image</string>
     <string name="flip_preparing_picture">Préparation de l\'image…</string>
@@ -153,7 +178,7 @@
     <string name="flip_full_size">Plein écran</string>
     <string name="flip_use_own_picture">Mettre ma propre image ici</string>
     <string name="flip_own_ask_title">Utiliser votre propre image à la place ?</string>
-    <string name="flip_own_ask_text">Nous conseillons d\'utiliser 3 images pour raconter votre histoire, afin que l\'image sans signification puisse être ajoutée pour tromper les bots. Sans elle, votre flip a 4 images à vous.</string>
+    <string name="flip_own_ask_text">Nous conseillons de raconter votre histoire en 3 images et de garder l\'image sans signification, qui trompe les bots. Sans elle, votre flip a 4 images à vous.</string>
     <string name="flip_own_confirm">Oui, utiliser ma propre image</string>
     <string name="flip_own_keep_anti_ai">Garder l\'image anti-IA</string>
     <string name="flip_back_to_anti_ai">Revenir à l\'image anti-IA</string>
@@ -181,7 +206,8 @@
     <string name="flip_next_protect">Suivant : protéger et mélanger</string>
     <string name="flip_choose_pictures">Choisissez les %1$d images de l\'histoire</string>
     <string name="flip_search_ask_title">Activer la recherche d\'images ?</string>
-    <string name="flip_search_ask_text">La recherche interroge deux services directement depuis ce téléphone : Openverse et Wikimedia Commons. Chacun voit l\'adresse internet du téléphone et les mots recherchés. Seules des images s\'affichent, jamais de pages web, et chacune vient du service qui l\'a trouvée. Tout le reste de l\'application ne parle qu\'à votre propre nœud.</string>
+    <string name="flip_search_ask_text">Ce téléphone envoie les mots recherchés à Openverse et à Wikimedia Commons. Chacun voit aussi l\'adresse internet du téléphone.</string>
+    <string name="flip_search_ask_text_more">Seules des images s\'affichent, jamais de pages web, et chacune vient du service qui l\'a trouvée.\n\nEn dehors de cette recherche et de la vérification des nouvelles versions, l\'application n\'interroge aucun autre service internet : tout passe par votre propre nœud.</string>
     <string name="flip_turn_on">Activer</string>
     <string name="flip_search_both">Les deux</string>
     <string name="flip_search_pictures">Rechercher des images</string>
@@ -190,7 +216,8 @@
     <string name="flip_getting_anti_ai">Récupération des images pour l\'image anti-IA…</string>
     <string name="flip_not_enough_pictures">Trop peu d\'images ont pu être lues.</string>
     <string name="flip_use_for_anti_ai">Utiliser pour l\'anti-IA</string>
-    <string name="flip_shuffle_help">À gauche : l\'histoire. À droite : les mêmes images dans un ordre qui la casse. Lors de la validation, les gens voient les deux et choisissent celle qui a du sens. Déplacez une image à droite avec ▲ ▼, ou touchez Mélanger. Touchez une image pour la voir en plein écran.</string>
+    <string name="flip_shuffle_help">Mettez les images de droite dans un ordre qui casse l\'histoire : déplacez-en une avec ▲ ▼, ou touchez Mélanger.</string>
+    <string name="flip_shuffle_help_more">À gauche : l\'histoire. À droite : les mêmes images dans un autre ordre. Lors de la validation, les gens voient les deux et choisissent celle qui a du sens.\n\nTouchez une image pour la voir en plein écran.</string>
     <string name="flip_shuffle_more">Le côté droit raconte encore l\'histoire : changez son ordre.</string>
     <string name="flip_shuffle">Mélanger</string>
     <string name="flip_noise_open">Bruit de l\'image %1$d…</string>
@@ -200,7 +227,7 @@
     <string name="flip_noise_grain">Grain : %1$d %%</string>
     <string name="flip_noise_hue">Décalage des couleurs : %1$d°</string>
     <string name="flip_noise_regenerate">Régénérer</string>
-    <string name="flip_submit_info">Le nœud chiffre le flip, le garde sur IPFS et le publie avec une transaction signée par votre identité. Un flip n\'a pas de frais.</string>
+    <string name="flip_submit_info">Le nœud chiffre le flip et le publie, signé par votre identité. Un flip n\'a pas de frais.</string>
     <string name="flip_keep_running">Laissez le nœud tourner jusqu\'à la validation : c\'est alors qu\'il distribue les clés de vos flips.</string>
     <string name="flip_accepted_until">Les flips sont acceptés jusqu\'au %1$s.</string>
     <string name="flip_submit_flip">Envoyer le flip</string>
@@ -243,7 +270,7 @@
     <!-- The reminders before the validation (ValidationReminders.kt). -->
     <string name="reminder_switch">Me rappeler la validation</string>
     <string name="reminder_switch_note">Une notification la veille, une heure avant et 10 minutes avant</string>
-    <string name="reminder_blocked">Le téléphone bloque les notifications de cette application : autorisez-les dans les réglages d\'Android.</string>
+    <string name="reminder_blocked">Le téléphone bloque les notifications de cette application : autorisez-les dans les paramètres d\'Android.</string>
     <string name="reminder_channel">Validation</string>
     <string name="reminder_channel_description">Rappels avant la validation : la veille, une heure avant et 10 minutes avant</string>
     <!-- "Validation in 24 h": the time left comes from validation_in_hours or time_in_minutes. -->
@@ -255,7 +282,10 @@
         <item quantity="other">Il manque %1$d flips : sans eux, votre validation ne compte pas.</item>
     </plurals>
     <string name="reminder_node_off">Votre nœud ne répond pas : ouvrez l\'application et vérifiez que la synchronisation est activée.</string>
+    <string name="reminder_node_starting">Votre nœud démarre, puis il se synchronise : laissez la synchronisation activée et le téléphone connecté.</string>
     <string name="reminder_node_syncing">Votre nœud se synchronise encore : laissez la synchronisation activée et le téléphone connecté.</string>
+    <string name="reminder_next_unknown_title">Quand est la prochaine validation ?</string>
+    <string name="reminder_next_unknown_text">La synchronisation est coupée depuis la dernière validation. Activez-la : votre nœud lira la prochaine date, et l\'application pourra vous prévenir à temps.</string>
     <string name="reminder_keep_sync">Laissez la synchronisation activée et le téléphone chargé.</string>
     <string name="reminder_open_now">Ouvrez l\'application maintenant et restez-y.</string>
 </resources>

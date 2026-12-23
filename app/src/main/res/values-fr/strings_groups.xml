@@ -2,14 +2,8 @@
 <!-- Group chats with a shared key (SocialGroups.kt) and conversations hidden on the phone (SocialHiddenChats.kt). -->
 <resources>
     <string name="group_new">Nouveau groupe</string>
-    <string name="group_new_note">Chaque personne choisie reçoit la clé du groupe dans une seule transaction de votre part. Ensuite, chaque message est une seule transaction, quelle que soit la taille du groupe. Les membres voient le groupe dans cette application seulement, pas sur le site Idena Social.</string>
     <string name="group_change">Modifier le groupe</string>
-    <string name="group_change_note">Enregistrer donne une nouvelle clé aux personnes gardées et ajoutées. Les personnes retirées ne la reçoivent pas : elles ne peuvent pas lire ce qui est envoyé avec, et leurs propres messages ne comptent plus. Les personnes ajoutées lisent à partir de maintenant.</string>
-    <string name="group_name">Nom du groupe</string>
     <string name="group_chosen">%1$d personnes choisies sur %2$d</string>
-    <string name="group_create">Créer le groupe</string>
-    <string name="group_save">Enregistrer les changements</string>
-    <string name="group_renew">Renouveler la clé</string>
     <string name="group_rename_here">Renommer sur ce téléphone</string>
     <string name="group_rename_note">Ce nom n\'est visible que par vous, sur ce téléphone. Laissez-le vide pour reprendre le nom du groupe.</string>
     <string name="group_rename_member_note">Ce nom n\'est visible que par vous, sur ce téléphone et dans ce groupe. Laissez-le vide pour reprendre son propre nom.</string>
@@ -32,22 +26,19 @@
     <string name="group_renamed">%1$s a renommé le groupe « %2$s »</string>
     <string name="group_new_key">%1$s a donné une nouvelle clé au groupe</string>
     <string name="group_removed_you">%1$s vous a retiré du groupe</string>
-    <string name="group_removed_note">Vous avez été retiré de ce groupe : vous n\'en recevez plus la clé, et ce que vous enverriez ici ne compte plus.</string>
     <string name="group_what_notice">Prévenir les personnes retirées</string>
     <string name="group_notice_detail">Prévient les personnes retirées de « %1$s » : elles ne reçoivent pas la nouvelle clé, rien d\'autre ne le leur dirait</string>
-    <string name="group_reading">Lecture des derniers blocs d\'abord…</string>
-    <string name="group_behind">Non envoyé : les derniers blocs n\'ont pas pu être lus à temps, le groupe a peut-être une nouvelle clé. Réessayez.</string>
     <string name="group_admin">a créé le groupe</string>
-    <string name="group_privacy_note">Seuls les membres du groupe peuvent lire ses messages. Qui écrit et quand est public, sur la chaîne pour toujours. Le nom du groupe et ses membres ne le sont pas ; leur nombre se voit chaque fois que son créateur donne une clé.</string>
+    <string name="group_privacy_note">Seuls les membres du groupe peuvent lire ses messages. Qui écrit et quand est public pour toujours sur la blockchain. Le nom du groupe et ses membres ne le sont pas, mais leur nombre se voit chaque fois que son créateur donne une clé.</string>
     <string name="chat_hide">Masquer la discussion</string>
-    <string name="chat_hidden">Cette discussion est masquée sur ce téléphone. Les réglages de Social l\'affichent à nouveau.</string>
+    <string name="chat_hidden">Cette discussion est masquée sur ce téléphone. Les Paramètres Social permettent de l\'afficher à nouveau.</string>
     <string name="chat_hidden_title">Discussions masquées</string>
     <string name="chat_hidden_note">Masquées sur ce téléphone seulement : personne n\'est prévenu, et les nouveaux messages arrivent toujours. Écrire de nouveau à quelqu\'un affiche votre discussion avec cette personne.</string>
     <string name="chat_none_hidden">Aucune discussion masquée.</string>
     <string name="chat_show_again">Afficher à nouveau</string>
     <string name="msgcode_mine">Mon code de message</string>
     <string name="msgcode_title">Votre code de message</string>
-    <string name="msgcode_note">Partagez-le avec les personnes qui doivent pouvoir vous écrire : avec lui, elles le peuvent, même avant votre première transaction. Il ne contient que votre clé publique, rien de secret.</string>
+    <string name="msgcode_note">Donnez-le aux personnes qui doivent pouvoir vous écrire, même avant votre première transaction. Il ne contient que votre clé publique, rien de secret.</string>
     <string name="msgcode_unavailable">Votre clé ne peut pas être lue maintenant.</string>
     <string name="msgcode_share">Partager mon code de message</string>
     <string name="msgcode_add">Ajouter son code de message</string>
@@ -56,7 +47,7 @@
     <string name="msgcode_wrong">Ce code est celui d\'un autre compte.</string>
     <string name="msgcode_save">Ajouter</string>
     <string name="chat_hide_question">Masquer cette discussion ?</string>
-    <string name="chat_hide_question_note">Sur ce téléphone seulement : personne n\'est prévenu, et les nouveaux messages arrivent toujours. Réglages de Social › Discussions masquées l\'affiche à nouveau.</string>
+    <string name="chat_hide_question_note">Sur ce téléphone seulement : personne n\'est prévenu, et les nouveaux messages arrivent toujours. Paramètres Social › Discussions masquées l\'affiche à nouveau.</string>
     <string name="chat_hide_action">Masquer</string>
     <string name="chat_hidden_notice">Discussion masquée</string>
     <string name="chat_hidden_undo">Annuler</string>
@@ -71,14 +62,14 @@
         <item quantity="many">%1$d nouveaux messages</item>
     </plurals>
     <string name="chat_channel_name">Messages</string>
-    <string name="chat_channel_description">Nouveaux messages privés quand l\'app est fermée, une notification par discussion</string>
-    <string name="group_new_note_v7">Chaque message part vers toutes les personnes choisies en une seule transaction, chiffré pour chacune. La conversation apparaît aussi sur le site Idena Social.</string>
-    <string name="group_open_chat">Ouvrir la conversation de groupe</string>
-    <string name="group_before_v7">Ce groupe a été créé avant la mise à jour d\'Idena Social : il ne peut plus recevoir de messages. Créez un nouveau groupe avec les mêmes personnes pour continuer.</string>
+    <string name="chat_channel_description">Nouveaux messages privés quand l\'application est fermée, une notification par discussion</string>
+    <string name="group_new_note_v7">Chaque message part vers toutes les personnes choisies, chiffré pour chacune. La discussion apparaît aussi sur le site Idena Social.</string>
+    <string name="group_open_chat">Ouvrir la discussion de groupe</string>
+    <string name="group_before_v7">Cet ancien groupe ne peut plus recevoir de messages. Créez un nouveau groupe avec les mêmes personnes pour continuer.</string>
     <string name="chat_kind_private">Privé</string>
     <string name="chat_kind_clear">Privé, destinataires visibles</string>
     <string name="chat_kind_public">Public</string>
-    <string name="chat_note_clear">Seules les personnes de la discussion peuvent lire le texte. Qui écrit, à qui, quand et la longueur du message sont publics, pour toujours sur la chaîne.</string>
-    <string name="chat_note_public">Tout le monde peut lire ces messages : le texte, qui écrit, à qui et quand sont publics, pour toujours sur la chaîne.</string>
+    <string name="chat_note_clear">Seules les personnes de la discussion peuvent lire le texte. Publics pour toujours sur la blockchain : qui écrit, à qui, quand, et la longueur du message.</string>
+    <string name="chat_note_public">Tout le monde peut lire ces messages. Le texte, qui écrit, à qui et quand sont publics pour toujours sur la blockchain.</string>
     <string name="chat_public_limit">Un message public va à %1$d personnes au plus : cette discussion en compte davantage.</string>
 </resources>

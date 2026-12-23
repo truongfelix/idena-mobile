@@ -1,11 +1,10 @@
 package io.github.truongfelix.idenanode
 
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,28 +13,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.Icons
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material.icons.filled.Notifications
 
 /**
  * The Activity: what others did on the identity's posts, newest first, the new ones marked; above it,
@@ -64,7 +62,7 @@ fun ActivityList(model: SocialModel, modifier: Modifier, onOpen: (ActivityItem) 
                 }
             }
             if (about) {
-                AlertDialog(
+                AppDialog(
                     onDismissRequest = { about = false },
                     title = { Text(t(R.string.socialb_notifications)) },
                     text = { Text(t(R.string.socialb_notifications_note)) },
@@ -74,7 +72,8 @@ fun ActivityList(model: SocialModel, modifier: Modifier, onOpen: (ActivityItem) 
         }
         // The vouch offers made to the account wait here for its answer (B-81).
         items(model.offersToMe, key = { "offer:${it.address}" }) { offer -> OfferCard(offer.address, onProfile = model::openProfile) }
-        if (items.isEmpty()) item { Text(t(R.string.socialb_no_activity), style = MaterialTheme.typography.bodyMedium) }
+        if (items.isEmpty() && model.firstLoad) item { ActivityPlaceholder() }
+        else if (items.isEmpty()) item { Text(t(R.string.socialb_no_activity), style = MaterialTheme.typography.bodyMedium) }
         items(items, key = { "${it.kind}:${it.height}:${it.index}:${it.what.hash}" }) { item ->
             ActivityCard(item, isNew = newAfter != null && item.height > newAfter, onProfile = model::openProfile) { onOpen(item) }
         }
@@ -91,13 +90,13 @@ private fun ActivityCard(item: ActivityItem, isNew: Boolean, onProfile: (String)
         ActivityKind.Comment -> t(R.string.socialb_activity_commented, ADDRESS_MARK, ago(item.time))
         ActivityKind.Tip -> t(R.string.socialb_activity_tipped, ADDRESS_MARK, ago(item.time), "${item.amount?.let(::tipText)}")
     }
-    Card(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    AppCard(Modifier.fillMaxWidth(), onClick = onOpen) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val styles = addressLinkStyles()
             if (isNew) Text(t(R.string.socialb_new), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PersonAvatar(item.actor, 32.dp, Modifier.clickable { onProfile(item.actor) })
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(
                     buildAnnotatedString {
                         append(line.substringBefore(ADDRESS_MARK))
@@ -124,8 +123,8 @@ const val ADDRESS_MARK = "\u0000"
 private fun OfferCard(voucher: String, onProfile: (String) -> Unit) {
     val name = displayName(voucher, LocalNames.current)
     val access = LocalProfileAccess.current
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.clickable { onProfile(voucher) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PersonAvatar(voucher, 32.dp)
                 Text(t(R.string.socialb_offer_vouch, name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)

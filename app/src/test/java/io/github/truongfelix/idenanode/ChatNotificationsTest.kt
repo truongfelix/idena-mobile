@@ -1,6 +1,7 @@
 package io.github.truongfelix.idenanode
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,6 +40,16 @@ class ChatNotificationsTest {
         val old = unanswered.copy(readBefore = 13 * 20)
         assertEquals("before the first load: read", listOf("Alice" to "again"), chatNotices(old, b, known).single().lines)
         assertTrue("all read", chatNotices(store.copy(seen = mapOf(notice.key to (13L to 0))), b, known).isEmpty())
+    }
+
+    @Test
+    fun aMessageModerationDropsDoesNotNotify() {
+        val public = { hash: String, height: Long, text: String -> direct(hash, height, a, b, text).copy(format = KIND_PUBLIC, messageId = height) }
+        val store = ChatStore(messages = listOf(public("0x01", 11, "hello"), public("0x02", 12, "hidden")))
+        val moderation = ModerationState(hidden = mapOf("0x02" to HiddenPost("0xm", 1, "", 0)))
+        val dropped = { m: ChatMessage -> droppedByModeration(m, moderation, null) }
+        assertEquals(listOf("Alice" to "hello"), chatNotices(store, b, known, dropped).single().lines)
+        assertTrue("nothing else", chatNotices(store.copy(messages = store.messages.drop(1)), b, known, dropped).isEmpty())
     }
 
     @Test
@@ -106,5 +117,21 @@ class ChatNotificationsTest {
         assertEquals(mapOf(key to "x"), merged.groupNames)
         assertEquals(mapOf(key to (11L to 0)), merged.seen)
         assertEquals(listOf("hello", "again"), merged.messages.map { it.text })
+    }
+
+    @Test
+    fun aConversationIsOnlyOpenedByOneOfItsPeople() {
+        val one = "0x" + "a1".repeat(20)
+        val two = "0x" + "b2".repeat(20)
+        val three = "0x" + "c3".repeat(20)
+        for (kind in listOf(KIND_PRIVATE, KIND_CLEAR, KIND_PUBLIC)) {
+            val key = conversationKeyOf(kind, listOf(one, two))
+            assertTrue(kind, isChatOf(key, one))
+            assertTrue(kind, isChatOf(key, two.uppercase().replace("0X", "0x")))
+            assertFalse(kind, isChatOf(key, three))
+        }
+        // A note to oneself; and a group, whose key does not name its people.
+        assertTrue(isChatOf(conversationKey(listOf(one)), one))
+        assertTrue(isChatOf(groupConversationKey(one, "7"), three))
     }
 }
