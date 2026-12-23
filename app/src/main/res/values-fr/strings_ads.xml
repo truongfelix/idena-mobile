@@ -92,6 +92,11 @@
     <string name="ads_burning">Brûlage…</string>
     <string name="ads_not_burnt">Non brûlé : %1$s</string>
     <string name="ads_shown_for_day">« %1$s » est affichée pendant 24 h : %2$s brûlés.</string>
+    <string name="ads_audience_set_not_burnt">Le public de « %1$s » est maintenant inscrit dans votre profil, mais le brûlage n\'est pas parti. %2$s</string>
+    <string name="ads_audience_set_burn_unsure">Le public de « %1$s » est maintenant inscrit dans votre profil, et le brûlage est peut-être parti. %2$s</string>
+    <string name="ads_other_account">le nœud utilise maintenant un autre compte que celui pour lequel vous avez confirmé.</string>
+    <string name="ads_draft_gone">ce brouillon n\'est plus sur ce téléphone.</string>
+    <string name="ads_draft_reviewed">cette annonce a déjà son vote d\'examen.</string>
     <string name="ads_show_it_ellipsis">L\'afficher…</string>
     <string name="ads_burn">Brûler</string>
     <string name="ads_show_it">L\'afficher</string>

@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
+import java.math.BigDecimal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,48 +81,76 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     var reloads by rememberSaveable { mutableIntStateOf(0) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     var read by remember { mutableStateOf<Result<Pair<String, MyAds>>?>(null) }
-    var acting by remember { mutableStateOf<Pair<AdAction, MyAd>?>(null) }
+    var acting by remember { mutableStateOf<Acting?>(null) }
     // The dialog to open once the list is read, as "<action> <ad>": the form's "Send to review", or the one a rotation
     // closed. Never one that began to send.
     var asked by rememberSaveable { mutableStateOf<String?>(null) }
-    // A pull keeps the list shown while it is read again; after an action it goes, so that no old step is offered.
+    // What is written in the dialog [asked] names.
+    val form = rememberSaveable(saver = AdDialogForm.Saver) { AdDialogForm() }
+    // The list stays while it is read again. What was sent or written may have changed its steps: each time counts in
+    // [changes], and they stay shut until a read begun after the last one succeeds ([asOf]). A pull counts for nothing.
+    var changes by remember { mutableIntStateOf(0) }
+    var asOf by remember { mutableIntStateOf(-1) }
     var refreshing by remember { mutableStateOf(false) }
+    // As last read: a dialog stays open whatever a later read gives.
+    var me by remember { mutableStateOf<String?>(null) }
+    var balance by remember { mutableStateOf<BigDecimal?>(null) }
     val list = rememberLazyListState()
     LaunchedEffect(reloads) {
-        if (!refreshing) read = null
-        read = withContext(Dispatchers.IO) {
+        val from = changes
+        val now = withContext(Dispatchers.IO) {
             runCatching {
                 val node = myAdsNode(context)
-                val me = node.me()
-                me to node.list(adStore(context), me)
+                val address = node.me()
+                address to node.list(adStore(context), address)
             }
         }
+        now.onSuccess { (address, ads) ->
+            me = address
+            balance = ads.balance
+            asOf = from
+            // What the dialog shows and plans is another account's.
+            if (acting?.let { it.address != address } == true) {
+                acting = null
+                asked = null
+                form.clear()
+            }
+        }
+        read = now
         refreshing = false
     }
-    LaunchedEffect(read, asked) {
-        val ads = read?.getOrNull()?.second?.ads ?: return@LaunchedEffect
+    val load = { pulled: Boolean -> if (!pulled) changes++; refreshing = pulled; reloads++ }
+    // What ended ([Publications], [AdSends]), from here or before the app was stopped, and is not said yet.
+    val ended = Publications.endedAds()
+    val updating = asOf != changes || ended.isNotEmpty()
+    LaunchedEffect(read, updating, asked) {
         val wanted = asked ?: return@LaunchedEffect
-        if (acting != null) return@LaunchedEffect
+        if (updating || acting != null) return@LaunchedEffect
+        val (address, mine) = read?.getOrNull() ?: return@LaunchedEffect
+        val ads = mine.ads
         val found = ads.firstOrNull { wanted == asking(mainAction(it.stage.kind).second, it) && !it.sending() }
-        if (found != null) acting = mainAction(found.stage.kind).second to found else asked = null
+        if (found != null) {
+            acting = Acting(mainAction(found.stage.kind).second, found, address)
+        } else {
+            asked = null
+            form.clear()
+        }
     }
     LaunchedEffect(Unit) { Publications.resume(context) }
-    // A review sent to its end, from here or before the app was stopped: said once, and the list read again.
-    val ended = Publications.endedAds()
-    LaunchedEffect(ended) {
-        if (ended.isEmpty()) return@LaunchedEffect
-        ended.values.mapNotNull { it.message }.takeIf { it.isNotEmpty() }?.let { message = it.joinToString("\n") }
+    // Said once, after what the list says already, and the list read again: not under the form or a voting, where nobody sees it.
+    val listed = editing == null && votingOf == null
+    LaunchedEffect(ended, listed) {
+        if (ended.isEmpty() || !listed) return@LaunchedEffect
+        message = withLines(message, ended.values.map { it.message })
         ended.keys.forEach(Publications::seen)
-        refreshing = false
-        reloads++
+        load(false)
     }
-    val me = read?.getOrNull()?.first
     val reload: (String?) -> Unit = { text ->
         acting = null
         asked = null
-        refreshing = false
-        text?.let { message = it }
-        reloads++
+        form.clear()
+        message = withLines(message, listOf(text))
+        load(false)
     }
 
     editing?.let { id ->
@@ -134,10 +163,11 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
         return
     }
     val contract = votingOf
-    if (contract != null && me != null) {
-        val back: () -> Unit = { votingOf = null; reloads++ }
+    val address = me
+    if (contract != null && address != null) {
+        val back: () -> Unit = { votingOf = null; load(false) }
         BackHandler(onBack = back)
-        OracleVotingScreen(contract, me, onClose = back, modifier = modifier)
+        OracleVotingScreen(contract, address, onClose = back, modifier = modifier)
         return
     }
     BackHandler(onBack = onClose)
@@ -150,18 +180,18 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
         when {
             current == null -> BusyLine()
             current.isFailure -> {
-                ErrorNote(t(R.string.ads_node_no_answer, current.exceptionOrNull()?.message.toString())) { reloads++ }
+                ErrorNote(t(R.string.ads_node_no_answer, current.exceptionOrNull()?.message.toString())) { read = null; load(false) }
             }
             else -> {
-                val ads = current.getOrThrow().second
-                Text(t(R.string.ads_balance, idna(ads.balance.toPlainString())), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val (readFor, ads) = current.getOrThrow()
+                Text(if (updating) t(R.string.social_scan_loading) else t(R.string.ads_balance, idna(ads.balance.toPlainString())), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ads.profileError?.let {
                     Text(t(R.string.ads_profile_unreadable, it), color = MaterialTheme.colorScheme.error)
                 }
-                PullRefresh(refreshing, { refreshing = true; message = null; reloads++ }, list, Modifier.weight(1f).fillMaxWidth()) {
+                PullRefresh(refreshing, { message = null; load(true) }, list, Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(ads.ads, key = { it.draft?.id ?: it.cid }) { ad ->
-                            AdCard(ad, sending = ad.draft?.let { Publications.of(it.id) }?.takeIf { it.outcome == null }?.status) { action ->
+                        items(ads.ads, key = { it.key }) { ad ->
+                            AdCard(ad, sending = Publications.of(ad.key)?.takeIf { it.outcome == null }?.status, can = { !updating && (it !in ONE_BY_ONE || !AdSends.running) }) { action ->
                                 message = null
                                 when (action) {
                                     AdAction.Edit -> editing = ad.draft?.id
@@ -170,7 +200,8 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                                         editing = withContext(Dispatchers.IO) { runCatching { copyAsDraft(context, ad) }.getOrNull() }
                                     }
                                     else -> {
-                                        acting = action to ad
+                                        form.clear()
+                                        acting = Acting(action, ad, readFor)
                                         asked = asking(action, ad).takeIf { action in REOPENED }
                                     }
                                 }
@@ -184,30 +215,31 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    val (action, ad) = acting ?: return
-    val address = me ?: return
-    val close = { acting = null; asked = null }
-    val sending = { asked = null }
-    val balance = read?.getOrNull()?.second?.balance
-    when (action) {
+    val open = acting ?: return
+    val ad = open.ad
+    val close = { acting = null; asked = null; form.clear() }
+    when (open.action) {
         AdAction.Preview -> AdPreviewDialog(ad, close)
         AdAction.Delete -> DeleteDialog(ad, onClose = close) { reload(t(R.string.ads_deleted, ad.title)) }
-        AdAction.SendToReview -> ReviewDialog(ad, address, onClose = close)
-        AdAction.StartReview -> StartReviewDialog(ad, address, onClose = close, onDone = reload)
-        AdAction.Show -> ShowAdDialog(ad, address, balance, onClose = close, onSending = sending, onDone = reload)
-        AdAction.BurnMore -> BurnMoreDialog(ad, address, balance, onClose = close, onSending = sending, onDone = reload)
-        AdAction.RemoveFromProfile -> RemoveFromProfileDialog(ad, address, onClose = close, onDone = reload)
+        AdAction.SendToReview -> ReviewDialog(ad, open.address, form, onClose = close)
+        AdAction.StartReview -> StartReviewDialog(ad, open.address, onClose = close)
+        AdAction.Show -> ShowAdDialog(ad, open.address, balance, form, onClose = close)
+        AdAction.BurnMore -> BurnMoreDialog(ad, open.address, balance, form, onClose = close)
+        AdAction.RemoveFromProfile -> RemoveFromProfileDialog(ad, open.address, onClose = close)
         else -> close()
     }
 }
 
+/** The dialog open on the list: [action] for [ad], planned and sent from [address], the account the list was read for. */
+private class Acting(val action: AdAction, val ad: MyAd, val address: String)
+
 /** The dialogs a rotation opens again. */
 private val REOPENED = setOf(AdAction.SendToReview, AdAction.Show, AdAction.BurnMore)
 
-private fun asking(action: AdAction, ad: MyAd) = "$action ${ad.draft?.id ?: ad.cid}"
+private fun asking(action: AdAction, ad: MyAd) = "$action ${ad.key}"
 
-/** Whether the ad's review is being sent ([Publications]). */
-private fun MyAd.sending(): Boolean = draft?.let { Publications.of(it.id) }?.let { it.outcome == null } == true
+/** What [AdSends] sends: one at a time, whichever ad it is for. */
+private val ONE_BY_ONE = setOf(AdAction.StartReview, AdAction.Show, AdAction.BurnMore, AdAction.RemoveFromProfile)
 
 /** A new draft with the texts and pictures of [ad] ("Edit as a new draft"); returns its id. */
 private fun copyAsDraft(context: Context, ad: MyAd): String {
@@ -219,9 +251,9 @@ private fun copyAsDraft(context: Context, ad: MyAd): String {
     return copy.id
 }
 
-/** An ad in the list: thumbnail, title, line, where it is on its way ([AdSteps]) and what that means, its audience once shown; its next step and the ⋮ menu. [sending]: the step of its review being sent, which leaves only its preview. */
+/** An ad in the list: thumbnail, title, line, where it is on its way ([AdSteps]) and what that means, its audience once shown; its next step and the ⋮ menu. [sending]: the step of what is being sent for it, which leaves only its preview; [can]: what may start now. */
 @Composable
-private fun AdCard(ad: MyAd, sending: String?, onAction: (AdAction) -> Unit) {
+private fun AdCard(ad: MyAd, sending: String?, can: (AdAction) -> Boolean, onAction: (AdAction) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -253,12 +285,12 @@ private fun AdCard(ad: MyAd, sending: String?, onAction: (AdAction) -> Unit) {
                 }
                 val (label, main) = mainAction(ad.stage.kind)
                 // The menu keeps its room beside a long label.
-                Box(Modifier.weight(1f, fill = false)) { Pill(label, enabled = true) { onAction(main) } }
+                Box(Modifier.weight(1f, fill = false)) { Pill(label, enabled = can(main)) { onAction(main) } }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = t(R.string.common_more), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         menuActions(ad.stage.kind, ad.draft != null, ad.contract.isNotEmpty()).forEach { (text, action) ->
-                            DropdownMenuItem(text = { Text(text) }, onClick = { menu = false; onAction(action) })
+                            DropdownMenuItem(text = { Text(text) }, enabled = can(action), onClick = { menu = false; onAction(action) })
                         }
                     }
                 }
