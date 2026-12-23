@@ -324,10 +324,6 @@ fun txTypeName(type: String, payload: String): String =
         txTypeNames[type]?.let { t(it) } ?: type
     }
 
-/** The amount seen from the address: negative when it sent the coins, none when the contract gave them back. */
-fun HistoryTx.signedAmount(address: String): BigDecimal =
-    if (refused) BigDecimal.ZERO else if (from.equals(address, ignoreCase = true)) amount.negate() else amount
-
 /** The other side of the transaction, seen from the address. */
 fun HistoryTx.counterParty(address: String): String? = if (from.equals(address, ignoreCase = true)) to else from
 

@@ -258,6 +258,7 @@
     <string name="wallet_history_from">From %1$s</string>
     <string name="wallet_history_to_yourself">To yourself</string>
     <string name="wallet_history_to_own_stake">From your balance to your stake</string>
+    <string name="wallet_history_stake_line">Stake: %1$s</string>
     <string name="wallet_history_stake_to">To the stake of %1$s</string>
     <string name="wallet_history_stake_from">To your stake, from %1$s</string>
     <string name="wallet_history_details">Transaction</string>

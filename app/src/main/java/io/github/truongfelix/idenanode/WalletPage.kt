@@ -319,7 +319,6 @@ private fun LastTransactions(status: NodeStatus, done: Int) {
 /** One of the last transactions: its direction, its kind, the other side and the day, and the amount. */
 @Composable
 private fun TransactionLine(tx: HistoryTx, address: String, names: Map<String, String>) {
-    val signed = tx.signedAmount(address)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val sent = tx.from.equals(address, ignoreCase = true)
     val date = remember(tx.timestamp) {
@@ -330,11 +329,10 @@ private fun TransactionLine(tx: HistoryTx, address: String, names: Map<String, S
         Icon(if (sent) AppIcons.Send else AppIcons.Receive, contentDescription = null, Modifier.size(20.dp), tint = muted)
         TextWithAction(
             Modifier.padding(start = 12.dp).weight(1f),
-            action = {
-                if (signed.signum() != 0) Text((if (signed.signum() > 0) "+" else "") + idna(signed.toPlainString()), style = MaterialTheme.typography.titleSmall)
-            },
+            action = { TxAmounts(tx, address, under = false) },
         ) {
             Text(txTypeName(tx.type, tx.payload), style = MaterialTheme.typography.bodyLarge)
+            TxAmounts(tx, address, under = true)
             val refused = if (tx.refused) t(R.string.wallet_history_refused_short) else null
             Text(listOfNotNull(refused, other, date).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
         }

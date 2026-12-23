@@ -259,10 +259,27 @@ private fun monthName(month: YearMonth): String =
 private fun rowDate(timestamp: Long): String =
     DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "dMMMjmm")).withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(timestamp))
 
-/** Its amount with its sign, null when it has none or does not tell it; [exact] with all its decimals. */
-private fun HistoryTx.amountText(me: String, exact: Boolean = false): String? = when (move(me)) {
-    TxMove.None, TxMove.Untold -> null
-    else -> sign(me) + if (exact) exactIdna(amount) else listAmount(amount)
+/**
+ * What it changed, one line each, with the sign: the balance, or the stake, which is then named. Adding to one's own
+ * stake changes both. Empty when it moved nothing or does not tell how much; [exact] with all the decimals.
+ */
+fun HistoryTx.amountLines(me: String, exact: Boolean = false): List<String> {
+    val much = if (exact) exactIdna(amount) else listAmount(amount)
+    return when (move(me)) {
+        TxMove.None, TxMove.Untold -> emptyList()
+        TxMove.OwnStake -> listOf(t(R.string.wallet_balance_line, "-$much"), t(R.string.wallet_history_stake_line, "+$much"))
+        TxMove.StakeReceived -> listOf(t(R.string.wallet_history_stake_line, "+$much"))
+        else -> listOf(sign(me) + much)
+    }
+}
+
+/** The [amountLines] of a transaction in a list: those that name the stake go [under] its kind, being long, the others at the right. */
+@Composable
+internal fun TxAmounts(tx: HistoryTx, me: String, under: Boolean) {
+    val move = tx.move(me)
+    if (under == (move == TxMove.OwnStake || move == TxMove.StakeReceived)) {
+        tx.amountLines(me).forEach { Text(it, style = MaterialTheme.typography.titleSmall) }
+    }
 }
 
 /** Where its coins went, or whom it is about; null when it concerns the account alone. */
@@ -292,8 +309,9 @@ private fun TxRow(tx: HistoryTx, me: String, names: Map<String, String>, onClick
                 // The amount at the right, or under the kind where they do not fit side by side.
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(txTypeName(tx.type, tx.payload), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.titleSmall)
-                    tx.amountText(me)?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+                    TxAmounts(tx, me, under = false)
                 }
+                TxAmounts(tx, me, under = true)
                 if (tx.refused) Text(t(R.string.wallet_history_refused_short), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 tx.sides(me, names)?.let { Note(it) }
                 Note(rowDate(tx.timestamp))
@@ -327,7 +345,7 @@ internal fun TxDetails(tx: HistoryTx, me: String, names: Map<String, String>, on
     ScreenFrame(t(R.string.wallet_history_details), onClose, modifier, scroll = rememberScrollState()) {
         PageCard {
             SectionTitle(txTypeName(tx.type, tx.payload))
-            tx.amountText(me, exact = true)?.let { Text(it, style = MaterialTheme.typography.headlineSmall) }
+            tx.amountLines(me, exact = true).forEach { Text(it, style = MaterialTheme.typography.headlineSmall) }
             tx.sides(me, names)?.let { QuietText(it) }
             if (tx.refused) {
                 Text(t(R.string.wallet_history_refused_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)

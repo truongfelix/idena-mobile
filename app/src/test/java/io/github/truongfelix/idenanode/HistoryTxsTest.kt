@@ -55,6 +55,16 @@ class HistoryTxsTest {
     }
 
     @Test
+    fun onesOwnStakeTakesFromTheBalanceAndAddsToTheStake() {
+        val much = idna("100")
+        assertEquals(listOf("Balance: -$much", "Stake: +$much"), tx("1", "replenishStake", to = me, amount = "100").amountLines(me))
+        assertEquals(listOf("Stake: +$much"), tx("1", "replenishStake", from = you, to = me, amount = "100").amountLines(me))
+        // To someone else's stake: only the balance is this account's.
+        assertEquals(listOf("-$much"), tx("1", "replenishStake", amount = "100").amountLines(me))
+        assertEquals(emptyList<String>(), tx("1", "kill").amountLines(me))
+    }
+
+    @Test
     fun aSmallAmountIsNotShownAsZero() {
         assertEquals("0.00001 iDNA", listAmount(BigDecimal("0.00001000")))
         assertEquals("1.2345 iDNA", listAmount(BigDecimal("1.23456")))
