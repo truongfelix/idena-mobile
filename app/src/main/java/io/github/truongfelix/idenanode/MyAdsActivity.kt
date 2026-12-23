@@ -7,12 +7,15 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -78,8 +81,14 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     var read by remember { mutableStateOf<Result<Pair<String, MyAds>>?>(null) }
     var acting by remember { mutableStateOf<Pair<AdAction, MyAd>?>(null) }
+    // The dialog to open once the list is read, as "<action> <ad>": the form's "Send to review", or the one a rotation
+    // closed. Never one that began to send.
+    var asked by rememberSaveable { mutableStateOf<String?>(null) }
+    // A pull keeps the list shown while it is read again; after an action it goes, so that no old step is offered.
+    var refreshing by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
     LaunchedEffect(reloads) {
-        read = null
+        if (!refreshing) read = null
         read = withContext(Dispatchers.IO) {
             runCatching {
                 val node = myAdsNode(context)
@@ -87,6 +96,14 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 me to node.list(adStore(context), me)
             }
         }
+        refreshing = false
+    }
+    LaunchedEffect(read, asked) {
+        val ads = read?.getOrNull()?.second?.ads ?: return@LaunchedEffect
+        val wanted = asked ?: return@LaunchedEffect
+        if (acting != null) return@LaunchedEffect
+        val found = ads.firstOrNull { wanted == asking(mainAction(it.stage.kind).second, it) && !it.sending() }
+        if (found != null) acting = mainAction(found.stage.kind).second to found else asked = null
     }
     LaunchedEffect(Unit) { Publications.resume(context) }
     // A review sent to its end, from here or before the app was stopped: said once, and the list read again.
@@ -95,18 +112,25 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
         if (ended.isEmpty()) return@LaunchedEffect
         ended.values.mapNotNull { it.message }.takeIf { it.isNotEmpty() }?.let { message = it.joinToString("\n") }
         ended.keys.forEach(Publications::seen)
+        refreshing = false
         reloads++
     }
     val me = read?.getOrNull()?.first
     val reload: (String?) -> Unit = { text ->
         acting = null
+        asked = null
+        refreshing = false
         text?.let { message = it }
         reloads++
     }
 
     editing?.let { id ->
-        BackHandler { editing = null }
-        AdEditorScreen(id.ifEmpty { null }, onClose = { editing = null; reloads++ }, modifier = modifier)
+        AdEditorScreen(
+            id.ifEmpty { null },
+            onClose = { text -> editing = null; reload(text) },
+            onReview = { draft -> editing = null; reload(null); asked = "${AdAction.SendToReview} $draft" },
+            modifier = modifier,
+        )
         return
     }
     val contract = votingOf
@@ -134,21 +158,27 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 ads.profileError?.let {
                     Text(t(R.string.ads_profile_unreadable, it), color = MaterialTheme.colorScheme.error)
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ads.ads, key = { it.draft?.id ?: it.cid }) { ad ->
-                        AdCard(ad, sending = ad.draft?.let { Publications.of(it.id) }?.takeIf { it.outcome == null }?.status) { action ->
-                            message = null
-                            when (action) {
-                                AdAction.Edit -> editing = ad.draft?.id
-                                AdAction.SeeVoting -> votingOf = ad.contract
-                                AdAction.CopyAsDraft -> scope.launch {
-                                    editing = withContext(Dispatchers.IO) { runCatching { copyAsDraft(context, ad) }.getOrNull() }
+                PullRefresh(refreshing, { refreshing = true; message = null; reloads++ }, list, Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ads.ads, key = { it.draft?.id ?: it.cid }) { ad ->
+                            AdCard(ad, sending = ad.draft?.let { Publications.of(it.id) }?.takeIf { it.outcome == null }?.status) { action ->
+                                message = null
+                                when (action) {
+                                    AdAction.Edit -> editing = ad.draft?.id
+                                    AdAction.SeeVoting -> votingOf = ad.contract
+                                    AdAction.CopyAsDraft -> scope.launch {
+                                        editing = withContext(Dispatchers.IO) { runCatching { copyAsDraft(context, ad) }.getOrNull() }
+                                    }
+                                    else -> {
+                                        acting = action to ad
+                                        asked = asking(action, ad).takeIf { action in REOPENED }
+                                    }
                                 }
-                                else -> acting = action to ad
                             }
                         }
+                        // Nothing is missing from the list only when the profile was read.
+                        if (ads.ads.isEmpty() && ads.profileError == null) item { NoAdsCard { message = null; editing = "" } }
                     }
-                    if (ads.ads.isEmpty()) item { EmptyNote(t(R.string.ads_empty)) }
                 }
             }
         }
@@ -156,18 +186,28 @@ fun MyAdsScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
 
     val (action, ad) = acting ?: return
     val address = me ?: return
-    val close = { acting = null }
+    val close = { acting = null; asked = null }
+    val sending = { asked = null }
+    val balance = read?.getOrNull()?.second?.balance
     when (action) {
         AdAction.Preview -> AdPreviewDialog(ad, close)
         AdAction.Delete -> DeleteDialog(ad, onClose = close) { reload(t(R.string.ads_deleted, ad.title)) }
         AdAction.SendToReview -> ReviewDialog(ad, address, onClose = close)
         AdAction.StartReview -> StartReviewDialog(ad, address, onClose = close, onDone = reload)
-        AdAction.Show -> ShowAdDialog(ad, address, onClose = close, onDone = reload)
-        AdAction.BurnMore -> BurnMoreDialog(ad, address, onClose = close, onDone = reload)
+        AdAction.Show -> ShowAdDialog(ad, address, balance, onClose = close, onSending = sending, onDone = reload)
+        AdAction.BurnMore -> BurnMoreDialog(ad, address, balance, onClose = close, onSending = sending, onDone = reload)
         AdAction.RemoveFromProfile -> RemoveFromProfileDialog(ad, address, onClose = close, onDone = reload)
         else -> close()
     }
 }
+
+/** The dialogs a rotation opens again. */
+private val REOPENED = setOf(AdAction.SendToReview, AdAction.Show, AdAction.BurnMore)
+
+private fun asking(action: AdAction, ad: MyAd) = "$action ${ad.draft?.id ?: ad.cid}"
+
+/** Whether the ad's review is being sent ([Publications]). */
+private fun MyAd.sending(): Boolean = draft?.let { Publications.of(it.id) }?.let { it.outcome == null } == true
 
 /** A new draft with the texts and pictures of [ad] ("Edit as a new draft"); returns its id. */
 private fun copyAsDraft(context: Context, ad: MyAd): String {
@@ -179,7 +219,7 @@ private fun copyAsDraft(context: Context, ad: MyAd): String {
     return copy.id
 }
 
-/** An ad in the list: thumbnail, title, line, stage; its next step and the ⋮ menu. [sending]: the step of its review being sent, which leaves only its preview. */
+/** An ad in the list: thumbnail, title, line, where it is on its way ([AdSteps]) and what that means, its audience once shown; its next step and the ⋮ menu. [sending]: the step of its review being sent, which leaves only its preview. */
 @Composable
 private fun AdCard(ad: MyAd, sending: String?, onAction: (AdAction) -> Unit) {
     var menu by remember { mutableStateOf(false) }
@@ -192,7 +232,17 @@ private fun AdCard(ad: MyAd, sending: String?, onAction: (AdAction) -> Unit) {
                     if (ad.desc.isNotBlank()) {
                         Text(ad.desc, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(sending ?: ad.stage.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            AdSteps(ad.stage.kind)
+            Column {
+                // A draft is all said by its step's name.
+                if (sending != null || ad.stage.kind != AdStageKind.Draft || wideFonts()) Text(
+                    sending ?: ad.stage.text, style = MaterialTheme.typography.bodyMedium,
+                    color = if (ad.stage.kind == AdStageKind.Rejected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+                ad.entry?.let { entry ->
+                    entryTarget(entry)?.let { QuietText(t(R.string.ads_audience_line, audienceText(it)), style = MaterialTheme.typography.bodySmall) }
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {

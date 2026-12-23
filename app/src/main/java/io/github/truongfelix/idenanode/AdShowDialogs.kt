@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
@@ -16,9 +17,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,37 +30,41 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import java.math.BigDecimal
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** "Show my ad…" (the audience and the burn, [burnOnly] false) and "Burn more…" (the burn for the profile's audience). */
 @Composable
-fun ShowAdDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String?) -> Unit) = ShowDialog(ad, me, burnOnly = false, onClose, onDone)
+fun ShowAdDialog(ad: MyAd, me: String, balance: BigDecimal?, onClose: () -> Unit, onSending: () -> Unit, onDone: (String?) -> Unit) =
+    ShowDialog(ad, me, balance, burnOnly = false, onClose, onSending, onDone)
 
 @Composable
-fun BurnMoreDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String?) -> Unit) = ShowDialog(ad, me, burnOnly = true, onClose, onDone)
+fun BurnMoreDialog(ad: MyAd, me: String, balance: BigDecimal?, onClose: () -> Unit, onSending: () -> Unit, onDone: (String?) -> Unit) =
+    ShowDialog(ad, me, balance, burnOnly = true, onClose, onSending, onDone)
 
+/** [balance] is shown for reference; [onSending]: the burn is on its way, this dialog must not open again by itself. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> Unit, onDone: (String?) -> Unit) {
+private fun ShowDialog(ad: MyAd, me: String, balance: BigDecimal?, burnOnly: Boolean, onClose: () -> Unit, onSending: () -> Unit, onDone: (String?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lock = rememberPhoneLock()
-    val shownTo = remember(ad) { ad.entry?.target?.takeIf { it.isNotEmpty() }?.let { runCatching { decodeTarget(hexToBytes(it)) }.getOrNull() } ?: AdTarget() }
-    var target by remember { mutableStateOf(shownTo) }
-    var ageText by remember { mutableStateOf(shownTo.age.takeIf { it > 0 }?.toString().orEmpty()) }
-    var stakeText by remember { mutableStateOf(shownTo.stake.takeIf { it > 0 }?.toString().orEmpty()) }
-    var amountText by remember { mutableStateOf("") }
-    var competitionLine by remember { mutableStateOf<String?>(null) }
+    val shownTo = remember(ad) { ad.entry?.let(::entryTarget) ?: AdTarget() }
+    var language by rememberSaveable { mutableStateOf(shownTo.language) }
+    var os by rememberSaveable { mutableStateOf(shownTo.os) }
+    var ageText by rememberSaveable { mutableStateOf(shownTo.age.takeIf { it > 0 }?.toString().orEmpty()) }
+    var stakeText by rememberSaveable { mutableStateOf(shownTo.stake.takeIf { it > 0 }?.toString().orEmpty()) }
+    val target = AdTarget(language, ageText.toIntOrNull() ?: 0, os, stakeText.toIntOrNull() ?: 0)
+    var amountText by rememberSaveable { mutableStateOf("") }
+    // The burns of the last day, read once: another audience only counts them again.
+    var burns by remember { mutableStateOf<Result<List<AdBurn>>?>(null) }
+    var reads by remember { mutableIntStateOf(0) }
     var plan by remember { mutableStateOf<ShowPlan?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(target) {
-        // Read once the audience stays the same for a moment.
-        delay(500)
-        competitionLine = withContext(Dispatchers.IO) {
-            runCatching { competitionText(myAdsNode(context).competition(ad.cid, target)) }.getOrElse { t(R.string.ads_other_ads_not_read, it.message.toString()) }
-        }
+    LaunchedEffect(reads) {
+        burns = null
+        burns = withContext(Dispatchers.IO) { runCatching { myAdsNode(context).approvedBurns(ad.cid) } }
     }
     val ready = plan
     AppDialog(
@@ -73,26 +80,33 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
                         Text(t(R.string.ads_shown_to, ad.title, audiencePhrase(target)))
                     } else {
                         Text(t(R.string.ads_who_sees_it), style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Choice(t(R.string.ads_language), target.language, listOf("" to t(R.string.ads_any_language)) + AD_LANGUAGES.map { it to languageName(it) }) { target = target.copy(language = it) }
-                            Choice(t(R.string.ads_os), target.os, listOf("" to t(R.string.ads_any_os)) + AD_OSES) { target = target.copy(os = it) }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Choice(t(R.string.ads_language), language, listOf("" to t(R.string.ads_any_language)) + AD_LANGUAGES.map { it to languageName(it) }) { language = it }
+                            Choice(t(R.string.ads_os), os, listOf("" to t(R.string.ads_any_os)) + AD_OSES) { os = it }
                         }
-                        NumberField(t(R.string.ads_min_age), ageText) { ageText = it; target = target.copy(age = it.toIntOrNull() ?: 0) }
-                        NumberField(t(R.string.ads_min_stake), stakeText) { stakeText = it; target = target.copy(stake = it.toIntOrNull() ?: 0) }
+                        NumberField(t(R.string.ads_min_age), ageText) { ageText = it }
+                        NumberField(t(R.string.ads_min_stake), stakeText) { stakeText = it }
+                        QuietText(t(R.string.ads_audience_help), style = MaterialTheme.typography.bodySmall)
                     }
                     OutlinedTextField(
                         value = amountText,
                         onValueChange = { amountText = it.trim(); error = null },
                         label = { Text(t(R.string.ads_burn_field)) },
+                        supportingText = balance?.let { ({ Text(t(R.string.ads_balance, idna(it.toPlainString()))) }) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(competitionLine ?: t(R.string.ads_reading_other_ads), style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        t(R.string.ads_ranking_help),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    val read = burns
+                    when {
+                        read == null -> BusyLine(t(R.string.ads_reading_other_ads))
+                        read.isFailure -> ErrorNote(t(R.string.ads_other_ads_not_read, read.exceptionOrNull()?.message.toString())) { reads++ }
+                        else -> {
+                            val help = remember(read, target) { BurnHelp(read.getOrThrow(), me, ad.cid, target) }
+                            BurnHelpLines(help, parseIdna(amountText)) { amountText = it.toPlainString(); error = null }
+                        }
+                    }
+                    QuietText(t(R.string.ads_burn_help, MAX_ADS), style = MaterialTheme.typography.bodySmall)
                 }
                 busy?.let { BusyLine(it) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -118,6 +132,7 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
                 else -> TextButton(onClick = {
                     lock.ask(LockedAction.PayAd) {
                         if (busy != null) return@ask
+                        onSending()
                         busy = if (ready.profile != null) t(R.string.ads_burning_with_profile) else t(R.string.ads_burning)
                         scope.launch {
                             val sent = withContext(Dispatchers.IO) {
@@ -144,6 +159,29 @@ private fun ShowDialog(ad: MyAd, me: String, burnOnly: Boolean, onClose: () -> U
         },
         dismissButton = { if (busy == null) TextButton(onClick = onClose) { Text(t(R.string.common_cancel)) } },
     )
+}
+
+/**
+ * What a burn gets against the other ads ([help]): how many compete, amounts that rank the ad (a tap writes one in the
+ * field, none is chosen beforehand), and the place [amount] would give.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun BurnHelpLines(help: BurnHelp, amount: BigDecimal?, onPick: (BigDecimal) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(competitionText(help.competition), style = MaterialTheme.typography.bodyMedium)
+        if (help.already.signum() > 0) QuietText(t(R.string.ads_already_burnt, idna(help.already.toPlainString())), style = MaterialTheme.typography.bodySmall)
+        val first = help.toRank(1)
+        val shown = help.toRank(MAX_ADS)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            first?.let { Pill(t(R.string.ads_burn_for_first, exactIdna(it)), enabled = true) { onPick(it) } }
+            shown?.takeIf { it != first }?.let { Pill(t(R.string.ads_burn_for_shown, MAX_ADS, exactIdna(it)), enabled = true) { onPick(it) } }
+        }
+        if (help.competition.ads in 1 until MAX_ADS) QuietText(t(R.string.ads_any_burn_shows, MAX_ADS), style = MaterialTheme.typography.bodySmall)
+        if (amount != null && help.competition.ads > 0) {
+            Text(t(R.string.ads_rank_with, exactIdna(amount), help.rankWith(amount), help.competition.ads + 1), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }
 
 /** The plan of a burn for the profile's entry ([burnOnly]), else of showing the ad to [target]. */
