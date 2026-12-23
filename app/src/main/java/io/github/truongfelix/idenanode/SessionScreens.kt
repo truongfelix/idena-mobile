@@ -3,6 +3,7 @@ package io.github.truongfelix.idenanode
 import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.util.LruCache
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -57,9 +60,16 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -269,20 +279,21 @@ fun Session(
         }
         if (!checkingKeywords) {
             Row(verticalAlignment = Alignment.CenterVertically) { FlipNumber(index + 1, flips.size, warning) }
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f).fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (side in listOf(Choice.Left, Choice.Right)) {
                     Story(
                         flip,
                         flip.order(side),
                         selected = answers.choice(flip.hash) == side,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
+                        name = storyName(side),
                     ) {
                         answers = answers.choose(flip.hash, side)
                         advance { answers.choice(it.hash) != Choice.None }
                     }
                 }
             }
-            Dots(flips.size, index, markOf = { if (answers.choice(flips[it].hash) != Choice.None) Mark.Check else null }) {
+            Dots(flips.size, index, checking = false, markOf = { if (answers.choice(flips[it].hash) != Choice.None) Mark.Check else null }) {
                 index = it
             }
             PreviousNext(onPrevious = { index = (index + flips.size - 1) % flips.size }, onNext = { index = (index + 1) % flips.size })
@@ -338,6 +349,7 @@ fun Session(
                         flip.order(answers.choice(flip.hash)),
                         selected = false,
                         modifier = Modifier.width(storyWidth).fillMaxHeight(),
+                        name = storyName(answers.choice(flip.hash)),
                         onClick = null,
                         onImageClick = { zoomed = flip.hash to it },
                     )
@@ -346,9 +358,8 @@ fun Session(
                         Counts(answers)
                         val buttons = Modifier.fillMaxWidth()
                         ToggleButton(
-                            t(R.string.validation_approve, Mark.Check.glyph),
+                            R.string.validation_approve, Mark.Check,
                             selected = relevance == Relevance.Approved && answers.best != flip.hash,
-                            Mark.Check.color(),
                             Color.White,
                             buttons,
                             enabled = flip.loaded,
@@ -357,9 +368,8 @@ fun Session(
                             advance(graded)
                         }
                         ToggleButton(
-                            t(R.string.validation_report, Mark.Cross.glyph),
+                            R.string.validation_report, Mark.Cross,
                             selected = relevance == Relevance.Reported,
-                            Mark.Cross.color(),
                             Color.White,
                             buttons,
                             enabled = flip.loaded && (relevance == Relevance.Reported || answers.reportsLeft > 0),
@@ -369,9 +379,8 @@ fun Session(
                         }
                         // Best also approves the flip; one flip at most carries it.
                         ToggleButton(
-                            t(R.string.validation_best, Mark.Star.glyph),
+                            R.string.validation_best, Mark.Star,
                             selected = answers.best == flip.hash,
-                            Mark.Star.color(),
                             onGold(),
                             buttons,
                             enabled = flip.loaded,
@@ -387,7 +396,7 @@ fun Session(
                     }
                 }
             }
-            Dots(flips.size, index, markOf = {
+            Dots(flips.size, index, checking = true, markOf = {
                 when {
                     answers.best == flips[it].hash -> Mark.Star
                     answers.relevance(flips[it].hash) == Relevance.Approved -> Mark.Check
@@ -419,7 +428,8 @@ private val NOTICE_MAX_HEIGHT = 100.dp
 /** "Flip 2 of 6", and the [warning] on the rest of its line. */
 @Composable
 private fun RowScope.FlipNumber(number: Int, count: Int, warning: String?) {
-    Text(t(R.string.validation_flip_of, number, count), style = MaterialTheme.typography.bodyMedium)
+    // Said when it changes: the next flip comes by itself after an answer.
+    Text(t(R.string.validation_flip_of, number, count), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
     Box(Modifier.weight(1f).padding(start = 12.dp), contentAlignment = Alignment.CenterEnd) {
         warning?.let {
             FitText(it, MaterialTheme.typography.bodySmall, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error)
@@ -454,7 +464,7 @@ private fun Counts(answers: Answers) {
 private fun CountLine(text: String, done: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(text, style = MaterialTheme.typography.bodyMedium)
-        if (done) Text("✓", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Health.Good.color())
+        if (done) Text("✓", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Health.Good.color())
     }
 }
 
@@ -541,8 +551,8 @@ private fun NextStep(ready: Boolean, label: String, waiting: String, modifier: M
 @Composable
 internal fun ZoomedImage(flip: Flip, image: Int, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black).clickable(onClick = onClose)) {
-            FlipImage(flip, image, Modifier.fillMaxSize(), background = Color.Black)
+        Box(Modifier.fillMaxSize().background(Color.Black).clickable(onClickLabel = t(R.string.common_close), onClick = onClose)) {
+            FlipImage(flip, image, Modifier.fillMaxSize(), background = Color.Black, description = t(R.string.validation_picture))
         }
     }
 }
@@ -552,58 +562,106 @@ private fun SessionHeader(title: String, remainingMs: Long, totalMs: Long) {
     val remaining = remainingMs.coerceAtLeast(0)
     val seconds = (remaining + 999) / 1000
     val color = if (seconds <= 20) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val said = t(R.string.validation_time_left, seconds / 60, seconds % 60)
+    // A screen reader does not see the timer turn red: it says the last minute and the last seconds, once each.
+    val view = LocalView.current
+    val milestone = timeMilestone(seconds)
+    LaunchedEffect(milestone) { if (milestone != null) view.announceForAccessibility(said) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Text("%d:%02d".format(seconds / 60, seconds % 60), style = MaterialTheme.typography.titleMedium, color = color)
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        Text("%d:%02d".format(seconds / 60, seconds % 60), Modifier.semantics { contentDescription = said }, style = MaterialTheme.typography.titleMedium, color = color)
     }
     LinearProgressIndicator(
         progress = { if (totalMs > 0) (remaining.toFloat() / totalMs).coerceIn(0f, 1f) else 0f },
-        modifier = Modifier.fillMaxWidth(),
+        // The time is said by its text.
+        modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
         color = color,
     )
 }
 
-/** The four images of a story, top to bottom; a flip still loading shows as such and cannot be picked. */
+/** What a screen reader calls the story of [side]: its place only, never what is in it. */
+internal fun storyName(side: Choice): String? = when (side) {
+    Choice.Left -> t(R.string.validation_story_left)
+    Choice.Right -> t(R.string.validation_story_right)
+    Choice.None -> null
+}
+
+/** The time left worth saying aloud at [seconds]: the last minute, then the last 20 seconds; null before, and at the end. */
+internal fun timeMilestone(seconds: Long): Int? = when {
+    seconds <= 0 || seconds > 60 -> null
+    seconds > 20 -> 60
+    else -> 20
+}
+
+/**
+ * The four images of a story, top to bottom; a flip still loading shows as such and cannot be picked. A screen reader
+ * calls it by its [name] ([storyName]) and says whether it is chosen, or names the pictures by their place when each opens.
+ */
 @Composable
 internal fun Story(
     flip: Flip,
     order: List<Int>,
     selected: Boolean,
     modifier: Modifier,
+    name: String? = null,
     onImageClick: ((Int) -> Unit)? = null,
     onClick: (() -> Unit)?,
 ) {
     val shape = RoundedCornerShape(8.dp)
     val colors = MaterialTheme.colorScheme
+    val loading = t(R.string.validation_loading)
     Column(
         modifier
             .clip(shape)
             .border(if (selected) 4.dp else 1.dp, if (selected) colors.primary else colors.outlineVariant, shape)
-            .then(if (onClick != null && flip.loaded) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.selectable(selected = selected, enabled = flip.loaded, role = Role.RadioButton, onClick = onClick).semantics {
+                        name?.let { contentDescription = it }
+                        if (!flip.loaded) stateDescription = loading
+                    }
+                } else Modifier,
+            )
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (!flip.loaded) {
             Box(Modifier.fillMaxSize().background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
-                Text(t(R.string.validation_loading), style = MaterialTheme.typography.bodyMedium)
+                Text(loading, style = MaterialTheme.typography.bodyMedium)
             }
         } else {
-            order.forEach { image ->
-                val click = if (onImageClick != null) Modifier.clickable { onImageClick(image) } else Modifier
-                FlipImage(flip, image, Modifier.fillMaxWidth().weight(1f).then(click))
+            order.forEachIndexed { i, image ->
+                val place = Modifier.fillMaxWidth().weight(1f)
+                if (onImageClick != null) OpenedImage(flip, image, i + 1, name, place) { onImageClick(image) } else FlipImage(flip, image, place)
             }
         }
     }
 }
 
+/** A picture of a flip that opens full screen, named by its [place] in its [story]. */
 @Composable
-private fun FlipImage(flip: Flip, index: Int, modifier: Modifier, background: Color = MaterialTheme.colorScheme.surfaceVariant) {
+internal fun OpenedImage(flip: Flip, index: Int, place: Int, story: String?, modifier: Modifier, onClick: () -> Unit) = FlipImage(
+    flip, index,
+    modifier.clickable(onClickLabel = t(R.string.flip_full_size), role = Role.Button, onClick = onClick),
+    description = if (story == null) t(R.string.flip_editor_title, place) else t(R.string.validation_story_picture, story, place),
+)
+
+/** An image of a flip; what is in it is never described, which would solve the flip: [description] says its place at most. */
+@Composable
+private fun FlipImage(
+    flip: Flip,
+    index: Int,
+    modifier: Modifier,
+    background: Color = MaterialTheme.colorScheme.surfaceVariant,
+    description: String? = null,
+) {
     val bitmap by produceState(FlipImages.cached(flip, index), flip.hash, index) {
         // produceState keeps its state when the keys change: start from this flip's image, not the last one's.
         value = FlipImages.cached(flip, index)
         if (value == null) value = withContext(Dispatchers.Default) { FlipImages.decode(flip, index) }
     }
-    Box(modifier.background(background)) {
+    // Named even before it is decoded.
+    Box(modifier.background(background).then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)) {
         bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
     }
 }
@@ -647,15 +705,33 @@ private fun onGold(): Color = if (darkTheme()) Color.Black else Color.White
 @Composable
 private fun darkTheme(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
+/** What a screen reader says of a flip's [mark]: answered, or in the keyword check ([checking]) approved, reported or the best. */
+private fun markText(mark: Mark?, checking: Boolean): String = t(
+    when (mark) {
+        null -> R.string.validation_mark_none
+        Mark.Check -> if (checking) R.string.validation_mark_approved else R.string.validation_mark_answered
+        Mark.Cross -> R.string.validation_mark_reported
+        Mark.Star -> R.string.validation_mark_best
+    },
+)
+
 /** One place per flip: a grey dot until done, then its mark; the current flip's place has a ring. */
 @Composable
-private fun Dots(count: Int, current: Int, markOf: (Int) -> Mark?, onClick: (Int) -> Unit) {
+private fun Dots(count: Int, current: Int, checking: Boolean, markOf: (Int) -> Mark?, onClick: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             for (i in 0 until count) {
                 val mark = markOf(i)
-                Box(Modifier.size(30.dp).clickable { onClick(i) }, contentAlignment = Alignment.Center) {
+                val said = t(R.string.validation_flip_of, i + 1, count)
+                val done = markText(mark, checking)
+                Box(
+                    Modifier.size(30.dp).selectable(selected = i == current, role = Role.Tab) { onClick(i) }.semantics {
+                        contentDescription = said
+                        stateDescription = done
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
                     val ring = if (i == current) Modifier.border(2.dp, colors.onSurface, CircleShape) else Modifier
                     Box(Modifier.size(26.dp).then(ring), contentAlignment = Alignment.Center) {
                         if (mark == null) {
@@ -688,18 +764,25 @@ private fun FittedText(text: String, style: TextStyle, minSize: TextUnit) {
 
 @Composable
 private fun ToggleButton(
-    label: String,
+    @StringRes labelId: Int,
+    mark: Mark,
     selected: Boolean,
-    color: Color,
     contentColor: Color,
     modifier: Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+    val label = t(labelId, mark.glyph)
+    // Without its mark, which a screen reader would spell out.
+    val said = t(labelId, "").trim()
+    val spoken = modifier.semantics {
+        contentDescription = said
+        this.selected = selected
+    }
     if (selected) {
-        Button(onClick = onClick, modifier, colors = ButtonDefaults.buttonColors(color, contentColor), contentPadding = padding) { Text(label) }
+        Button(onClick = onClick, spoken, colors = ButtonDefaults.buttonColors(mark.color(), contentColor), contentPadding = padding) { Text(label) }
     } else {
-        OutlinedButton(onClick = onClick, modifier, enabled = enabled, contentPadding = padding) { Text(label) }
+        OutlinedButton(onClick = onClick, spoken, enabled = enabled, contentPadding = padding) { Text(label) }
     }
 }

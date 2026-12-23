@@ -277,8 +277,8 @@ fun MyFlipsScreen(onMake: (String?) -> Unit, onClose: () -> Unit, modifier: Modi
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(t(R.string.flip_as_validators_see), style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth().height(440.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Story(flip, flip.leftOrder, selected = false, modifier = Modifier.weight(1f), onImageClick = { zoomed = it }, onClick = null)
-                        Story(flip, flip.rightOrder, selected = false, modifier = Modifier.weight(1f), onImageClick = { zoomed = it }, onClick = null)
+                        Story(flip, flip.leftOrder, selected = false, modifier = Modifier.weight(1f), name = storyName(Choice.Left), onImageClick = { zoomed = it }, onClick = null)
+                        Story(flip, flip.rightOrder, selected = false, modifier = Modifier.weight(1f), name = storyName(Choice.Right), onImageClick = { zoomed = it }, onClick = null)
                     }
                 }
             },

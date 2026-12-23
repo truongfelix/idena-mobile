@@ -52,6 +52,51 @@ class Practice(val short: List<PracticeFlip>, val long: List<PracticeFlip>) {
     }
 }
 
+/** What the validator made of a flip's stories. */
+enum class StoryResult { Right, Wrong, NotSolved }
+
+/** What the validator made of a flip's keywords. [NoReportLeft]: to report, but the reports went to other flips to report. */
+enum class CheckResult { Approved, Reported, ShouldApprove, ShouldReport, NoReportLeft, NotChecked }
+
+/**
+ * A flip of a finished practice session: its place in it ([number]), the story chosen, and how it was judged. [story] is
+ * null for a flip to report, whose stories do not count, as in the validation; [check] is null in the short session.
+ */
+class FlipResult(val number: Int, val practice: PracticeFlip, val choice: Choice, val story: StoryResult?, val check: CheckResult?, val best: Boolean) {
+    /** Whether something was missed. A flip that could not be reported any more was not. */
+    val toReview: Boolean
+        get() = story == StoryResult.Wrong || story == StoryResult.NotSolved ||
+            check == CheckResult.ShouldApprove || check == CheckResult.ShouldReport || check == CheckResult.NotChecked
+}
+
+/** The [answers] of a practice session judged flip by flip, in its order; the long session's also [withKeywords]. */
+fun practiceResults(flips: List<PracticeFlip>, answers: Answers, withKeywords: Boolean): List<FlipResult> {
+    // The sample has more flips to report than a session allows reports: the last one is no mistake.
+    val allReportsRight = answers.reportsLeft <= 0 &&
+        flips.none { it.reportReason == 0 && answers.relevance(it.flip.hash) == Relevance.Reported }
+    return flips.mapIndexed { i, it ->
+        val hash = it.flip.hash
+        val toReport = withKeywords && it.reportReason != 0
+        val relevance = answers.relevance(hash)
+        val story = when {
+            toReport -> null
+            answers.choice(hash) == it.answer -> StoryResult.Right
+            answers.choice(hash) == Choice.None -> StoryResult.NotSolved
+            else -> StoryResult.Wrong
+        }
+        val check = when {
+            !withKeywords -> null
+            toReport && relevance == Relevance.Reported -> CheckResult.Reported
+            toReport && allReportsRight -> CheckResult.NoReportLeft
+            toReport -> CheckResult.ShouldReport
+            relevance == Relevance.Reported -> CheckResult.ShouldApprove
+            relevance == Relevance.None -> CheckResult.NotChecked
+            else -> CheckResult.Approved
+        }
+        FlipResult(i + 1, it, answers.choice(hash), story, check, best = withKeywords && answers.best == hash)
+    }
+}
+
 /** Why a flip should be reported, as the Idena web app explains it (idena-web GetReasonDesc). */
 fun reportReasonText(reason: Int): String = when (reason) {
     1 -> t(R.string.flip_reason_keywords)
