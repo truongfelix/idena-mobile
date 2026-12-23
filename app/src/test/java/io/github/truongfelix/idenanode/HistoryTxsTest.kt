@@ -173,6 +173,17 @@ class HistoryTxsTest {
     }
 
     @Test
+    fun aFileOfTheUserNotOpenedYetIsNeverDeleted() {
+        var deleted = 0
+        // Picked to be written over, and stopped before it was opened: it still has its content.
+        assertTrue(takeBack(opened = false, isEmpty = { false }, delete = { deleted++; true }))
+        assertEquals(0, deleted)
+        assertTrue(takeBack(opened = false, isEmpty = { true }, delete = { deleted++; true }))
+        assertFalse(takeBack(opened = true, isEmpty = { false }, delete = { deleted++; false }))
+        assertEquals(2, deleted)
+    }
+
+    @Test
     fun aCsvCellIsQuotedAndNeverAFormula() {
         assertEquals("plain", csvCell("plain"))
         assertEquals("\"a,b\"", csvCell("a,b"))

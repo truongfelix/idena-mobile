@@ -6,12 +6,15 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * What the camera or the gallery was opened for: the keyword pair and the frame. Kept with the screen's state, since the
@@ -40,6 +43,9 @@ class PicturesDone(val words: List<Int>, val placed: Int, val gone: Boolean)
 @OptIn(ExperimentalCoroutinesApi::class)
 object FlipWork {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** How long a chosen picture may take to come. */
+    private const val READ_LIMIT_MS = 60_000L
 
     /** The drafts' files: one write or read at a time, in the order asked. */
     private val files = Dispatchers.IO.limitedParallelism(1)
@@ -90,14 +96,15 @@ object FlipWork {
 
     /**
      * New pictures ([sources] give their files) for the frame asked ([slotsForPictures]). What can be read is kept in
-     * every case; what could not, or had no frame, is said ([note]).
+     * every case; what could not, or had no frame, is said ([note]). [photo]: the camera's file, deleted once copied.
      */
-    fun add(context: Context, ask: PictureAsk, sources: List<() -> ByteArray>) = prepare(context, ask) { app, since, source ->
+    fun add(context: Context, ask: PictureAsk, sources: List<() -> ByteArray>, photo: File? = null) = prepare(context, ask) { app, since, source ->
         val dir = File(app.cacheDir, "flip-pictures").also { it.mkdirs() }
         // What an app stopped before had left.
         if (busy.size == 1) dir.listFiles()?.forEach { it.delete() }
         // Copied at once: the right to read a gallery's picture ends with the activity.
-        val copies = withContext(Dispatchers.IO) { sources.map { read -> runCatching { File.createTempFile("picture", null, dir).also { it.writeBytes(read()) } } } }
+        val copies = sources.map { read -> copied(dir, read) }
+        if (copies.all { it.isSuccess }) photo?.delete()
         try {
             val base = shown(ask.words) ?: withContext(files) { FlipDraftStore.load(app, ask) }
             val slots = base?.let { slotsForPictures(it, ask.slot, sources.size) }.orEmpty()
@@ -121,6 +128,15 @@ object FlipWork {
         } finally {
             copies.forEach { it.getOrNull()?.delete() }
         }
+    }
+
+    /**
+     * What [read] gives, in a file of [dir]. A picture that is still in a cloud may never come, and its read cannot be
+     * stopped: after [READ_LIMIT_MS] it is left to itself, so that the draft is not held for good.
+     */
+    private suspend fun copied(dir: File, read: () -> ByteArray): Result<File> {
+        val copy = scope.async(Dispatchers.IO) { runCatching { File.createTempFile("picture", null, dir).also { it.writeBytes(read()) } } }
+        return withTimeoutOrNull(READ_LIMIT_MS) { copy.await() } ?: Result.failure(IOException(t(R.string.flip_picture_not_coming)))
     }
 
     /** The picture [original] of the frame asked, placed in it with [edit]. */

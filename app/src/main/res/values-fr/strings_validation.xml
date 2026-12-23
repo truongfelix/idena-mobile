@@ -166,6 +166,7 @@
     <string name="flip_other_words">Autres mots (%1$d)</string>
     <string name="flip_android_cannot_read">Android ne peut pas lire cette image</string>
     <string name="flip_preparing_picture">Préparation de l\'image…</string>
+    <string name="flip_picture_not_coming">L\'image n\'est pas arrivée à temps. Réessayez, ou enregistrez-la d\'abord sur le téléphone.</string>
     <string name="flip_anti_ai">Anti-IA</string>
     <string name="flip_adversarial_info">Voici l\'image sans signification qui rend le flip difficile pour l\'IA. Déplacez-la avec ◀ ▶.</string>
     <string name="flip_made_from">Faite à partir de</string>

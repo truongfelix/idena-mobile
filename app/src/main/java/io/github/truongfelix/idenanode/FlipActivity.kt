@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -235,12 +236,17 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
     // The camera and the gallery, here and not in the pictures' step: their answer may come before the draft is opened
     // again, the app having been stopped behind them. It goes to the draft they were opened for.
     var asked by rememberSaveable { mutableStateOf<String?>(null) }
-    fun picturesFor(sources: (PictureAsk) -> List<() -> ByteArray>) {
-        PictureAsk.of(asked)?.let { FlipWork.add(context, it, sources(it)) }
+    fun picturesFor(photo: (PictureAsk) -> File? = { null }, sources: (PictureAsk) -> List<() -> ByteArray>) {
+        PictureAsk.of(asked)?.let { FlipWork.add(context, it, sources(it), photo(it)) }
         asked = null
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        if (taken) picturesFor { ask -> FlipWork.cameraFile(context, ask.words).let { file -> listOf { file.readBytes() } } } else asked = null
+        fun photo(ask: PictureAsk) = FlipWork.cameraFile(context, ask.words)
+        if (taken) picturesFor(::photo) { ask -> listOf { photo(ask).readBytes() } }
+        else {
+            PictureAsk.of(asked)?.let { photo(it).delete() }
+            asked = null
+        }
     }
     val onePicture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) picturesFor { listOf { readImage(context, uri) } } else asked = null
@@ -263,6 +269,9 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
             PictureFrom.Camera -> {
                 val file = FlipWork.cameraFile(context, now.words)
                 file.parentFile?.mkdirs()
+                // A photo of before is never taken for the new one; flip.jpg is the one file of 0.4.4 and earlier.
+                file.delete()
+                File(file.parentFile, "flip.jpg").delete()
                 camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
             }
         }

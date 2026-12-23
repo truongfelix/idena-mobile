@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import java.util.concurrent.atomic.AtomicBoolean
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
@@ -67,6 +68,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -413,9 +415,10 @@ private fun HashLine(hash: String) {
     }
 }
 
-/** Writes [text] to the document the user chose; stops between two parts when cancelled. */
-private suspend fun writeText(context: Context, uri: Uri, text: String) = withContext(Dispatchers.IO) {
+/** Writes [text] to the document the user chose ([onOpen]: its former content is gone); stops between two parts when cancelled. */
+private suspend fun writeText(context: Context, uri: Uri, text: String, onOpen: () -> Unit) = withContext(Dispatchers.IO) {
     val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException(t(R.string.socialb_file_not_written))
+    onOpen()
     out.use { file ->
         text.chunked(64 * 1024).forEach {
             ensureActive()
@@ -469,24 +472,28 @@ internal class TxFile(private val context: Context, private val scope: Coroutine
         if (uri == null || busy) return
         busy = true
         job = scope.launch {
-            if (!here || txs == null) {
-                // One the user picked to write over still has its content, and stays.
-                val left = withContext(Dispatchers.IO) { isEmpty(context, uri) && !delete(context, uri) }
-                failed = t(R.string.wallet_history_save_gone) + leftText(left)
-            } else {
-                save(uri, txs)
+            try {
+                if (!here || txs == null) {
+                    // One the user picked to write over still has its content, and stays. Stop does not leave it half done.
+                    val left = withContext(NonCancellable) { withContext(Dispatchers.IO) { !takeBack(false, { isEmpty(context, uri) }, { delete(context, uri) }) } }
+                    failed = t(R.string.wallet_history_save_gone) + leftText(left)
+                } else {
+                    save(uri, txs)
+                }
+            } finally {
+                busy = false
             }
-            busy = false
         }
     }
 
     private suspend fun save(uri: Uri, txs: TxLoader) {
         var list = txs.pages.txs
-        val broken = writeOrDelete(delete = { delete(context, uri) }) {
+        val opened = AtomicBoolean()
+        val broken = writeOrDelete(delete = { takeBack(opened.get(), { isEmpty(context, uri) }, { delete(context, uri) }) }) {
             // The gas and the verdict of contracts, for those whose receipt did not come yet.
             txs.receipts(list)
             list = txs.pages.txs
-            writeText(context, uri, withContext(Dispatchers.Default) { transactionsCsv(list, txs.me) })
+            writeText(context, uri, withContext(Dispatchers.Default) { transactionsCsv(list, txs.me) }) { opened.set(true) }
         }
         if (broken == null) {
             val without = list.count { it.needsReceipt }

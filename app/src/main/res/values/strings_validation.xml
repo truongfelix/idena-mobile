@@ -163,6 +163,7 @@
     <string name="flip_other_words">Other words (%1$d)</string>
     <string name="flip_android_cannot_read">Android cannot read this picture</string>
     <string name="flip_preparing_picture">Preparing the picture…</string>
+    <string name="flip_picture_not_coming">The picture did not arrive in time. Try again, or save it on the phone first.</string>
     <string name="flip_anti_ai">Anti-AI</string>
     <string name="flip_adversarial_info">This is the nonsense picture that makes the flip hard for AI. Move it with ◀ ▶.</string>
     <string name="flip_made_from">Made from</string>

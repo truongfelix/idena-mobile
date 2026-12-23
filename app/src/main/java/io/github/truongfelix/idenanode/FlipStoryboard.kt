@@ -279,7 +279,7 @@ internal fun FramesStep(
                                 FlipDraftStore.setAdversarialSource(context, choice)
                                 change { it.withoutAntiAi() }
                             }
-                        }, label = { Text(t(label)) })
+                        }, enabled = !preparing, label = { Text(t(label)) })
                     }
                 }
                 if (source != AdversarialSource.Story) {

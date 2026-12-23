@@ -129,6 +129,8 @@ fun HistoryScreen(first: HistoryTab, onClose: () -> Unit, modifier: Modifier = M
     var asked by remember { mutableStateOf(false) }
     var wait by remember { mutableLongStateOf(FIRST_WAIT) }
     var reads by remember { mutableIntStateOf(0) }
+    // The reads that ended, well or not: one can end before the next frame (the node off), [reading] unseen.
+    var answers by remember { mutableIntStateOf(0) }
     LaunchedEffect(reads) {
         reading = true
         // What was read before stays when the node does not answer.
@@ -144,11 +146,12 @@ fun HistoryScreen(first: HistoryTab, onClose: () -> Unit, modifier: Modifier = M
             }
         reading = false
         asked = false
+        answers++
     }
     // Read again while the node is still finding its ceremonies and the screen is in sight, also when an answer brought
     // nothing new, but then more and more seldom: each read is much work for the node.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(history, reading) {
+    LaunchedEffect(answers, reading) {
         if (!reading && history?.ceremoniesComplete == false) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 delay(wait)

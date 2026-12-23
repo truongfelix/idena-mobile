@@ -236,6 +236,12 @@ fun transactionsCsv(txs: List<HistoryTx>, address: String): String = buildString
 
 private fun plain(value: BigDecimal): String = if (value.signum() == 0) "0" else value.stripTrailingZeros().toPlainString()
 
+/**
+ * Takes back a document not written whole: one that was never [opened] for writing may be a file the user picked to write
+ * over, which stays when it has content. True when nothing of the save is left.
+ */
+fun takeBack(opened: Boolean, isEmpty: () -> Boolean, delete: () -> Boolean): Boolean = if (opened || isEmpty()) delete() else true
+
 /** A file that was not written: whether it was [stopped], else [why], and whether a part of it is [left] behind. */
 data class NotWritten(val stopped: Boolean, val why: String, val left: Boolean)
 
