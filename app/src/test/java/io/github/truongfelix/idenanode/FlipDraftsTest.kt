@@ -298,4 +298,29 @@ class FlipDraftsTest {
         drafts.save(draft.copy(ownPicture = true))
         assertEquals(4, drafts.glance(a)!!.needed)
     }
+
+    @Test
+    fun aLatePictureGoesToItsDraftUnlessItWasCleared() {
+        val drafts = FlipDrafts(folder.root)
+        val order = DraftWriteOrder()
+        val put = { draft: FlipDraft -> withFrame(draft, 2, "late") }
+        val since = order.next()
+        assertFalse("no draft: none is made", changeDraft(drafts, order, a, since, put))
+        assertNull(drafts.load(a))
+        drafts.save(withFrame(drafts.open(listOf(a, b))!!, 0, "a"))
+        val older = order.next()
+        assertTrue(changeDraft(drafts, order, a, since, put))
+        assertArrayEquals("a".toByteArray(), drafts.load(a)!!.frames[0])
+        assertArrayEquals("late".toByteArray(), drafts.load(a)!!.frames[2])
+        assertFalse("a write asked before does not undo it", order.claim(older))
+        // Its flip in a block: the draft is cleared, and stays so.
+        order.clear()
+        drafts.clear(a.words)
+        assertFalse(changeDraft(drafts, order, a, since, put))
+        assertNull(drafts.load(a))
+        // Nor does it touch a draft made for the words since.
+        drafts.save(withFrame(FlipDraft(a.id, a.words), 0, "new"))
+        assertFalse(changeDraft(drafts, order, a, since, put))
+        assertNull(drafts.load(a)!!.frames[2])
+    }
 }

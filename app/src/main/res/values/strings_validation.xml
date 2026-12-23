@@ -334,4 +334,6 @@
         <item quantity="one">Choose %1$d picture in the gallery for the empty frame.</item>
         <item quantity="other">Choose up to %1$d pictures at once in the gallery: they fill the empty frames in order.</item>
     </plurals>
+    <string name="flip_pictures_elsewhere">The pictures were added to the draft of %1$s.</string>
+    <string name="flip_pictures_no_draft">The pictures were not added: their draft is no longer there.</string>
 </resources>

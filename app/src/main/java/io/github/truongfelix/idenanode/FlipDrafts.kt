@@ -182,6 +182,19 @@ class FlipDrafts(private val flipsDir: File) {
     }
 }
 
+/**
+ * Changes the saved draft of [pair] [by]; false, with nothing written, when it was cleared after [since] was given, or has
+ * no draft any more: a late picture never brings back the draft of a flip sent.
+ */
+fun changeDraft(drafts: FlipDrafts, order: DraftWriteOrder, pair: KeywordPair, since: DraftWriteOrder.Ticket, by: (FlipDraft) -> FlipDraft): Boolean {
+    val ticket = order.next()
+    if (ticket.generation != since.generation) return false
+    val draft = drafts.load(pair) ?: return false
+    if (!order.claim(ticket)) return false
+    drafts.save(by(draft))
+    return true
+}
+
 /** The saved noise effects ([FlipDraft.noise]) of each slot, kept only while it holds the frame they were for. */
 private fun loadNoise(json: JSONArray?, frames: List<ByteArray?>): List<SlotNoise?> = (0 until FLIP_FRAMES).map { i ->
     val saved = json?.optJSONObject(i)

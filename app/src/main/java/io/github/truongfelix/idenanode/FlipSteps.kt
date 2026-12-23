@@ -56,8 +56,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /*
  * The steps of making a flip but for its pictures ([FramesStep]): where one is, the words, the shuffled order and the
@@ -142,8 +140,8 @@ internal fun pairTitle(words: List<Int>, keywords: List<Keyword>): String = word
 @Composable
 internal fun WordsStep(draft: FlipDraft, free: List<KeywordPair>, keywords: List<Keyword>, ready: Boolean, head: @Composable () -> Unit, onChoose: (KeywordPair) -> Unit, onNext: () -> Unit) {
     val context = LocalContext.current
-    val saved by produceState(emptyMap<List<Int>, DraftGlance>(), free, draft.words) {
-        value = withContext(Dispatchers.IO) { FlipDraftStore.glances(context, free) }
+    val saved by produceState(emptyMap<List<Int>, DraftGlance>(), free, draft.words, FlipWork.anyPreparing) {
+        value = FlipWork.read { FlipDraftStore.glances(context, free) }
     }
     val current = remember(draft) { draft.glance() }
     StepPage(actions = {

@@ -342,4 +342,6 @@
         <item quantity="other">Choisissez jusqu\'à %1$d images à la fois dans la galerie : elles remplissent les cadres libres dans l\'ordre.</item>
         <item quantity="many">Choisissez jusqu\'à %1$d images à la fois dans la galerie : elles remplissent les cadres libres dans l\'ordre.</item>
     </plurals>
+    <string name="flip_pictures_elsewhere">Les images ont été ajoutées au brouillon de %1$s.</string>
+    <string name="flip_pictures_no_draft">Les images n\'ont pas été ajoutées : leur brouillon n\'existe plus.</string>
 </resources>

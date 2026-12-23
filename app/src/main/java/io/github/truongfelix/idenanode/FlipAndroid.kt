@@ -162,6 +162,13 @@ object FlipDraftStore {
     fun glances(context: Context, pairs: List<KeywordPair>): Map<List<Int>, DraftGlance> =
         synchronized(this) { drafts(context).let { d -> pairs.mapNotNull { pair -> d.glance(pair)?.let { pair.words to it } }.toMap() } }
 
+    /** The draft [ask] is for, or null when it has none. */
+    fun load(context: Context, ask: PictureAsk): FlipDraft? = synchronized(this) { drafts(context).load(KeywordPair(ask.pairId, ask.words, false)) }
+
+    /** See [changeDraft]. */
+    fun change(context: Context, ask: PictureAsk, since: DraftWriteOrder.Ticket, by: (FlipDraft) -> FlipDraft): Boolean =
+        synchronized(this) { changeDraft(drafts(context), order(ask.words), KeywordPair(ask.pairId, ask.words, false), since, by) }
+
     /** Forgets the draft of the pair [words], and every write of it still on its way. */
     fun clear(context: Context, words: List<Int>) = synchronized(this) {
         order(words).clear()
