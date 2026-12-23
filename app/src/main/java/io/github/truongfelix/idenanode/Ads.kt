@@ -136,11 +136,17 @@ fun adReview(data: JSONArray, cid: String): AdReview? {
 fun adLink(url: String): String? =
     url.trim().takeIf { AD_ADDRESS.matches(it) && it.none(Char::isWhitespace) }
 
-/** The ad's [link] for the dialog that asks before opening it, or null when it hides its site ([webLinks]): it is then only shown. */
+/**
+ * The ad's [link] for the dialog that asks before opening it, or null when it is not one web address as a whole
+ * ([webLinks]): it is then only shown. What follows an address could send the browser to another site than the one named
+ * (`https://bank.com"@evil.com`), so only punctuation may, and it is kept only after a path, where it cannot change the site.
+ */
 fun adWebLink(link: String): WebLink? {
     val found = webLinks(link).firstOrNull { it.start == 0 } ?: return null
-    // The punctuation [webLinks] leaves to the sentence is here the address's own.
-    return WebLink(0, link.length, found.host, found.address + link.substring(found.end))
+    val rest = link.substring(found.end)
+    if (!rest.all { it in ".,;:!?'*…»”’)]}" }) return null
+    val hasPath = found.address.indexOfAny(charArrayOf('/', '?', '#'), found.address.indexOf("://") + 3) >= 0
+    return WebLink(0, link.length, found.host, if (hasPath) found.address + rest else found.address)
 }
 
 private val AD_ADDRESS = Regex("^https?://[^/].*$", RegexOption.IGNORE_CASE)

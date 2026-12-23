@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,11 +36,11 @@ private class ReviewCheck(val plan: ReviewPlan?, val costs: ReviewCosts?, val ba
  * whatever is shown ([Publications]), and the ad's card follows it.
  */
 @Composable
-fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
+fun ReviewDialog(ad: MyAd, me: String, form: AdDialogForm, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lock = rememberPhoneLock()
-    var feeText by rememberSaveable { mutableStateOf(DEFAULT_REVIEW_FEE.toPlainString()) }
+    val feeText = form["fee"] ?: DEFAULT_REVIEW_FEE.toPlainString()
     var check by remember { mutableStateOf<ReviewCheck?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -59,7 +58,7 @@ fun ReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
                     else -> {
                         OutlinedTextField(
                             value = feeText,
-                            onValueChange = { feeText = it.trim(); error = null },
+                            onValueChange = { form["fee"] = it.trim(); error = null },
                             label = { Text(t(R.string.ads_review_fee_field)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -157,7 +156,7 @@ private class LaunchCheck(val voting: OracleVoting, val amount: BigDecimal, val 
 
 /** "Start the review…": the voting is deployed, not launched; the launch sends the deposit and the review fee. */
 @Composable
-fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String?) -> Unit) {
+fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lock = rememberPhoneLock()
@@ -217,31 +216,27 @@ fun StartReviewDialog(ad: MyAd, me: String, onClose: () -> Unit, onDone: (String
                 else -> TextButton(onClick = {
                     lock.ask(LockedAction.PayAd) {
                         if (busy != null) return@ask
-                        busy = t(R.string.ads_starting_review)
-                        scope.launch {
-                            val sent = withContext(Dispatchers.IO) {
+                        val app = context.applicationContext
+                        AdSends.start(ad, t(R.string.ads_starting_review)) {
+                            withContext(Dispatchers.IO) {
                                 runCatching {
-                                    val rpc = rpc(context)
-                                    val hash = VotingOwnerNode(rpc).send(VotingAction.Launch, me, ready.voting, ready.amount, ready.cost)
-                                    waitForBlock(NodeTxLookup(context), hash).also {
-                                        if (it != null && it.error == null) runCatching { VotingFunds.remove(context, ad.contract) }
+                                    val hash = VotingOwnerNode(rpc(app)).send(VotingAction.Launch, me, ready.voting, ready.amount, ready.cost)
+                                    waitForBlock(NodeTxLookup(app), hash).also {
+                                        if (it != null && it.error == null) runCatching { VotingFunds.remove(app, ad.contract) }
                                     }
                                 }
-                            }
-                            busy = null
-                            onDone(
-                                sent.fold(
-                                    onSuccess = { block ->
-                                        when {
-                                            block == null -> t(R.string.ads_not_started, NOT_SENT)
-                                            block.error != null -> t(R.string.ads_contract_refused, block.error.toString())
-                                            else -> t(R.string.ads_review_started, ad.title)
-                                        }
-                                    },
-                                    onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_started, it) } },
-                                ),
+                            }.fold(
+                                onSuccess = { block ->
+                                    when {
+                                        block == null -> t(R.string.ads_not_started, NOT_SENT)
+                                        block.error != null -> t(R.string.ads_contract_refused, block.error.toString())
+                                        else -> t(R.string.ads_review_started, ad.title)
+                                    }
+                                },
+                                onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_started, it) } },
                             )
                         }
+                        onClose()
                     }
                 }) { Text(t(R.string.ads_start)) }
             }

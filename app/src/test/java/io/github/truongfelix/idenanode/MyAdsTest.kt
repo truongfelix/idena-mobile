@@ -264,6 +264,17 @@ class MyAdsTest {
     @Test
     fun anAdsLinkOpensAsItIsWritten() {
         assertEquals("example.com" to "https://example.com/a!", adWebLink("https://Example.com/a!")!!.let { it.host to it.address })
-        assertEquals(null, adWebLink("https://bank.com@other.com/"))
+        fun address(link: String) = adWebLink(link)?.address
+        // Punctuation after a path is the address's own; after the site alone it is dropped.
+        assertEquals("https://example.com/a_(b).", address("https://example.com/a_(b)."))
+        assertEquals("https://example.com/?q=1!?", address("https://example.com/?q=1!?"))
+        assertEquals("https://example.com", address("https://example.com."))
+        assertEquals("https://example.com", address("https://example.com”"))
+        assertEquals("https://example.com:8080/x", address("https://example.com:8080/x"))
+        // What follows would send the browser to another site than the one named.
+        listOf(
+            "https://bank.com@evil.com/", "https://bank.com\"@evil.com/x", "https://bank.com<@evil.com/x", "https://bank.com\u200B.evil.com/x",
+            "https://bank.com\\@evil.com/x", "https://bank.com/a\"@evil.com", "https://bank.com https://evil.com", "x https://bank.com",
+        ).forEach { assertEquals(it, null, address(it)) }
     }
 }

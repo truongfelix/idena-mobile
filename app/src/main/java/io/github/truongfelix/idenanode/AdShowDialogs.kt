@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,27 +34,28 @@ import kotlinx.coroutines.withContext
 
 /** "Show my ad…" (the audience and the burn, [burnOnly] false) and "Burn more…" (the burn for the profile's audience). */
 @Composable
-fun ShowAdDialog(ad: MyAd, me: String, balance: BigDecimal?, onClose: () -> Unit, onSending: () -> Unit, onDone: (String?) -> Unit) =
-    ShowDialog(ad, me, balance, burnOnly = false, onClose, onSending, onDone)
+fun ShowAdDialog(ad: MyAd, me: String, balance: BigDecimal?, form: AdDialogForm, onClose: () -> Unit) =
+    ShowDialog(ad, me, balance, burnOnly = false, form, onClose)
 
 @Composable
-fun BurnMoreDialog(ad: MyAd, me: String, balance: BigDecimal?, onClose: () -> Unit, onSending: () -> Unit, onDone: (String?) -> Unit) =
-    ShowDialog(ad, me, balance, burnOnly = true, onClose, onSending, onDone)
+fun BurnMoreDialog(ad: MyAd, me: String, balance: BigDecimal?, form: AdDialogForm, onClose: () -> Unit) =
+    ShowDialog(ad, me, balance, burnOnly = true, form, onClose)
 
-/** [balance] is shown for reference; [onSending]: the burn is on its way, this dialog must not open again by itself. */
+/** [balance] is shown for reference; what is written goes in [form]. The burn is sent by [AdSends], once this is closed. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ShowDialog(ad: MyAd, me: String, balance: BigDecimal?, burnOnly: Boolean, onClose: () -> Unit, onSending: () -> Unit, onDone: (String?) -> Unit) {
+private fun ShowDialog(ad: MyAd, me: String, balance: BigDecimal?, burnOnly: Boolean, form: AdDialogForm, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lock = rememberPhoneLock()
     val shownTo = remember(ad) { ad.entry?.let(::entryTarget) ?: AdTarget() }
-    var language by rememberSaveable { mutableStateOf(shownTo.language) }
-    var os by rememberSaveable { mutableStateOf(shownTo.os) }
-    var ageText by rememberSaveable { mutableStateOf(shownTo.age.takeIf { it > 0 }?.toString().orEmpty()) }
-    var stakeText by rememberSaveable { mutableStateOf(shownTo.stake.takeIf { it > 0 }?.toString().orEmpty()) }
-    val target = AdTarget(language, ageText.toIntOrNull() ?: 0, os, stakeText.toIntOrNull() ?: 0)
-    var amountText by rememberSaveable { mutableStateOf("") }
+    val language = form["language"] ?: shownTo.language
+    val os = form["os"] ?: shownTo.os
+    val ageText = form["age"] ?: shownTo.age.takeIf { it > 0 }?.toString().orEmpty()
+    val stakeText = form["stake"] ?: shownTo.stake.takeIf { it > 0 }?.toString().orEmpty()
+    // "Burn more" keeps the profile's audience, whatever was written.
+    val target = if (burnOnly) shownTo else AdTarget(language, ageText.toIntOrNull() ?: 0, os, stakeText.toIntOrNull() ?: 0)
+    val amountText = form["amount"].orEmpty()
     // The burns of the last day, read once: another audience only counts them again.
     var burns by remember { mutableStateOf<Result<List<AdBurn>>?>(null) }
     var reads by remember { mutableIntStateOf(0) }
@@ -81,16 +81,16 @@ private fun ShowDialog(ad: MyAd, me: String, balance: BigDecimal?, burnOnly: Boo
                     } else {
                         Text(t(R.string.ads_who_sees_it), style = MaterialTheme.typography.titleSmall)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Choice(t(R.string.ads_language), language, listOf("" to t(R.string.ads_any_language)) + AD_LANGUAGES.map { it to languageName(it) }) { language = it }
-                            Choice(t(R.string.ads_os), os, listOf("" to t(R.string.ads_any_os)) + AD_OSES) { os = it }
+                            Choice(t(R.string.ads_language), language, listOf("" to t(R.string.ads_any_language)) + AD_LANGUAGES.map { it to languageName(it) }) { form["language"] = it }
+                            Choice(t(R.string.ads_os), os, listOf("" to t(R.string.ads_any_os)) + AD_OSES) { form["os"] = it }
                         }
-                        NumberField(t(R.string.ads_min_age), ageText) { ageText = it }
-                        NumberField(t(R.string.ads_min_stake), stakeText) { stakeText = it }
+                        NumberField(t(R.string.ads_min_age), ageText) { form["age"] = it }
+                        NumberField(t(R.string.ads_min_stake), stakeText) { form["stake"] = it }
                         QuietText(t(R.string.ads_audience_help), style = MaterialTheme.typography.bodySmall)
                     }
                     OutlinedTextField(
                         value = amountText,
-                        onValueChange = { amountText = it.trim(); error = null },
+                        onValueChange = { form["amount"] = it.trim(); error = null },
                         label = { Text(t(R.string.ads_burn_field)) },
                         supportingText = balance?.let { ({ Text(t(R.string.ads_balance, idna(it.toPlainString()))) }) },
                         singleLine = true,
@@ -103,7 +103,7 @@ private fun ShowDialog(ad: MyAd, me: String, balance: BigDecimal?, burnOnly: Boo
                         read.isFailure -> ErrorNote(t(R.string.ads_other_ads_not_read, read.exceptionOrNull()?.message.toString())) { reads++ }
                         else -> {
                             val help = remember(read, target) { BurnHelp(read.getOrThrow(), me, ad.cid, target) }
-                            BurnHelpLines(help, parseIdna(amountText)) { amountText = it.toPlainString(); error = null }
+                            BurnHelpLines(help, parseIdna(amountText)) { form["amount"] = it.toPlainString(); error = null }
                         }
                     }
                     QuietText(t(R.string.ads_burn_help, MAX_ADS), style = MaterialTheme.typography.bodySmall)
@@ -132,27 +132,16 @@ private fun ShowDialog(ad: MyAd, me: String, balance: BigDecimal?, burnOnly: Boo
                 else -> TextButton(onClick = {
                     lock.ask(LockedAction.PayAd) {
                         if (busy != null) return@ask
-                        onSending()
-                        busy = if (ready.profile != null) t(R.string.ads_burning_with_profile) else t(R.string.ads_burning)
-                        scope.launch {
-                            val sent = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    waitForBlock(NodeTxLookup(context), myAdsNode(context).sendShow(me, ready))
-                                }
-                            }
-                            busy = null
-                            onDone(
-                                sent.fold(
-                                    onSuccess = { block ->
-                                        when {
-                                            block == null -> t(R.string.ads_not_burnt, NOT_SENT)
-                                            else -> t(R.string.ads_shown_for_day, ad.title, idna(ready.amount.toPlainString()))
-                                        }
-                                    },
-                                    onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_sent, it) } },
-                                ),
+                        val app = context.applicationContext
+                        AdSends.start(ad, if (ready.profile != null) t(R.string.ads_burning_with_profile) else t(R.string.ads_burning)) {
+                            withContext(Dispatchers.IO) { runCatching { waitForBlock(NodeTxLookup(app), myAdsNode(app).sendShow(me, ready)) } }.fold(
+                                onSuccess = { block ->
+                                    if (block == null) t(R.string.ads_not_burnt, NOT_SENT) else t(R.string.ads_shown_for_day, ad.title, idna(ready.amount.toPlainString()))
+                                },
+                                onFailure = { e -> sendFailureText(e) { t(R.string.ads_not_sent, it) } },
                             )
                         }
+                        onClose()
                     }
                 }) { Text(if (burnOnly) t(R.string.ads_burn) else t(R.string.ads_show_it)) }
             }
