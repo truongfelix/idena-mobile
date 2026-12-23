@@ -158,14 +158,19 @@ internal fun videoPoster(file: File): Pair<ImageBitmap?, Float?> {
     }
 }
 
+/** The player that started last: any other one pauses. */
+private var playingNow by mutableStateOf<Any?>(null)
+
 /**
  * A video ([video]) or a sound from [file]. A video shows its first frame at its own shape, at most [maxHeight] high,
  * with ▶ in its middle as other social apps do (B-229): a tap on the picture plays or pauses it. A sound has its Play
  * / Pause button. Both have the time and a bar to move in it. The player is made on the first tap and freed when it
- * leaves the screen; a file Android cannot play says so.
+ * leaves the screen; a file Android cannot play says so. [playNow]: the tap was made already, it starts by itself. One plays
+ * at a time ([playingNow]).
  */
 @Composable
-internal fun MediaPlayerView(file: File, video: Boolean, maxHeight: Dp) {
+internal fun MediaPlayerView(file: File, video: Boolean, maxHeight: Dp, playNow: Boolean = false) {
+    val me = remember(file) { Any() }
     var player by remember(file) { mutableStateOf<MediaPlayer?>(null) }
     var surface by remember(file) { mutableStateOf<Surface?>(null) }
     var playing by remember(file) { mutableStateOf(false) }
@@ -229,8 +234,16 @@ internal fun MediaPlayerView(file: File, video: Boolean, maxHeight: Dp) {
         // The first frame's shape until the player gives the video's own: no jump to 16:9 on the first tap.
         if (!started) poster.second?.let { ratio = it }
         made.start()
+        playingNow = me
         playing = true
         started = true
+    }
+    LaunchedEffect(file) { if (playNow && !started) start() }
+    LaunchedEffect(playingNow) {
+        if (playing && playingNow !== me) {
+            runCatching { player?.pause() }
+            playing = false
+        }
     }
     fun toggle() {
         val current = player

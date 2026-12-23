@@ -99,4 +99,4 @@ private fun Hint(text: String) {
 }
 
 /** A transaction hash, shortened. */
-private fun shortHash(hash: String): String = hash.take(10) + "…" + hash.takeLast(6)
+internal fun shortHash(hash: String): String = hash.take(10) + "…" + hash.takeLast(6)

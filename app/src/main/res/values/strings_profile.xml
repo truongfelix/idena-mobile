@@ -37,11 +37,12 @@
     <string name="socialb_remove_name">Remove the name</string>
     <string name="socialb_save">Save</string>
     <string name="socialb_notifications">Notifications</string>
-    <string name="socialb_notifications_note">You are notified of each new like, comment or tip on your posts, for the kinds selected. All of them are listed here.\n\nMessages: while the app is closed, one notification for each conversation with new messages, never for a hidden one.</string>
+    <string name="socialb_notifications_note">You are notified of each new like, comment or tip on your posts, and of each text with @ and your name or address, for the kinds selected. All of them are listed here.\n\nMessages: while the app is closed, one notification for each conversation with new messages, never for a hidden one.</string>
     <string name="socialb_no_activity">No likes, answers or tips on your posts yet.</string>
     <string name="socialb_activity_liked">"%1$s liked your post  ·  %2$s"</string>
     <string name="socialb_activity_replied">"%1$s replied to your post  ·  %2$s"</string>
     <string name="socialb_activity_commented">"%1$s commented on your post  ·  %2$s"</string>
+    <string name="socialb_activity_mentioned">"%1$s mentioned you  ·  %2$s"</string>
     <string name="socialb_activity_tipped">"%1$s tipped you %3$s iDNA for your post  ·  %2$s"</string>
     <string name="socialb_new">New</string>
     <string name="socialb_offer_vouch">%1$s offers to vouch for you.</string>
@@ -142,13 +143,17 @@
         <item quantity="other">%1$d hidden posts and blocked topics</item>
     </plurals>
     <string name="socialb_imported">Imported: %1$s added, %2$d changed, %3$s, %4$s and %5$s added.</string>
+    <plurals name="socialb_n_saved_posts">
+        <item quantity="one">%1$d saved post added.</item>
+        <item quantity="other">%1$d saved posts added.</item>
+    </plurals>
     <string name="socialb_export_failed">Export failed: %1$s</string>
     <string name="socialb_import_failed">Import failed: %1$s</string>
     <string name="socialb_lists_title">Your names, follows, blocks and hidden things</string>
     <string name="socialb_export">Export</string>
     <string name="socialb_import">Import</string>
     <string name="socialb_lists_note">Save these lists in a file, or move them to another phone. Whoever gets the file sees them.</string>
-    <string name="socialb_lists_note_more">The file holds the names you gave, the people and topics you follow, the accounts you muted, the accounts and topics you blocked, and the hidden words and posts.\n\nAn import adds to these lists; nothing is removed.</string>
+    <string name="socialb_lists_note_more">The file holds the names you gave, the people and topics you follow, the accounts you muted, the accounts and topics you blocked, the hidden words and posts, and your saved posts.\n\nAn import adds to these lists; nothing is removed.</string>
     <string name="socialb_nothing_here">Nothing here yet.</string>
     <string name="socialb_message_button">Message</string>
     <string name="socialb_title_you">%1$s (you)</string>

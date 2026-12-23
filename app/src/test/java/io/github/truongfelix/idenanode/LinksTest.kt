@@ -20,9 +20,54 @@ class LinksTest {
 
     @Test
     fun onlyWebAddressesAreLinks() {
-        for (text in listOf("idena.io", "dna://send/v1", "javascript:alert(1)", "intent://x#Intent;end", "ftp://a.org", "https://", "https://localhost/x", "https://.")) {
+        for (text in listOf("dna://send/v1", "javascript:alert(1)", "intent://x#Intent;end", "ftp://a.org", "https://", "https://localhost/x", "https://.")) {
             assertTrue(text, shown(text).isEmpty())
         }
+    }
+
+    @Test
+    fun aSiteWrittenWithoutHttpsIsALinkOpenedWithIt() {
+        assertEquals(listOf("www.idena.io", "idena.io/guide"), shown("On www.idena.io, or idena.io/guide."))
+        assertEquals(
+            listOf("https://github.com/idena-network", "https://idena.social", "https://a.co.uk:8080/x"),
+            webLinks("(github.com/idena-network) Idena.Social a.co.uk:8080/x").map { it.address },
+        )
+        assertEquals(listOf("t.me/idena", "youtu.be/abc?t=1"), shown("t.me/idena youtu.be/abc?t=1"))
+    }
+
+    @Test
+    fun whatOnlyLooksLikeASiteIsLeftAsText() {
+        val text = "thanks.it works, casa.es grande, fin.de l, node.js, README.md, v1.1.2, e.g. 3.5, bob@idena.io, bank.com@evil.site a.common " +
+            "../x.com/y idena.io.exe @idena.io"
+        assertEquals(emptyList<String>(), shown(text))
+        // Cyrillic letters before Latin ones: not the site of its end.
+        assertTrue(shown("\u0440\u0430ypal.com").isEmpty())
+        assertTrue(shown("a-".repeat(20_000)).isEmpty())
+        assertTrue(shown("a.".repeat(20_000)).isEmpty())
+    }
+
+    @Test
+    fun aLinkShowsItsSiteAndIsCutWhenLong() {
+        fun label(text: String) = linkLabel(webLinks(text).single())
+        assertEquals("idena.io", label("https://idena.io/"))
+        assertEquals("www.idena.io/a?b=1", label("www.idena.io/a?b=1"))
+        assertEquals("http://idena.io/a", label("http://idena.io/a"))
+        assertEquals("idena.io/" + "x".repeat(31) + "…", label("https://idena.io/" + "x".repeat(200)))
+        val site = "idena.io.a-very-long-name.of-another.long-named.site"
+        assertEquals("the site is never cut", "$site…", label("https://$site/abc"))
+        assertTrue(label("https://p\u0430ypal.com/x").startsWith("xn--"))
+    }
+
+    @Test
+    fun anAccountIsCalledByItsClaimedNameOrItsAddress() {
+        val address = "0x" + "aB".repeat(20)
+        val lower = address.lowercase()
+        fun called(text: String, names: Map<String, String> = mapOf(lower to "@alice")) =
+            mentionsIn(text, webLinks(text), names.entries.associate { it.value.drop(1) to it.key }, names).map { it.label to it.address }
+        assertEquals(listOf("@Alice" to lower), called("hi @Alice, and @nobody, me@alice @alice_2"))
+        assertEquals("the claimed name after an @, else as written", listOf("@alice" to lower, address to lower), called("(@$address), $address."))
+        assertEquals(listOf("@$address" to lower), called("@$address", emptyMap()))
+        for (text in listOf("0x" + "ab".repeat(32), "x$address", "/$address", "https://a.org/?q=$address")) assertEquals(text, emptyList<Any>(), called(text))
     }
 
     @Test

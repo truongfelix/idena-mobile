@@ -13,8 +13,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -138,13 +143,8 @@ fun PostContent(
             tapToShow && !mediaShown && media.size > 1 && inThread -> TapToShow(t(R.string.social_media_several_tap, media.size)) { mediaShown = true }
             tapToShow && !mediaShown && media.size > 1 -> Note(t(R.string.social_media_several_open_post, media.size))
             tapToShow && !mediaShown && inThread -> TapToShow(kind) { mediaShown = true }
-            tapToShow && !mediaShown -> Note(
-                when (kind) {
-                    MediaKind.VIDEO -> t(R.string.social_video_open_post)
-                    MediaKind.AUDIO -> t(R.string.social_audio_open_post)
-                    else -> t(R.string.social_picture_open_post)
-                },
-            )
+            // A video or a sound waits for its own tap in a list, whatever the setting ([PlayInList]).
+            tapToShow && !mediaShown && kind != MediaKind.VIDEO && kind != MediaKind.AUDIO -> Note(t(R.string.social_picture_open_post))
             else -> PostMediaList(call.hash, media, mediaMaxHeight, inThread)
         }
     }
@@ -230,8 +230,7 @@ fun pictureRows(kinds: List<MediaKind?>): List<List<Int>> =
 
 /**
  * The media of the post [hash]: one alone at its own shape; several as the website shows them, the pictures side by side,
- * cut to fill their place (a tap in the thread shows one whole), then each video and sound. In a list, where these do not
- * play, one line for each kind.
+ * cut to fill their place (a tap in the thread shows one whole), then each video and sound.
  */
 @Composable
 private fun PostMediaList(hash: String, media: List<PostMedia>, maxHeight: Dp, inThread: Boolean) {
@@ -255,14 +254,13 @@ private fun PostMediaList(hash: String, media: List<PostMedia>, maxHeight: Dp, i
                 }
             }
         }
-        val others = refs.filterIndexed { i, _ -> i !in pictures }
-        (if (inThread) others else others.distinctBy { kindOfType(it.type) }).forEach { MediaContent(it, maxHeight, inThread) }
+        refs.filterIndexed { i, _ -> i !in pictures }.forEach { MediaContent(it, maxHeight, inThread) }
     }
 }
 
 /**
  * A media: a picture, a moving picture, a video or a sound (inline or on IPFS); SVG is only mentioned. A video
- * or a sound plays in its thread only; in a list a line says to open the post. [snug]: a still picture takes its own width
+ * or a sound in a list is a button until it is tapped ([PlayInList]). [snug]: a still picture takes its own width
  * only (a message's bubble). [cell]: the width over the height of its place among several, which the picture fills.
  */
 @Composable
@@ -273,10 +271,24 @@ private fun MediaContent(ref: MediaRef, maxHeight: Dp, inThread: Boolean, snug: 
     when {
         ref.media.isEmpty() -> Note(t(R.string.social_media_too_large))
         type == "image/svg+xml" -> Note(t(R.string.social_media_svg))
-        playable && !inThread -> Note(if (kind == MediaKind.VIDEO) t(R.string.social_video_open_post) else t(R.string.social_audio_open_post))
+        playable && !inThread -> PlayInList(ref, type, video = kind == MediaKind.VIDEO, maxHeight)
         else -> MediaBytes(ref, if (playable) t(R.string.social_loading_media) else t(R.string.social_loading_image)) { key, bytes ->
             if (playable) PlayableMedia(key, type, bytes, maxHeight) else PostImage(key, bytes, maxHeight, inThread, snug, cell, ref.description ?: t(R.string.social_image_description))
         }
+    }
+}
+
+/** A video or a sound in a list: nothing is downloaded before the tap on its button, then it plays there. */
+@Composable
+private fun PlayInList(ref: MediaRef, type: String, video: Boolean, maxHeight: Dp) {
+    var asked by remember(ref.key) { mutableStateOf(false) }
+    if (asked) {
+        MediaBytes(ref, t(R.string.social_loading_media)) { key, bytes -> PlayableMedia(key, type, bytes, maxHeight, playNow = true) }
+        return
+    }
+    OutlinedButton(onClick = { asked = true }) {
+        Icon(Icons.Filled.PlayArrow, contentDescription = null, Modifier.padding(end = 8.dp).size(20.dp))
+        Text(t(if (video) R.string.social_media_play_video else R.string.social_media_play_audio))
     }
 }
 
@@ -310,14 +322,14 @@ private fun MediaBytes(ref: MediaRef, loading: String, content: @Composable (key
 
 /** A video or a sound declared as [type], played only when its file really is one ([playableKind]). */
 @Composable
-private fun PlayableMedia(key: String, type: String, bytes: ByteArray, maxHeight: Dp) {
+private fun PlayableMedia(key: String, type: String, bytes: ByteArray, maxHeight: Dp, playNow: Boolean = false) {
     val kind = remember(key) { playableKind(type, bytes) }
     if (kind == null) {
         Note(t(R.string.social_media_not_as_declared))
         return
     }
     val file = rememberMediaFile(key, bytes)
-    if (file == null) Note(t(R.string.social_loading_media)) else MediaPlayerView(file, kind == MediaKind.VIDEO, maxHeight)
+    if (file == null) Note(t(R.string.social_loading_media)) else MediaPlayerView(file, kind == MediaKind.VIDEO, maxHeight, playNow)
 }
 
 /**

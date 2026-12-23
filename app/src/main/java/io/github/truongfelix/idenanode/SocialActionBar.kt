@@ -3,6 +3,7 @@ package io.github.truongfelix.idenanode
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -16,11 +17,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,11 +36,13 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -60,7 +69,8 @@ sealed interface AnswerAction {
  * it or sent a like, which a tap takes back: [LocalUnlike]), the answer ([answer]), and the tip (not on one's own
  * posts, which show only their tipped total). The likes' count and the tipped total open who liked and tipped. The
  * words next to the icons ("Reply", "Tip"; longer in French) leave together when the line is too narrow for them: a
- * small phone, a large font or a deep comment. Last, Share ([sharePost]), also of what can only be read. An older
+ * small phone, a large font or a deep comment. Last, Save ([LocalSaved]) and Share (its link copied, or
+ * [sharePost]), also of what can only be read. An older
  * contract's post is read only: the answer then only opens its thread ([answerEnabled] in the feed).
  */
 @Composable
@@ -89,6 +99,8 @@ fun ActionBar(
     val scope = rememberCoroutineScope()
     val publicName = LocalPublicName.current
     val hidden = LocalHiding.current
+    val saved = LocalSaved.current
+    val clipboard = LocalClipboardManager.current
     val actions: @Composable (Boolean) -> Unit = { words ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             PostAction(
@@ -113,8 +125,26 @@ fun ActionBar(
             else if (tipped) Icon(painterResource(R.drawable.ic_tip), contentDescription = null, Modifier.padding(start = ACTION_PADDING).size(ACTION_ICON), tint = muted)
             if (tipped) CountAction("${tipText(post.tipTotal)} iDNA", who, enabled = true, muted, onWho)
         }
-        PostAction(R.drawable.ic_share, null, t(R.string.social_share), true, muted) {
-            scope.launch { sharePost(context, post, publicName(post.call.author), hidden) }
+        saved?.let {
+            val isSaved = it.isSaved(post.call)
+            PostAction(
+                rememberVectorPainter(if (isSaved) AppIcons.Saved else AppIcons.Save), null, t(if (isSaved) R.string.social_unsave else R.string.social_save),
+                true, if (isSaved) MaterialTheme.colorScheme.primary else muted,
+            ) { it.onSave(post.call.hash, !isSaved) }
+        }
+        Box {
+            var open by remember { mutableStateOf(false) }
+            PostAction(R.drawable.ic_share, null, t(R.string.social_share), true, muted) { open = true }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(text = { Text(t(R.string.social_copy_link)) }, leadingIcon = { Icon(AppIcons.Link, contentDescription = null) }, onClick = {
+                    open = false
+                    clipboard.setText(AnnotatedString(postLink(post)))
+                })
+                DropdownMenuItem(text = { Text(t(R.string.social_share)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null) }, onClick = {
+                    open = false
+                    scope.launch { sharePost(context, post, publicName(post.call.author), hidden) }
+                })
+            }
         }
     }
     WideOrCompact(

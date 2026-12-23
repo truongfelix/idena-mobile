@@ -133,8 +133,13 @@ fun SocialScreen(
     }
     // Rebuilt only when a read profile changes who acts as a vouched member, not at every profile read.
     val vouched by remember(model) { derivedStateOf(structuralEqualityPolicy()) { vouchedMembers(model.profiles.values) } }
+    // The claimed names only: one given on this phone says nothing to others.
+    val claimed by remember(model) { derivedStateOf(structuralEqualityPolicy()) { shownNames(model.shownProfiles) } }
+    val mentions = remember(model, claimed) { Mentions(claimed.entries.associate { (address, name) -> name.removePrefix("@").lowercase() to address }, claimed, model::openProfile, model::openPostLink) }
     CompositionLocalProvider(
         LocalNames provides model.names,
+        LocalMentions provides mentions,
+        LocalSaved provides remember(model, model.savedPosts) { SavedAccess(model.savedPosts.toSet(), model::setPostSaved) },
         LocalPublicName provides model::publicName,
         LocalPictures provides shownPictures(model.shownProfiles),
         LocalVouched provides vouched,
@@ -268,6 +273,23 @@ fun SocialScreen(
             page is SocialPage.Settings -> key(page) {
                 SubPage(t(R.string.social_settings_title), model::back) {
                     SocialSettingsView(model, Modifier.weight(1f).padding(horizontal = 16.dp))
+                }
+            }
+            page is SocialPage.SavedPosts -> key(page) {
+                SubPage(t(R.string.social_saved_posts), model::back) {
+                    SavedPostsView(model, model.pageState(page).list, Modifier.weight(1f).padding(horizontal = 16.dp)) { threadId, post ->
+                        PostCard(
+                            post = post,
+                            states = states,
+                            myAddress = myAddress,
+                            canAct = canAct,
+                            onOpen = { openThread(threadId, post.id.takeIf { it != threadId }) },
+                            onProfile = model::openProfile,
+                            onLike = { likePost(post) },
+                            onTip = { tipping = post },
+                            onWho = { who = post },
+                        )
+                    }
                 }
             }
             page is SocialPage.HiddenPosts -> key(page) {
@@ -511,6 +533,7 @@ fun SocialScreen(
                                         topics = model.followedTopics.size,
                                         onFollowing = { topics -> model.open(SocialPage.Following(topics)) },
                                         onSettings = { model.open(SocialPage.Settings) },
+                                        onSaved = { model.open(SocialPage.SavedPosts) },
                                     ),
                                     tab = model.profileTabs[myAddress] ?: ProfileTab.Posts,
                                     onTab = { model.profileTabs[myAddress] = it },

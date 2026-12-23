@@ -222,8 +222,6 @@
     <string name="social_reply_animation">Image animée · %1$s</string>
     <string name="social_video_tap">Une vidéo. Touchez pour l\'afficher.</string>
     <string name="social_audio_tap">Un son. Touchez pour l\'afficher.</string>
-    <string name="social_video_open_post">Une vidéo : ouvrez la publication pour la lire.</string>
-    <string name="social_audio_open_post">Un son : ouvrez la publication pour l\'écouter.</string>
     <string name="social_loading_media">Chargement…</string>
     <string name="social_media_not_as_declared">Ce fichier n\'est pas la vidéo ou le son annoncé : il n\'est pas lu.</string>
     <string name="social_media_cannot_play">Ce téléphone ne peut pas lire ce fichier.</string>
@@ -392,4 +390,21 @@
     <string name="link_title">Ouvrir ce lien ?</string>
     <string name="link_warning">N\'importe qui peut publier un lien. Ne saisissez jamais votre clé ou votre mot de passe sur un site ouvert ainsi.</string>
     <string name="link_open">Ouvrir</string>
+    <string name="social_draft_unfinished">Ceci est votre brouillon inachevé.</string>
+    <string name="social_draft_discard">L\'effacer</string>
+    <string name="social_save">Enregistrer la publication</string>
+    <string name="social_unsave">Retirer des enregistrées</string>
+    <string name="social_copy_link">Copier le lien</string>
+    <string name="social_saved_posts">Publications enregistrées</string>
+    <string name="social_saved_note">Pour vous seul : gardées sur ce téléphone, jamais publiées.</string>
+    <string name="social_saved_none">Rien d\'enregistré pour l\'instant. Pour enregistrer une publication, touchez le signet en dessous.</string>
+    <string name="social_saved_blocked">D\'un compte que vous avez bloqué, ou dans son fil. Débloquez-le dans les réglages Social pour la voir.</string>
+    <string name="social_notify_mentions">Mentions</string>
+    <string name="social_notice_mentioned">%1$s vous a mentionné</string>
+    <string name="social_notice_many_kinds">Du nouveau (%1$d) : %2$s</string>
+    <plurals name="social_notice_mentions">
+        <item quantity="one">%1$d mention</item>
+        <item quantity="other">%1$d mentions</item>
+        <item quantity="many">%1$d mentions</item>
+    </plurals>
 </resources>

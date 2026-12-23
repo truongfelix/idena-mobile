@@ -81,6 +81,7 @@ fun ReplyBar(model: SocialModel, post: SocialPost, canPost: Boolean) {
         Column {
             HorizontalDivider()
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                UnfinishedDraft(sending, post.id, enabled = !picker.preparing && !voice.recording)
                 if (!onPost) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(

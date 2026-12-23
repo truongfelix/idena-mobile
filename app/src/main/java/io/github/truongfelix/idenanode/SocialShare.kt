@@ -30,6 +30,24 @@ fun postLink(post: SocialPost): String {
     return "$SITE/post/" + if (version.isCurrent) "$id" else "v${SOCIAL_VERSIONS.size - index}:$id"
 }
 
+private val POST_LINK = Regex("^https?://(?:www\\.)?idena\\.social/post/(?:v(\\d{1,3})(?::|%3a))?(\\d{1,15})/?(?:[?#].*)?$", RegexOption.IGNORE_CASE)
+
+/** The id in the app of the post whose page on the website [url] is ([postLink]); null for any other address. */
+fun linkedPost(url: String): Long? {
+    val (version, number) = POST_LINK.matchEntire(url)?.destructured ?: return null
+    val id = number.toLong()
+    if (version.isEmpty()) return id
+    val index = SOCIAL_VERSIONS.size - version.toInt()
+    // Past the span the id would be another version's.
+    return if (index in 1..SOCIAL_VERSIONS.lastIndex && id < OLDER_ID_SPAN) SOCIAL_VERSIONS[index].appId(id) else null
+}
+
+/** The thread holding the post, reply or comment [id], as opened ([threadPost]); null when it was not read or does not show. */
+fun threadOf(feed: List<SocialPost>, id: Long, hiding: Hiding, me: String?): SocialPost? {
+    fun holds(post: SocialPost): Boolean = post.id == id || post.replies.any(::holds)
+    return feed.firstOrNull(::holds)?.let { threadPost(feed, it.id, hiding, me) }?.takeIf(::holds)
+}
+
 /** What a share holds: the text ([MAX_SHARED_TEXT] at most; none for a picture alone), who wrote it, the link. */
 fun shareText(name: String, text: String, link: String): String {
     val whole = text.trim()

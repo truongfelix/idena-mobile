@@ -4,18 +4,20 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import androidx.compose.runtime.snapshotFlow
 import io.github.truongfelix.idenanode.go.mobile.Mobile
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.IOException
 import java.math.BigDecimal
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context))
 
@@ -148,6 +150,40 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
 
     /** The topic typed for a new post ([typedTopic]); blank for none. */
     var draftTopic by mutableStateOf("")
+
+    /** Whether the editor holds a text or a media. */
+    val hasDraft: Boolean
+        get() = draftText.isNotBlank() || draftImage != null
+
+    /** Empties the editor, which stays open. */
+    fun discardDraft() = show(EditorContent("", null, false))
+
+    private val content: EditorContent
+        get() = EditorContent(draftText, draftImage, textOnIpfs, draftTopic)
+
+    init {
+        scope.launch { keepDraft(DraftStore(context)) }
+    }
+
+    /** Puts back the draft kept on the phone, then keeps each change of it: while one is written only the newest waits. */
+    private suspend fun keepDraft(store: DraftStore) = coroutineScope {
+        val saved = withContext(Dispatchers.IO) { store.load() }
+        // Written before the draft was read (moments): that stays.
+        if (!hasDraft) show(saved.copy(topic = draftTopic.ifEmpty { saved.topic }))
+        launch {
+            snapshotFlow { content.copy(image = null) }.collect { now ->
+                withContext(Dispatchers.IO) { runCatching { store.saveText(now) }.onFailure { android.util.Log.w("SocialSending", "draft: $it") } }
+            }
+        }
+        launch {
+            var written = saved.image
+            snapshotFlow { draftImage }.collect { now ->
+                if (now === written) return@collect
+                withContext(Dispatchers.IO) { runCatching { store.saveMedia(now) }.onFailure { android.util.Log.w("SocialSending", "draft: $it") } }
+                written = now
+            }
+        }
+    }
 
     // Paid actions: one at a time, a confirmation, and what happened to the last one.
     var busy by mutableStateOf(false)
@@ -287,7 +323,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
      */
     fun prepareDraft() {
         val current = draft ?: return
-        val content = EditorContent(draftText, draftImage, textOnIpfs, draftTopic)
+        val content = content
         val text = content.text.trim()
         val image = content.image
         val textFile = textOnIpfs && text.isNotEmpty()
@@ -471,7 +507,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
 
     /** The node took the post [sent] of the editor: the editor closes, unless something else was written since. */
     private fun leaveEditor(from: Draft?, sent: EditorContent) {
-        val left = contentAfterSending(sent, EditorContent(draftText, draftImage, textOnIpfs, draftTopic))
+        val left = contentAfterSending(sent, content)
         if (draft == from && left.text.isBlank() && left.image == null) draft = null
         show(left)
     }
