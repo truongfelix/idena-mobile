@@ -86,6 +86,8 @@ fun AdEditorScreen(draftId: String?, onClose: (String?) -> Unit, onReview: (Stri
     var note by remember { mutableStateOf<String?>(null) }
     var previewing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    // The picture chosen last could not be read or saved ([note] says why).
+    var pictureFailed by remember { mutableStateOf(false) }
     // Why the draft could not be saved when it was left: asked before the changes are lost.
     var unsaved by remember { mutableStateOf<String?>(null) }
     val writes = remember { Mutex() }
@@ -126,8 +128,14 @@ fun AdEditorScreen(draftId: String?, onClose: (String?) -> Unit, onReview: (Stri
         if (!loaded) return onClose(null)
         leaving = true
         scope.launch {
-            // A picture just chosen is saved too.
-            snapshotFlow { picked }.first { it == null }
+            // A picture just chosen is saved too; the form stays with what went wrong with it.
+            if (picked != null) {
+                snapshotFlow { picked }.first { it == null }
+                if (pictureFailed) {
+                    leaving = false
+                    return@launch
+                }
+            }
             save().onSuccess { then() }.onFailure { unsaved = it.message.toString() }
             leaving = false
         }
@@ -148,15 +156,22 @@ fun AdEditorScreen(draftId: String?, onClose: (String?) -> Unit, onReview: (Stri
         val uri = picked?.let(Uri::parse) ?: return@LaunchedEffect
         if (!loaded) return@LaunchedEffect
         note = null
+        pictureFailed = false
         withContext(Dispatchers.Default) { runCatching { if (thumbOnly) null to adThumb(context, uri) else adPictures(context, uri) } }
             .onSuccess { (big, small) ->
                 changed = true
                 save(small, big).onSuccess {
                     if (big != null) media = big
                     thumb = small
-                }.onFailure { note = t(R.string.ads_not_saved, it.message.toString()) }
+                }.onFailure {
+                    pictureFailed = true
+                    note = t(R.string.ads_not_saved, it.message.toString())
+                }
             }
-            .onFailure { note = t(R.string.ads_not_read, it.message.toString()) }
+            .onFailure {
+                pictureFailed = true
+                note = t(R.string.ads_not_read, it.message.toString())
+            }
         picked = null
     }
     val pictures = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->

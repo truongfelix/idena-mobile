@@ -105,6 +105,7 @@
     <string name="ads_write_description">Indiquez une description.</string>
     <string name="ads_desc_max">La description fait au plus %1$d caractères.</string>
     <string name="ads_link_format">Le lien commence par https://, http:// ou dna:.</string>
+    <string name="ads_link_not_opened">Les applications ne peuvent pas ouvrir ce lien : vérifiez le nom du site, sans guillemets, espaces ni nom d’utilisateur.</string>
     <string name="ads_choose_picture_problem">Choisissez une image.</string>
     <string name="ads_stage_showing">Affichée · %1$s brûlés en 24 h</string>
     <string name="ads_stage_not_showing">Non affichée : aucun brûlage en 24 h</string>

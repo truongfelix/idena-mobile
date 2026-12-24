@@ -203,6 +203,10 @@ class MyAdsTest {
     @Test
     fun theFormSaysWhichFieldIsWrong() {
         assertEquals(setOf(AdField.Link), adFieldProblems(ready.copy(url = "example.com"), true).keys)
+        for (url in listOf("https://user@example.com/x", "https://example.com./x")) {
+            assertEquals("$url: the ad would show without its button", setOf(AdField.Link), adFieldProblems(ready.copy(url = url), true).keys)
+        }
+        assertEquals(emptySet<AdField>(), adFieldProblems(ready.copy(url = "HTTPS://Example.com:8080/a?b=c"), true).keys)
         assertEquals("https://example.com/a?b=1", completedLink(" example.com/a?b=1 "))
         assertEquals("https://münchen.de", completedLink("münchen.de"))
         listOf("", "example", "https://example.com", "dna://x", "a b.com", "me@example.com", "ftp://example.com").forEach { assertEquals(it, null, completedLink(it)) }
