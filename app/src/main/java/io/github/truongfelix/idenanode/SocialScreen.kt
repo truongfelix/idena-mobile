@@ -259,6 +259,11 @@ fun SocialScreen(
             page is SocialPage.Chat -> key(page) {
                 ChatView(model, page.key, model.pageState(page).list, canSend = canAct, onBack = model::back, Modifier.fillMaxSize())
             }
+            page is SocialPage.ChatDetails -> key(page) {
+                SubPage(t(R.string.chat_details), model::back) {
+                    ChatDetailsView(model, page.key, Modifier.weight(1f).padding(horizontal = 16.dp))
+                }
+            }
             page is SocialPage.NewMessage -> key(page) {
                 SubPage(t(R.string.chat_new), model::back) {
                     newMessage(Modifier.weight(1f).padding(horizontal = 16.dp))
@@ -578,7 +583,7 @@ fun SocialScreen(
             FloatingActionButton(onClick = { model.open(SocialPage.NewMessage) }) { Icon(Icons.Filled.Edit, contentDescription = t(R.string.chat_new)) }
         }
         // An action asked with an empty balance: how to get iDNA (B-131).
-        if (model.sending.noIdna) NoIdnaDialog(myAddress) { model.sending.noIdna = false }
+        if (model.sending.noIdna && !model.inBubble) NoIdnaDialog(myAddress) { model.sending.noIdna = false }
         // + while posting cannot go: why, instead of a tap that does nothing (owner 2026-10-17).
         postWait?.let { text ->
             AppDialog(
@@ -595,25 +600,8 @@ fun SocialScreen(
     }
     }
 
-    val lock = rememberPhoneLock()
-    model.sending.confirm?.let { pending ->
-        AppDialog(
-            onDismissRequest = { model.sending.confirm = null },
-            title = { Text(t(R.string.social_confirm_title, pending.what, placeOf(pending))) },
-            text = { Text(confirmText(pending)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    lock.ask(socialLock(pending.call, pending.memberExtra)) {
-                        if (model.sending.confirm === pending) {
-                            model.sending.confirm = null
-                            model.sending.send(pending)
-                        }
-                    }
-                }, colors = confirmColors(pending.call.endsSomething)) { Text(t(R.string.common_send)) }
-            },
-            dismissButton = { TextButton(onClick = { model.sending.confirm = null }) { Text(t(R.string.common_cancel)) } },
-        )
-    }
+    // A conversation in a bubble asks about its own message.
+    if (!model.inBubble) SendConfirmation(model.sending)
 
     if (editingProfile) {
         myAddress?.let { me ->

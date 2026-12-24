@@ -31,7 +31,9 @@ The people, posts and amounts in these pictures are examples.
 - **Wallet and identity**, from the menu at the top right (or a swipe to the left): receive (with a QR code),
   send, add stake, activate an invitation code, and invite others.
 - **Idena Social**: [idena.social](https://idena.social) read from your own node, with the feed, threads, profiles,
-  the people you invited and those you follow, likes, replies, tips and posts. Private messages and group chats too.
+  the people you invited and those you follow, likes, replies, tips and posts. Private messages and group chats too:
+  drafts stay on the phone, messages can be searched there, and on Android 11 or later a conversation can float in a
+  bubble over the other apps, where the phone allows it.
   You get notifications of new likes, comments, tips and messages while the app is closed.
 - **Oracles**, the votings and the ads in one place: vote, create and run votings, make ads and send them to review.
 - **Your key**: create an account, or import the key exported from the Idena app or app.idena.io, and back it up

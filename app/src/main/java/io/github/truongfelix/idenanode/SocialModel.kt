@@ -1,5 +1,6 @@
 package io.github.truongfelix.idenanode
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.lazy.LazyListState
@@ -12,15 +13,21 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -63,6 +70,9 @@ sealed interface SocialPage {
     /** The conversation of [key] ([conversationKey]: its participants, the account included; or a group's). */
     data class Chat(val key: String) : SocialPage
 
+    /** Who the conversation of [key] is with, what can be done with it, its pictures ([ChatDetailsView]). */
+    data class ChatDetails(val key: String) : SocialPage
+
     /** A new group ([key] null), or the name and members of the group of [key] ([GroupEditView]). */
     data class GroupEdit(val key: String? = null) : SocialPage
 
@@ -98,6 +108,13 @@ sealed interface SocialPage {
 
     /** The topics blocked ([BlockedTopicsView]). */
     data object BlockedTopics : SocialPage
+}
+
+/** The conversation [page] shows, or shows the details of; null for the other pages. */
+fun chatOf(page: SocialPage): String? = when (page) {
+    is SocialPage.Chat -> page.key
+    is SocialPage.ChatDetails -> page.key
+    else -> null
 }
 
 /** Whether [next], opened over [pages], is the thread of another post than the thread last opened there. */
@@ -197,8 +214,23 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     var myAddress by mutableStateOf<String?>(null)
         private set
 
-    /** Whether the Social tab is shown: the whole scan runs only then. */
+    /** Whether the app's main screen shows Social. */
     var visible by mutableStateOf(false)
+
+    // The screens on the phone's screen now: the app's own, and the conversations in bubbles ([BubbleActivity]).
+    private var screens by mutableIntStateOf(0)
+    private var bubbles by mutableIntStateOf(0)
+
+    /** Whether a conversation is open in a bubble, over everything: the questions about it are asked there. */
+    val inBubble: Boolean
+        get() = bubbles > 0
+
+    // Whether Social is really looked at in the app, and whether its posts and messages are shown anywhere: the whole
+    // scan runs only then.
+    private val seen: Boolean
+        get() = visible && screens > 0
+    private val shown: Boolean
+        get() = seen || inBubble
 
     // For [firstLoad]: the scan kept on the phone was read back, the last step failed, the scan waits for the node's
     // newest blocks to start, and the account's messages were looked for in the scan.
@@ -440,6 +472,40 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     /** The messages sent and not read in a block yet. */
     val outbox = ChatOutbox()
 
+    // The account whose unsent messages were read back ([readDrafts]): each change of them is kept from then on.
+    private var draftsOf by mutableStateOf<String?>(null)
+
+    init {
+        scope.launch { keepDrafts() }
+    }
+
+    private suspend fun keepDrafts() {
+        // While one is written only the newest waits.
+        snapshotFlow { draftsOf?.let { Triple(it, drafts.all(), outbox.items) } }.filterNotNull().conflate().collect { (address, written, sent) ->
+            withContext(Dispatchers.IO) {
+                runCatching { ChatDraftStore(context, address).save(UnsentMessages(written, unsentToKeep(sent, chats.store.messages))) }
+                    .onFailure { android.util.Log.w("SocialModel", "drafts: $it") }
+            }
+        }
+    }
+
+    /** Puts back [address]'s messages not sent yet, as they were when the app was closed; those with the node are followed again. */
+    internal suspend fun readDrafts(address: String) {
+        draftsOf = null
+        val kept = withContext(Dispatchers.IO) {
+            chats.load(address)
+            ChatDraftStore(context, address).load()
+        }
+        drafts.restore(kept.drafts)
+        val back = outbox.restore(kept.outgoing)
+        draftsOf = address
+        val read = chats.store.messages.mapTo(HashSet()) { it.hash.lowercase() }
+        for (out in back) {
+            val hash = out.hash?.takeIf { out.failed == null && it.lowercase() !in read } ?: continue
+            scope.launch { outbox.step(out.id, sending.followMessage(hash, public = kindOfConversation(out.conversation) == KIND_PUBLIC)) }
+        }
+    }
+
     /** The messages on their way in the conversation of [key], hidden or not. */
     fun outgoing(key: String): List<OutgoingMessage> =
         if (outbox.items.none { it.conversation == key }) emptyList()
@@ -594,7 +660,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     }
 
     private val viewingActivity: Boolean
-        get() = visible && view == SocialView.Activity && pages.isEmpty() && sending.draft == null
+        get() = seen && view == SocialView.Activity && pages.isEmpty() && sending.draft == null
 
     private fun markSeen() {
         val through = cache?.authorsHeight ?: return
@@ -694,9 +760,11 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         }.orEmpty()
     }
 
-    /** The account's conversations, those of strangers in Requests, without those hidden on this phone. */
-    val conversations: List<Conversation>
-        get() = allConversations.filter { it.key !in chats.store.hiddenChats }
+    /** The account's conversations, those pinned first, those of strangers in Requests, without those hidden on this phone. */
+    val conversations: List<Conversation> by derivedStateOf {
+        val store = chats.store
+        pinnedFirst(allConversations.filter { it.key !in store.hiddenChats }, store.pinnedChats)
+    }
 
     /** The conversations hidden on this phone ([hideChat]). */
     val hiddenConversations: List<Conversation>
@@ -708,9 +776,9 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     /** A conversation's title on this phone ([ChatStore.titleOf]). */
     fun chatTitle(conversation: Conversation): String = chats.store.titleOf(conversation, myAddress.orEmpty(), names)
 
-    /** The conversations (not Requests) with a message not read yet. */
+    /** The conversations (not Requests, nor muted) with a message not read yet. */
     val unreadConversations: Int
-        get() = conversations.count { !it.isRequest && chats.store.unreadCount(it, myAddress.orEmpty()) > 0 }
+        get() = conversations.count { !it.isRequest && it.key !in chats.store.mutedChats && chats.store.unreadCount(it, myAddress.orEmpty()) > 0 }
 
     private suspend fun updateChats() {
         val me = myAddress ?: return
@@ -723,6 +791,25 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         }
         outbox.settle(chats.store.messages)
         chatsRead = true
+    }
+
+    // The message a conversation opens at, once ([openMessage]): its key and the message's hash.
+    private var openAt: Pair<String, String>? = null
+
+    /** Opens the conversation of [key] at its message [hash] (one found by the search). */
+    fun openMessage(key: String, hash: String) {
+        openAt = key to hash
+        open(SocialPage.Chat(key))
+    }
+
+    /** The message the conversation of [key], being opened, is to show; told once. */
+    fun takeOpenAt(key: String): String? = openAt?.takeIf { it.first == key }?.second.also { openAt = null }
+
+    /** Looks up the identity states of [addresses] (lowercase) not known yet; a node that does not answer leaves them unknown. */
+    suspend fun lookUpStates(addresses: List<String>) {
+        val todo = addresses.filter { it !in states }
+        if (todo.isEmpty()) return
+        withContext(Dispatchers.IO) { runCatching { NodeSocialSource(rpc(context)).identityStates(todo) }.getOrNull() }?.let { states.putAll(it) }
     }
 
     /** Opens the conversation of the account with [others] (lowercase), with or without messages yet. */
@@ -879,7 +966,9 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     fun hideChat(conversation: Conversation) {
         chats.setHidden(conversation.key, true)
         hiddenNotices.trySend(conversation.key)
-        back()
+        // Its page and its details go with it.
+        pages.removeAll { chatOf(it) == conversation.key }
+        dropClosedPageStates()
     }
 
     /**
@@ -907,18 +996,23 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         val switched = myAddress != null
         myAddress = address
         // Opened from a notification before the account was known: it may be of the account the node had before.
-        stacks.values.forEach { pages -> pages.removeAll { it is SocialPage.Chat && !isChatOf(it.key, address) } }
+        stacks.values.forEach { pages -> pages.removeAll { page -> chatOf(page)?.let { !isChatOf(it, address) } == true } }
         if (switched) {
             chatsRead = false
             // Prepared, and shown with its fee, for the account left.
             sending.confirm = null
             // A conversation of the account left would show, and send, as one with it.
-            stacks.values.forEach { pages -> pages.removeAll { it is SocialPage.Chat } }
+            stacks.values.forEach { pages -> pages.removeAll { chatOf(it) != null } }
+            // What was being written stays with its own account.
+            draftsOf = null
+            drafts.clear()
+            outbox.clear()
             ProfileReads.clear()
             markSeen()
             highlightAfter = seenThrough
             scope.launch { myProfileState.scrollToItem(0) }
         }
+        readDrafts(address)
         updateActivity()
         updateChats()
     }
@@ -953,20 +1047,41 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     private suspend fun pause(ms: Long) {
         // Pulled during the step that just ended: read at once.
         if (refreshing) return
-        withTimeoutOrNull(ms) { snapshotFlow { listOf(scanning, wake, visible, notify, moderation.on, pullsAsked) }.drop(1).first() }
+        withTimeoutOrNull(ms) { snapshotFlow { listOf(scanning, wake, seen, shown, notify, moderation.on, pullsAsked) }.drop(1).first() }
     }
 
-    /** Scans while the app is shown (see the class); returns when [lifecycle] ends. */
-    suspend fun run(lifecycle: Lifecycle) {
+    private var started = false
+
+    /**
+     * Scans while a screen of [lifecycle] is shown (see the class): the app's, or a conversation's [bubble]. Whatever the
+     * number of screens, one scan runs. Returns when [lifecycle] ends.
+     */
+    suspend fun run(lifecycle: Lifecycle, bubble: Boolean = false) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (bubble) bubbles++ else screens++
+            if (!started) {
+                started = true
+                scope.launch { scan() }
+            }
+            try {
+                awaitCancellation()
+            } finally {
+                if (bubble) bubbles-- else screens--
+            }
+        }
+    }
+
+    private suspend fun scan() {
         withContext(Dispatchers.IO) { SocialStore.load(context)?.also(saver::loaded) }?.let { show(it) }
         restored = true
         // New Community moderation decisions (or its first read ended): the notifications follow the feed shown.
         scope.launch { snapshotFlow { moderated }.drop(1).collect { if (cache != null) updateActivity() } }
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        snapshotFlow { screens + bubbles > 0 }.collectLatest { onScreen ->
+            if (!onScreen) return@collectLatest
             try {
                 while (true) {
                     // The Social tab on screen shows the news: the icon's notification goes ([SocialBadge]).
-                    if (visible) SocialBadge.clear(context)
+                    if (seen) SocialBadge.clear(context)
                     val pull = pullsAsked
                     val wait = try {
                         step(pull).also { stepFailed = false }
@@ -989,7 +1104,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     /** One step of the scan ([run]), which reads what pull [pull] asked for; how long (ms) to wait before the next one. */
     private suspend fun step(pull: Int): Long {
         // On the Node tab, only the new blocks for the notifications; else nothing is asked.
-        if (!visible && !(scanning && notify.isNotEmpty() && cache != null)) {
+        if (!shown && !(scanning && notify.isNotEmpty() && cache != null)) {
             return 60_000
         }
         val view = try {
@@ -1006,6 +1121,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         // The node's account, at each step: another one after a key import (the node restarts with it).
         val address = withContext(Dispatchers.IO) { rpc(context).call("dna_getCoinbaseAddr") as String }.lowercase()
         if (address != myAddress) setAccount(address)
+        // The screen was left while they were read.
+        else if (draftsOf == null) readDrafts(address)
         ready = !view.syncing && !view.validation
         if (!ready) {
             scanStatus = if (view.syncing) t(R.string.social_scan_waiting_sync) else t(R.string.social_scan_paused_validation)
@@ -1050,21 +1167,21 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
                 show(next)
             }
             // Once, for a scan made before the app read messages: those of the blocks already read.
-            visible && current.messagesPending && scanningFlag.get() -> {
+            shown && current.messagesPending && scanningFlag.get() -> {
                 scanStatus = t(R.string.social_scan_messages)
                 show(withContext(Dispatchers.IO) { scanOlderMessages(current, source) { saver.offer(it) } })
             }
             // Once, for the posts read by a build that kept their first media only.
-            visible && current.mediaToRead.isNotEmpty() && scanningFlag.get() -> {
+            shown && current.mediaToRead.isNotEmpty() && scanningFlag.get() -> {
                 scanStatus = t(R.string.social_scan_media)
                 show(withContext(Dispatchers.IO) { readPostMedia(current, source) { saver.offer(it) } })
             }
             // Once, beside the history: v12's calls since v7 came, so its ids count from its newest post.
-            visible && current.v12TailPending && scanningFlag.get() -> {
+            shown && current.v12TailPending && scanningFlag.get() -> {
                 scanStatus = t(R.string.social_scan_history)
                 show(withContext(Dispatchers.IO) { readV12Tail(current, source) { saver.offer(it) } })
             }
-            visible && !current.historyDone && scanningFlag.get() -> {
+            shown && !current.historyDone && scanningFlag.get() -> {
                 scanStatus = t(R.string.social_scan_history)
                 show(withContext(Dispatchers.IO) { scanOlderBlocks(current, source) { saver.offer(it) } })
             }
@@ -1081,6 +1198,19 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         return 0
     }
 
+    companion object {
+        // It holds the application's context only.
+        @SuppressLint("StaticFieldLeak")
+        private var shared: SocialModel? = null
+
+        /**
+         * The app's one Social state, on the main thread: its main screen and the conversations in bubbles show the same
+         * messages, and none writes over what another saved. A message being sent goes on when its screen is closed.
+         * Its scope has the frames of the screen, for the lists it scrolls.
+         */
+        fun of(context: Context): SocialModel =
+            shared ?: SocialModel(context.applicationContext, CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)).also { shared = it }
+    }
 }
 
 /** The post and all its replies. */

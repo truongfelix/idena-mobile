@@ -65,6 +65,30 @@ fun confirmText(pending: PendingPost): String = buildString {
     if (pending.files.isNotEmpty()) append("\n\n").append(t(R.string.social_confirm_total, fee(pending.totalFee)))
 }
 
+/** Asks before a paid action is sent, with its fee; the phone's lock first for those that need it ([socialLock]). */
+@Composable
+fun SendConfirmation(sending: SocialSending) {
+    val lock = rememberPhoneLock()
+    sending.confirm?.let { pending ->
+        AppDialog(
+            onDismissRequest = { sending.confirm = null },
+            title = { Text(t(R.string.social_confirm_title, pending.what, placeOf(pending))) },
+            text = { Text(confirmText(pending)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    lock.ask(socialLock(pending.call, pending.memberExtra)) {
+                        if (sending.confirm === pending) {
+                            sending.confirm = null
+                            sending.send(pending)
+                        }
+                    }
+                }, colors = confirmColors(pending.call.endsSomething)) { Text(t(R.string.common_send)) }
+            },
+            dismissButton = { TextButton(onClick = { sending.confirm = null }) { Text(t(R.string.common_cancel)) } },
+        )
+    }
+}
+
 /** Where a paid action goes, for its confirmation's title. */
 fun placeOf(pending: PendingPost) = if (pending.call.contract == PROFILE_CONTRACT) t(R.string.social_place_profile) else t(R.string.social_place_social)
 

@@ -107,76 +107,11 @@ fun GroupEventLine(text: String) {
 }
 
 /**
- * A group's members ([group]: its admin first), with the names shown ([names]); a tap on the title or a member names
- * it on this phone only, starting from the name given here before ([localTitle], [localNames]), never from the shown
- * one: saved unchanged, the admin's name and the members' own keep following their changes. Anyone hides it on this
- * phone ([onHide]). A group made before contract v7 can no longer change (Q-70).
- */
-@Composable
-fun GroupInfoDialog(
-    title: String,
-    group: GroupState,
-    me: String,
-    names: Map<String, String>,
-    localTitle: String?,
-    localNames: Map<String, String>,
-    onRenameGroup: (String) -> Unit,
-    onRenameMember: (String, String) -> Unit,
-    onHide: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    // The group ("") or the member named on this phone.
-    var renaming by remember { mutableStateOf<String?>(null) }
-    AppDialog(
-        scrolls = false,
-        onDismissRequest = onDismiss,
-        title = { Text(title, Modifier.clickable { renaming = "" }) },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text(t(R.string.group_privacy_note), style = MaterialTheme.typography.bodySmall) }
-                // One action a line: side by side, the longer texts (French) were cut.
-                item {
-                    Column {
-                        LinkButton(t(R.string.group_rename_here)) { renaming = "" }
-                        LinkButton(t(R.string.chat_hide)) { onDismiss(); onHide() }
-                    }
-                }
-                items(group.key.members) { address ->
-                    Row(Modifier.fillMaxWidth().clickable(enabled = address != me) { renaming = address }, verticalAlignment = Alignment.CenterVertically) {
-                        PersonAvatar(address, 28.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (address == me) t(R.string.group_you) else displayName(address, names),
-                            Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (address == group.key.admin) {
-                            Text(t(R.string.group_admin), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(t(R.string.common_close)) } },
-    )
-    renaming?.let { who ->
-        NameHereDialog(
-            initial = if (who.isEmpty()) localTitle.orEmpty() else localNames[who].orEmpty(),
-            shown = if (who.isEmpty()) title else displayName(who, names),
-            note = t(if (who.isEmpty()) R.string.group_rename_note else R.string.group_rename_member_note),
-            onSave = { if (who.isEmpty()) onRenameGroup(it) else onRenameMember(who, it); renaming = null },
-            onDismiss = { renaming = null },
-        )
-    }
-}
-
-/**
  * A name given on this phone: [initial] (the one given before, or empty), [shown] the name shown meanwhile, [note]
  * telling who sees it; empty takes the name back.
  */
 @Composable
-private fun NameHereDialog(initial: String, shown: String, note: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+fun NameHereDialog(initial: String, shown: String, note: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(initial) }
     AppDialog(
         onDismissRequest = onDismiss,

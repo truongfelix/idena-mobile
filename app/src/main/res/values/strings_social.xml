@@ -382,6 +382,34 @@
     <string name="chat_row_not_sent">Not sent: %1$s</string>
     <string name="chat_row_unsure">Perhaps not sent: %1$s</string>
     <string name="chat_you">You</string>
+    <string name="chat_unsure_closed">The app was closed before the node answered.</string>
+    <string name="chat_details">Details</string>
+    <string name="chat_actions">Pin, mute or hide</string>
+    <string name="chat_pin">Pin at the top</string>
+    <string name="chat_unpin">Unpin</string>
+    <string name="chat_pinned">Pinned</string>
+    <string name="chat_mute">Mute</string>
+    <string name="chat_unmute">Unmute</string>
+    <string name="chat_muted">Muted</string>
+    <string name="chat_mute_note">No notification of its new messages</string>
+    <string name="chat_mark_read">Mark as read</string>
+    <string name="chat_view_profile">See the profile</string>
+    <string name="chat_people">People</string>
+    <string name="chat_pictures">Pictures</string>
+    <string name="chat_open_bubble">Open in a bubble</string>
+    <string name="chat_open_app">Open in the app</string>
+    <string name="chat_bubble_allow">Allow bubbles here, then open the conversation in a bubble again.</string>
+    <string name="chat_other_account">This conversation is of another account.</string>
+    <plurals name="chat_n_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <plurals name="chat_show_pictures">
+        <item quantity="one">Show %1$d picture</item>
+        <item quantity="other">Show %1$d pictures</item>
+    </plurals>
+    <string name="chat_search">People or messages</string>
+    <string name="chat_nothing_found">Nothing found. To write to someone, type their @name or paste their address.</string>
     <string name="chat_reply_cancel">Do not answer this message</string>
     <string name="chat_message_actions">Like, reply or copy</string>
     <string name="chat_liked_already">Liked</string>

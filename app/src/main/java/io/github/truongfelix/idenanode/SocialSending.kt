@@ -515,6 +515,17 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
         }
     }
 
+    /** Waits for the block of the message [hash], sent before the app was closed: in a block, or why it did not go. */
+    suspend fun followMessage(hash: String, public: Boolean): SendStep {
+        val what = t(if (public) R.string.social_what_public_message else R.string.social_what_message)
+        val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(context), hash) }
+        return when {
+            block == null -> SendStep.Failed(t(R.string.social_send_dropped, what, t(R.string.social_send_try_again)), unsure = false)
+            block.error != null -> SendStep.Failed(t(R.string.social_send_contract_refused, what, "${block.error}"), unsure = false)
+            else -> SendStep.InBlock
+        }
+    }
+
     /** The node took the post [sent] of the editor: the editor closes, unless something else was written since. */
     private fun leaveEditor(from: Draft?, sent: EditorContent) {
         val left = contentAfterSending(sent, content)

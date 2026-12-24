@@ -1,5 +1,6 @@
 package io.github.truongfelix.idenanode
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -90,8 +93,11 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * A profile's ✉: opens the conversation with an address, tells whether a message can be encrypted for it (true, false
@@ -113,7 +119,8 @@ fun othersTitle(others: List<String>, names: Map<String, String>): String =
 
 /**
  * The Messages tab: the conversations, the latest first, with what was not read; Requests (strangers) behind their
- * own line; first those only started ([SocialModel.startedChats]). The search finds conversations and people by name or address: a person found opens a new conversation.
+ * own line; first those only started ([SocialModel.startedChats]). The search finds conversations and people by name or
+ * address, and messages by their words ([findMessages]): a person found opens a new conversation, a message its own.
  */
 @Composable
 fun MessagesList(model: SocialModel, modifier: Modifier) {
@@ -134,9 +141,17 @@ fun MessagesList(model: SocialModel, modifier: Modifier) {
         chatCandidates(query, model.people, all, me, model.names, coded ?: holder).filter { it !in withChat }
     }
     val started = if (searching || requests) emptyList() else model.startedChats
+    // The messages found and what they were searched for, once the typing pauses; those found before stay until then.
+    val found by produceState("" to emptyList<FoundMessage>(), query, all) {
+        delay(200)
+        value = query to withContext(Dispatchers.Default) { findMessages(all, query) }
+    }
+    val messagesFound = if (searching) found.second else emptyList()
+    // The conversation about to be hidden ([HideChatDialog]).
+    var hiding by remember { mutableStateOf<Conversation?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (requests) t(R.string.socialb_requests) else t(R.string.socialb_messages), Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        RoundSearchField(query, { query = it }, t(R.string.socialb_search_name_or_address))
+        RoundSearchField(query, { query = it }, t(R.string.chat_search))
         PullRefresh(model.refreshing, model::refresh, model.messagesState, Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), state = model.messagesState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = POST_BUTTON_ROOM)) {
                 if (!searching && (requests || waiting > 0)) item(key = "head") {
@@ -159,10 +174,10 @@ fun MessagesList(model: SocialModel, modifier: Modifier) {
                     ) { model.open(SocialPage.Chat(key)) }
                 }
                 if (all.isEmpty() && started.isEmpty() && !searching && !requests && model.firstChatLoad) item(key = "none") { ConversationsPlaceholder(Modifier.padding(top = 8.dp)) }
-                else if (shown.isEmpty() && people.isEmpty() && started.isEmpty()) item(key = "none") {
+                else if (shown.isEmpty() && people.isEmpty() && started.isEmpty() && messagesFound.isEmpty() && !(searching && found.first != query)) item(key = "none") {
                     EmptyNote(
                         when {
-                            searching -> t(R.string.socialb_no_one_by_name)
+                            searching -> t(R.string.chat_nothing_found)
                             requests -> t(R.string.socialb_no_request)
                             model.cache?.messagesPending == true -> t(R.string.socialb_no_conversation_pending)
                             else -> t(R.string.socialb_no_conversation)
@@ -176,11 +191,23 @@ fun MessagesList(model: SocialModel, modifier: Modifier) {
                     val last = conversation.last
                     val line = if (last.kind.isEmpty()) rowLine(last, conversation.isGroup, me, names, model.drafts.texts[conversation.key].orEmpty(), model.drafts.media[conversation.key], outgoing)
                     else RowLine(groupEventText(last, previousKeyLine(conversation, last), me, names).lines().first())
-                    ConversationRow(conversation.others, conversation.group != null, model.chatTitle(conversation), line, outgoing.lastOrNull()?.time ?: last.time, unread) {
-                        model.open(SocialPage.Chat(conversation.key))
-                    }
+                    ConversationRow(
+                        conversation.others, conversation.group != null, model.chatTitle(conversation), line, outgoing.lastOrNull()?.time ?: last.time, unread,
+                        pinned = conversation.key in model.chats.store.pinnedChats, muted = conversation.key in model.chats.store.mutedChats,
+                        menu = { open, close -> ConversationMenu(model, conversation, unread > 0, open, close) { hiding = conversation } },
+                    ) { model.open(SocialPage.Chat(conversation.key)) }
                 }
                 items(people, key = { "person:$it" }) { address -> PersonRow(address, model.names) { model.openChat(listOf(address)) } }
+                if (messagesFound.isNotEmpty()) {
+                    item(key = "found") { SectionTitle(t(R.string.socialb_messages), Modifier.padding(top = 8.dp)) }
+                    items(messagesFound, key = { "found:${it.message.hash}" }) { hit ->
+                        val chat = hit.conversation
+                        val writer = if (hit.message.from == me) t(R.string.chat_you) else displayName(hit.message.from, model.chatNames(chat.key))
+                        // With one person, the title says who writes, unless it is the account.
+                        val line = if (chat.isGroup || hit.message.from == me) t(R.string.chat_row_from, writer, hit.line) else hit.line
+                        ConversationRow(chat.others, chat.group != null, model.chatTitle(chat), RowLine(line), hit.message.time, 0) { model.openMessage(chat.key, hit.message.hash) }
+                    }
+                }
                 // The way back to what was hidden, also from Social settings.
                 val hidden = model.hiddenConversations.size
                 if (!searching && !requests && hidden > 0) item(key = "hidden") {
@@ -189,13 +216,41 @@ fun MessagesList(model: SocialModel, modifier: Modifier) {
             }
         }
     }
+    hiding?.let { conversation -> HideChatDialog(onHide = { hiding = null; model.hideChat(conversation) }, onDismiss = { hiding = null }) }
 }
 
-/** A conversation with [others] ([group]: one with a shared key): its [title], its [line], when (seconds), and how many are not read. */
+/**
+ * A conversation with [others] ([group]: one with a shared key): its [title], its [line], when (seconds), and how many are
+ * not read; [pinned] at the top or [muted], it says so. A long press opens its [menu], given whether it is open and how to close it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRow(others: List<String>, group: Boolean, title: String, line: RowLine, time: Long?, unread: Int, onOpen: () -> Unit) {
+private fun ConversationRow(
+    others: List<String>,
+    group: Boolean,
+    title: String,
+    line: RowLine,
+    time: Long?,
+    unread: Int,
+    pinned: Boolean = false,
+    muted: Boolean = false,
+    menu: (@Composable (Boolean, () -> Unit) -> Unit)? = null,
+    onOpen: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val haptics = LocalHapticFeedback.current
+    var menuOpen by remember { mutableStateOf(false) }
+    val press = if (menu == null) Modifier.clickable(onClick = onOpen) else Modifier.combinedClickable(
+        onLongClickLabel = t(R.string.chat_actions),
+        onLongClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            menuOpen = true
+        },
+        onClick = onOpen,
+    )
+    Row(Modifier.fillMaxWidth().then(press).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Under the row's start, beside the avatar pressed.
+        if (menu != null) Box { menu(menuOpen) { menuOpen = false } }
         Box {
             if (group) GroupAvatar(44.dp) else PersonAvatar(others.first(), 44.dp)
             if (!group && others.size > 1) {
@@ -228,13 +283,16 @@ private fun ConversationRow(others: List<String>, group: Boolean, title: String,
             )
         }
         Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) {
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (time != null) Text(ago(time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (unread > 0) {
-                Text(
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (muted) Icon(AppIcons.Muted, t(R.string.chat_muted), Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                if (pinned) Icon(AppIcons.Pin, t(R.string.chat_pinned), Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                if (unread > 0) Text(
                     "$unread",
-                    Modifier.background(MaterialTheme.colorScheme.primary, CircleShape).padding(horizontal = 8.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    // Muted, its count does not call.
+                    Modifier.background(if (muted) colors.surfaceContainerHighest else colors.primary, CircleShape).padding(horizontal = 8.dp),
+                    color = if (muted) colors.onSurfaceVariant else colors.onPrimary,
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
@@ -272,13 +330,22 @@ private fun MessageKindChoice(kind: String, others: Int, enabled: Boolean, onCha
 }
 
 /**
- * The conversation of [key]: who it is with (ⓘ: what the public sees), its messages, oldest first, the account's on
- * the right; Accept for a request; and the box to answer, sent to every other participant after the fee is shown.
+ * The conversation of [key]: who it is with and their status (a tap, or ⓘ: [onDetails]), its messages, oldest first, the
+ * account's on the right; Accept for a request; and the box to answer, sent to every other participant after the fee is shown.
  * With no message yet it opens with the keyboard and the choice of its kind ([MessageKindChoice]); a group made
- * before contract v7 is read only.
+ * before contract v7 is read only. In a [bubble] it has no Back, and [onDetails] opens the app.
  */
 @Composable
-fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend: Boolean, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun ChatView(
+    model: SocialModel,
+    key: String,
+    listState: LazyListState,
+    canSend: Boolean,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    bubble: Boolean = false,
+    onDetails: () -> Unit = { model.open(SocialPage.ChatDetails(key)) },
+) {
     val me = model.myAddress.orEmpty()
     val conversation = model.conversations.firstOrNull { it.key == key }
     val group = conversation?.group
@@ -314,6 +381,9 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
     // The first message not read before the conversation was opened: a line marks it, until one is written.
     var opened by remember(key) { mutableStateOf(false) }
     var firstNew by remember(key) { mutableStateOf<String?>(null) }
+    // The message the conversation was opened at (one found by the search): it stands out for a moment.
+    var pointed by remember(key) { mutableStateOf<String?>(null) }
+    LaunchedEffect(pointed) { if (pointed != null) { delay(POINTED_MS); pointed = null } }
     // The last message seen with the list at its end: those after it are counted on the button that goes there.
     var seenTo by remember(key) { mutableStateOf<String?>(null) }
     val atLast by remember(listState) { derivedStateOf { listState.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 1 } } }
@@ -326,7 +396,17 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
             val at = messages.indexOfFirst { it.hash == first }
             firstNew = first
             seenTo = messages.getOrNull((if (at < 0) messages.size else at) - 1)?.hash
-            listState.scrollToItem(if (at < 0) lastItem else at + 1)
+            val asked = model.takeOpenAt(key)
+            val askedAt = messages.indexOfFirst { it.hash == asked }
+            when {
+                // Some of what was said before it stays in view.
+                askedAt >= 0 -> {
+                    listState.scrollToItem(askedAt + 1, -listState.layoutInfo.viewportSize.height / 3)
+                    pointed = asked
+                }
+                at < 0 -> listState.scrollToItem(lastItem)
+                else -> listState.scrollToItem(at + 1)
+            }
             atEnd = !listState.canScrollForward
             opened = true
         }
@@ -349,9 +429,6 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
             if (atEnd && last > 0) listState.scrollToItem(last)
         }
     }
-    var privacy by remember { mutableStateOf(false) }
-    // Hiding asks first ([HideChatDialog]).
-    var hiding by remember { mutableStateOf(false) }
     // The address whose message code is being pasted.
     var addingCode by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
@@ -361,23 +438,24 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
     LaunchedEffect(key) { if (messages.isEmpty()) runCatching { focus.requestFocus() } }
     Column(modifier.imePadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t(R.string.common_back)) }
-            Row(
-                Modifier.weight(1f).clickable(enabled = group != null || others.size == 1) {
-                    if (group != null) privacy = true else model.openProfile(others.first())
-                },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            if (bubble) Spacer(Modifier.width(12.dp))
+            else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t(R.string.common_back)) }
+            Row(Modifier.weight(1f).clickable(onClick = onDetails).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (group != null) GroupAvatar(36.dp) else PersonAvatar(others.first(), 36.dp)
                 Spacer(Modifier.width(12.dp))
-                Text(
-                    conversation?.let(model::chatTitle) ?: othersTitle(others, names),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column {
+                    Text(
+                        conversation?.let(model::chatTitle) ?: othersTitle(others, names),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    ChatSubtitle(model, others, group, kind)
+                }
             }
-            IconButton(onClick = { privacy = true }) { Icon(Icons.Outlined.Info, contentDescription = t(R.string.socialb_who_sees_what)) }
+            IconButton(onClick = onDetails) {
+                if (bubble) Icon(AppIcons.OpenApp, contentDescription = t(R.string.chat_open_app)) else Icon(Icons.Outlined.Info, contentDescription = t(R.string.chat_details))
+            }
         }
         Box(Modifier.weight(1f)) {
             LazyColumn(
@@ -416,6 +494,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                             liked = pending || me in likedBy,
                             onLike = { model.likeMessage(others, message, key) }.takeIf { canWrite && message.canAnswer },
                             onReply = { model.drafts.replies[key] = message }.takeIf { canWrite && message.canAnswer },
+                            pointed = message.hash == pointed,
                             onLikes = { likesShown = it },
                             delivery = Delivery.Sent.takeIf { message.from == me },
                         )
@@ -499,36 +578,13 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
             confirmButton = { TextButton(onClick = { likesShown = null }) { Text(t(R.string.common_close)) } },
         )
     }
-    if (privacy && group != null) {
-        GroupInfoDialog(
-            title = conversation?.let(model::chatTitle).orEmpty(),
-            group = group,
-            me = me,
-            names = names,
-            localTitle = model.chats.store.groupNames[key],
-            localNames = model.chats.store.memberNames[key].orEmpty(),
-            onRenameGroup = { model.chats.setGroupName(key, it) },
-            onRenameMember = { member, name -> model.chats.setMemberName(key, member, name) },
-            onHide = { hiding = true },
-            onDismiss = { privacy = false },
-        )
-    } else if (privacy) {
-        AppDialog(
-            onDismissRequest = { privacy = false },
-            title = { Text(t(R.string.socialb_who_sees_what)) },
-            text = { Text(conversationNote(kind)) },
-            // A conversation with messages hides on this phone; shown again from Social settings, or by writing again.
-            confirmButton = { if (conversation != null) TextButton(onClick = { privacy = false; hiding = true }) { Text(t(R.string.chat_hide)) } },
-            dismissButton = { TextButton(onClick = { privacy = false }) { Text(t(R.string.common_close)) } },
-        )
-    }
-    if (hiding && conversation != null) {
-        HideChatDialog(onHide = { hiding = false; model.hideChat(conversation) }, onDismiss = { hiding = false })
-    }
     addingCode?.let { address ->
         AddMessageCodeDialog(address, onAdd = { model.addMessageCode(address, it); addingCode = null }, onDismiss = { addingCode = null })
     }
 }
+
+/** How long a message the search opened stands out. */
+private const val POINTED_MS = 2_000L
 
 /** The most characters of a message written here (the fee grows with the text). */
 private const val MAX_MESSAGE = 2000
@@ -632,7 +688,8 @@ private fun Quote(message: ChatMessage, names: Map<String, String>, modifier: Mo
  * the message it answers ([answered]; null when it is not known). Under it, its likes ([likedBy], the account's sent
  * ones too), a tap shows by whom. A long press offers to like it ([onLike], once: a message's like cannot be taken
  * back), answer it ([onReply]) and copy it; both are null where nothing can be sent.
- * [askMedia]: another's picture shows on a tap only ([MessageMedia]).
+ * [askMedia]: another's picture shows on a tap only ([MessageMedia]). A swipe answers it too ([SwipeToReply]); [pointed],
+ * it stands out.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -652,7 +709,8 @@ private fun Bubble(
     delivery: Delivery? = null,
     outgoingMedia: ChatMedia? = null,
     onNotSent: () -> Unit = {},
-) {
+    pointed: Boolean = false,
+) = SwipeToReply(onReply) {
     val stuck = delivery == Delivery.NotSent || delivery == Delivery.Unsure
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboardManager.current
@@ -662,7 +720,8 @@ private fun Bubble(
     var shownText by remember(message.hash) { mutableStateOf<String?>(null) }
     val corner = if (first) 4.dp else 16.dp
     val shape = if (mine) RoundedCornerShape(16.dp, corner, 16.dp, 16.dp) else RoundedCornerShape(corner, 16.dp, 16.dp, 16.dp)
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (first) 6.dp else 0.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+    val behind by animateColorAsState(if (pointed) colors.primary.copy(alpha = 0.18f) else Color.Transparent, label = "pointed")
+    BoxWithConstraints(Modifier.fillMaxWidth().background(behind, RoundedCornerShape(16.dp)).padding(top = if (first) 6.dp else 0.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         val widest = minOf(maxWidth * 0.82f, 420.dp)
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
             Box {

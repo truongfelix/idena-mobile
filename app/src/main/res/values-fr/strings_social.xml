@@ -398,6 +398,36 @@
     <string name="chat_row_not_sent">Non envoyé : %1$s</string>
     <string name="chat_row_unsure">Peut-être non envoyé : %1$s</string>
     <string name="chat_you">Vous</string>
+    <string name="chat_unsure_closed">L\'application a été fermée avant la réponse du nœud.</string>
+    <string name="chat_details">Détails</string>
+    <string name="chat_actions">Épingler, couper le son ou masquer</string>
+    <string name="chat_pin">Épingler en haut</string>
+    <string name="chat_unpin">Désépingler</string>
+    <string name="chat_pinned">Épinglée</string>
+    <string name="chat_mute">Couper les notifications</string>
+    <string name="chat_unmute">Rétablir les notifications</string>
+    <string name="chat_muted">Notifications coupées</string>
+    <string name="chat_mute_note">Ses nouveaux messages ne sont plus notifiés</string>
+    <string name="chat_mark_read">Marquer comme lue</string>
+    <string name="chat_view_profile">Voir le profil</string>
+    <string name="chat_people">Personnes</string>
+    <string name="chat_pictures">Images</string>
+    <string name="chat_open_bubble">Ouvrir dans une bulle</string>
+    <string name="chat_open_app">Ouvrir dans l\'application</string>
+    <string name="chat_bubble_allow">Autorisez les bulles ici, puis rouvrez la discussion dans une bulle.</string>
+    <string name="chat_other_account">Cette discussion est celle d\'un autre compte.</string>
+    <plurals name="chat_n_people">
+        <item quantity="one">%1$d personne</item>
+        <item quantity="other">%1$d personnes</item>
+        <item quantity="many">%1$d personnes</item>
+    </plurals>
+    <plurals name="chat_show_pictures">
+        <item quantity="one">Afficher %1$d image</item>
+        <item quantity="other">Afficher %1$d images</item>
+        <item quantity="many">Afficher %1$d images</item>
+    </plurals>
+    <string name="chat_search">Personnes ou messages</string>
+    <string name="chat_nothing_found">Rien trouvé. Pour écrire à quelqu\'un, tapez son @nom ou collez son adresse.</string>
     <string name="chat_reply_cancel">Ne pas répondre à ce message</string>
     <string name="chat_message_actions">Aimer, répondre ou copier</string>
     <string name="chat_liked_already">Déjà aimé</string>

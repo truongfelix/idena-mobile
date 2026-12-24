@@ -3,9 +3,13 @@ package io.github.truongfelix.idenanode
 import androidx.compose.runtime.mutableStateMapOf
 
 /** What a conversation's field holds: its [text], the message it answers and the picture or video it carries. */
-class ChatDraft(val text: String, val reply: ChatMessage? = null, val media: ChatMedia? = null)
+class ChatDraft(val text: String, val reply: ChatMessage? = null, val media: ChatMedia? = null) {
+    /** Whether there is nothing to keep: a message picked to answer is chosen again in a tap. */
+    val isEmpty: Boolean
+        get() = text.isBlank() && media == null
+}
 
-/** The messages being written, by conversation key, while the app runs. */
+/** The messages being written, by conversation key; [ChatDraftStore] keeps them on the phone. */
 class ChatDrafts {
     /** Each conversation's text not sent yet. */
     val texts = mutableStateMapOf<String, String>()
@@ -18,6 +22,18 @@ class ChatDrafts {
 
     /** What [key]'s message is sent with, its [text] without the spaces around it. */
     fun of(key: String, text: String) = ChatDraft(text, replies[key], media[key])
+
+    /** Every draft that holds something. */
+    fun all(): Map<String, ChatDraft> = (texts.keys + media.keys).associateWith { of(it, texts[it].orEmpty()) }.filterValues { !it.isEmpty }
+
+    /** Puts back the drafts [kept] on the phone, each where nothing was written since. */
+    fun restore(kept: Map<String, ChatDraft>) = kept.forEach { (key, draft) -> if (of(key, texts[key].orEmpty()).isEmpty) putBack(key, draft) }
+
+    fun clear() {
+        texts.clear()
+        replies.clear()
+        media.clear()
+    }
 
     /** The node took [sent]: it leaves the field, what was written or chosen since stays. */
     fun sent(key: String, sent: ChatDraft) {

@@ -134,7 +134,7 @@ private fun MainScreen(showActivity: Int, showNode: Int, showIdentity: Int, show
     val menu = rememberDrawerState(DrawerValue.Closed)
     // The Social state lives while the app runs, so that its notifications work while a page is open.
     val scope = rememberCoroutineScope()
-    val social = remember { SocialModel(context.applicationContext, scope) }
+    val social = remember { SocialModel.of(context) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val notices = remember { SnackbarHostState() }
     // The node's state, for the menu, its pages and the title row.

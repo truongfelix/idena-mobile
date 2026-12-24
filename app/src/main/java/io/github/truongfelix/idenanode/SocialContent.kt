@@ -185,6 +185,11 @@ fun MessageMedia(message: ChatMessage, ask: Boolean) {
     }
 }
 
+/** A message's picture filling a square, as its conversation's details show them ([ChatDetailsView]); a tap opens it full screen. */
+@Composable
+fun MessagePicture(message: ChatMessage) =
+    MediaContent(MediaRef(message.hash, message.media, message.mediaType, message.mediaPassword), 300.dp, inThread = true, cell = 1f)
+
 @Composable
 private fun PostText(text: String, style: TextStyle, maxLines: Int, selectable: Boolean) {
     if (selectable) SelectionContainer { LinkedText(text, style, maxLines, selectable = true) } else LinkedText(text, style, maxLines)

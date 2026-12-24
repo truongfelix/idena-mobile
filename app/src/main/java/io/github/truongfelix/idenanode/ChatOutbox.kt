@@ -6,7 +6,7 @@ import androidx.compose.runtime.setValue
 
 /*
  * The messages on their way: each shows in its conversation from the moment its fee is accepted until it is read in a
- * block, or until the person decides what to do with one that did not go. While the app runs, as the drafts.
+ * block, or until the person decides what to do with one that did not go. Kept on the phone, as the drafts ([ChatDraftStore]).
  */
 
 /** Where a paid action stands once confirmed ([SocialSending.send]). */
@@ -78,6 +78,17 @@ class ChatOutbox {
         items = items.filter { it.id != id }
     }
 
+    /** Puts back [kept], from before the app was closed, ahead of those sent since; the ids they have now. */
+    fun restore(kept: List<OutgoingMessage>): List<OutgoingMessage> {
+        val restored = kept.map { it.copy(id = ++lastId) }
+        items = restored + items
+        return restored
+    }
+
+    fun clear() {
+        items = emptyList()
+    }
+
     /** Lets go of the pictures and videos of those now among [messages]; which transactions were theirs stays known. */
     fun settle(messages: List<ChatMessage>) {
         if (items.none { it.hash != null && it.draft.media != null }) return
@@ -95,12 +106,23 @@ class ChatOutbox {
         val read = messages.mapTo(HashSet()) { hashKey(it.hash) }
         val own = here.mapNotNullTo(HashSet()) { out -> out.hash?.let(::hashKey) }
         return here.filterNot { out ->
-            if (out.failed?.unsure == true) messages.any {
+            // Its transaction read: it went, whatever was said of it.
+            out.hash != null && hashKey(out.hash) in read || out.failed?.unsure == true && messages.any {
                 it.from == me && it.hash !in out.before && hashKey(it.hash) !in own && it.text == out.draft.text && it.hasMedia == (out.draft.media != null)
             }
-            else out.failed == null && out.hash != null && hashKey(out.hash) in read
         }
     }
+}
+
+/**
+ * Those of [sent] still worth keeping on the phone, given the account's [messages]: not those read. One read stays while
+ * its conversation has one that may have gone, which could else be taken for it ([ChatOutbox.shown]).
+ */
+fun unsentToKeep(sent: List<OutgoingMessage>, messages: List<ChatMessage>): List<OutgoingMessage> {
+    if (sent.isEmpty()) return sent
+    val read = messages.mapTo(HashSet()) { hashKey(it.hash) }
+    val open = sent.filter { it.step == SendStep.Started || it.failed?.unsure == true }.mapTo(HashSet()) { it.conversation }
+    return sent.filter { it.hash == null || hashKey(it.hash) !in read || it.conversation in open }
 }
 
 /** What a conversation's row says under its name, and how: something to finish or that did not go stands out. */

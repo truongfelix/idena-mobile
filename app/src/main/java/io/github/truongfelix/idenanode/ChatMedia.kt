@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -43,9 +44,14 @@ import kotlinx.coroutines.withContext
  * that only the message carries, except in a public conversation. It is encrypted once ([sealed]): a message tried
  * again then finds its file stored already, and does not pay for it twice.
  */
-class ChatMedia(val image: ImageDraft) {
+class ChatMedia(
+    val image: ImageDraft,
+    /** Its name among the files kept on the phone ([ChatDraftStore]). */
+    val id: String = UUID.randomUUID().toString(),
+    kept: Pair<ByteArray, String>? = null,
+) {
     /** The encrypted file and its key (base64). */
-    val sealed: Pair<ByteArray, String> by lazy { encryptIpfsFile(image.bytes) }
+    val sealed: Pair<ByteArray, String> by lazy { kept ?: encryptIpfsFile(image.bytes) }
 
     /** What goes on IPFS in a conversation of [kind], and the key the message carries ("" when not encrypted). */
     fun stored(kind: String): Pair<ByteArray, String> = if (kind == KIND_PUBLIC) image.bytes to "" else sealed
