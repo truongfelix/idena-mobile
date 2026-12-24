@@ -90,8 +90,7 @@
     <string name="social_tab_feed">Accueil</string>
     <string name="social_tab_messages">Messages</string>
     <string name="social_tab_notifications">Notifications</string>
-    <string name="social_tab_contacts">Contacts</string>
-    <string name="contact_none">Aucun contact pour l\'instant. Les personnes que vous invitez sur Idena s\'affichent ici.</string>
+    <string name="contact_none">Personne pour l\'instant. Les personnes que vous invitez, suivez ou nommez s\'affichent ici.</string>
     <string name="contact_no_identity">Sans identité actuellement</string>
     <string name="contact_after_sync">Après la synchronisation : le nœud doit d\'abord être à jour.</string>
     <string name="social_tab_profile">Vous</string>
@@ -381,6 +380,23 @@
     </plurals>
     <string name="chat_you_liked">%1$s Vous avez aimé un message</string>
     <string name="chat_liked">%1$s %2$s a aimé un message</string>
+    <string name="chat_new">Nouveau message</string>
+    <string name="chat_new_search">Nom, adresse ou code</string>
+    <string name="chat_new_invitations">Invitations en attente</string>
+    <string name="chat_new_people">Personnes</string>
+    <string name="chat_new_messages">Nouveaux messages</string>
+    <string name="chat_to_last">Aller au dernier message</string>
+    <string name="chat_waiting">En attente d\'un bloc</string>
+    <string name="chat_sent">Envoyé</string>
+    <string name="chat_not_sent">Non envoyé</string>
+    <string name="chat_unsure">Peut-être non envoyé</string>
+    <string name="chat_not_sent_tap">Non envoyé. Touchez pour choisir quoi faire.</string>
+    <string name="chat_unsure_tap">Peut-être non envoyé. Touchez pour choisir quoi faire.</string>
+    <string name="chat_edit">Modifier</string>
+    <string name="chat_row_from">%1$s : %2$s</string>
+    <string name="chat_row_draft">Brouillon : %1$s</string>
+    <string name="chat_row_not_sent">Non envoyé : %1$s</string>
+    <string name="chat_row_unsure">Peut-être non envoyé : %1$s</string>
     <string name="chat_you">Vous</string>
     <string name="chat_reply_cancel">Ne pas répondre à ce message</string>
     <string name="chat_message_actions">Aimer, répondre ou copier</string>

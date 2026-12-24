@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
@@ -87,7 +88,7 @@ private fun rpc(context: Context) = NodeRpc(NodeSettings.RPC_PORT, NodeSettings.
 /**
  * The Social tab: idena.social read from the phone's node ([SocialModel] scans it), and posting with the
  * node's key. Feed: the search bar and the feed (newest posts or latest activity, with [ads] in it).
- * Messages: the conversations. Contacts: the people invited ([contacts]). Notifications: likes, comments and tips on the identity's posts. Profile:
+ * Messages: the conversations. [newMessage]: whom to write to, and the invitations. Notifications: likes, comments and tips on the identity's posts. Profile:
  * the identity's. Over them threads, profiles, conversations and the editor. The bottom bar opens the lists
  * and the editor; the status is in the app's title row ([SocialInfoDialog]).
  */
@@ -99,7 +100,7 @@ fun SocialScreen(
     modifier: Modifier = Modifier,
     myTask: (@Composable () -> Unit)? = null,
     guide: (@Composable () -> Unit)? = null,
-    contacts: @Composable (Modifier) -> Unit = {},
+    newMessage: @Composable (Modifier) -> Unit = {},
 ) {
     // The post being tipped (the amount dialog), and the post whose likes and tips are listed.
     var tipping by remember { mutableStateOf<SocialPost?>(null) }
@@ -257,6 +258,11 @@ fun SocialScreen(
             }
             page is SocialPage.Chat -> key(page) {
                 ChatView(model, page.key, model.pageState(page).list, canSend = canAct, onBack = model::back, Modifier.fillMaxSize())
+            }
+            page is SocialPage.NewMessage -> key(page) {
+                SubPage(t(R.string.chat_new), model::back) {
+                    newMessage(Modifier.weight(1f).padding(horizontal = 16.dp))
+                }
             }
             page is SocialPage.HiddenChats -> key(page) {
                 SubPage(t(R.string.chat_hidden_title), model::back) {
@@ -505,13 +511,11 @@ fun SocialScreen(
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Spacer(Modifier.height(2.dp))
                     if (model.view == SocialView.Activity) Text(t(R.string.social_tab_notifications), Modifier.padding(vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    if (model.view == SocialView.Contacts) Text(t(R.string.social_tab_contacts), Modifier.padding(vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     when (model.view) {
                         SocialView.Activity -> PullRefresh(model.refreshing, model::refresh, model.activityState, Modifier.weight(1f)) {
                             ActivityList(model, Modifier.fillMaxSize()) { item -> openThread(item.threadId, item.focusId) }
                         }
                         SocialView.Messages -> MessagesList(model, Modifier.weight(1f))
-                        SocialView.Contacts -> contacts(Modifier.weight(1f))
                         SocialView.Me -> {
                             if (myAddress == null) {
                                 if (model.firstLoad) ProfilePlaceholder(Modifier.weight(1f))
@@ -567,6 +571,11 @@ fun SocialScreen(
         val postHere = current == null && (if (page == null) model.view == SocialView.Feed || model.view == SocialView.Me else topic != null)
         androidx.compose.animation.AnimatedVisibility(postHere && barShown, Modifier.align(Alignment.BottomEnd).padding(16.dp), enter = fadeIn(), exit = fadeOut()) {
             PostButton(enabled = canAct, onBlocked = { postWait = postWaitText(model) }) { model.sending.whenFunded { newPost(model, topic) } }
+        }
+        // In the messages' list, whom to write to.
+        val writeHere = current == null && page == null && model.view == SocialView.Messages && myAddress != null
+        androidx.compose.animation.AnimatedVisibility(writeHere && barShown, Modifier.align(Alignment.BottomEnd).padding(16.dp), enter = fadeIn(), exit = fadeOut()) {
+            FloatingActionButton(onClick = { model.open(SocialPage.NewMessage) }) { Icon(Icons.Filled.Edit, contentDescription = t(R.string.chat_new)) }
         }
         // An action asked with an empty balance: how to get iDNA (B-131).
         if (model.sending.noIdna) NoIdnaDialog(myAddress) { model.sending.noIdna = false }
@@ -702,7 +711,7 @@ private const val BAR_SCROLL_STEP = 2f
 val SOCIAL_BAR_HEIGHT = 60.dp
 
 /**
- * The bottom bar, as the usual social apps': Home (the feed), Messages, Notifications, Contacts and You (the identity's profile), five
+ * The bottom bar, as the usual social apps': Home (the feed), Messages, Notifications and You (the identity's profile), four
  * slots of one width, with what is new. The list shown is marked, with the pages it has open or none (each list
  * keeps its own, B-101). A new post is written from [PostButton].
  */
@@ -718,7 +727,6 @@ private fun BottomBar(model: SocialModel) {
             BarItem(t(R.string.social_tab_notifications), Icons.Filled.Notifications, selected = model.view == SocialView.Activity, badge = unread + model.offersToMe.size) {
                 model.showList(SocialView.Activity)
             }
-            BarItem(t(R.string.social_tab_contacts), AppIcons.People, selected = model.view == SocialView.Contacts) { model.showList(SocialView.Contacts) }
             // You: the account's own picture (or its robot) instead of the generic icon (owner 2026-10-17).
             val me = model.myAddress
             BarItem(
@@ -740,8 +748,8 @@ private fun RowScope.BarItem(label: String, icon: ImageVector, selected: Boolean
         BadgedBox(badge = { if (badge > 0) Badge { Text(if (badge > 99) "99+" else "$badge") } }) {
             if (picture != null) picture() else Icon(icon, contentDescription = null, tint = color)
         }
-        // "Notifications" is wider than a fifth of a small phone's screen: the five labels shrink together.
-        val labels = listOf(R.string.social_tab_feed, R.string.social_tab_messages, R.string.social_tab_notifications, R.string.social_tab_contacts, R.string.social_tab_profile).map { t(it) }
+        // "Notifications" is wider than a quarter of a small phone's screen: the four labels shrink together.
+        val labels = listOf(R.string.social_tab_feed, R.string.social_tab_messages, R.string.social_tab_notifications, R.string.social_tab_profile).map { t(it) }
         FitText(label, MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium), color = color, beside = labels)
     }
 }

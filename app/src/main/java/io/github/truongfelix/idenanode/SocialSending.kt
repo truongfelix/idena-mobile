@@ -131,6 +131,8 @@ class PendingPost(
     val messageLikeOf: Long? = null,
     /** For a message, encrypted anew at each try: what makes it the same message ([SocialPosting.send]). */
     val sendKey: String? = null,
+    /** Told where it stands once confirmed: a message shows it in its conversation. */
+    val onStep: (SendStep) -> Unit = {},
 ) {
     val totalFee: BigDecimal
         get() = fee.fee + files.sumOf { it.fee }
@@ -276,9 +278,9 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
      * ([messageContent]): [kind] private (recipients hidden), clear (recipients shown) or public; the two private kinds
      * need the recipients' public [keys] in the same order ([findPublicKey]). Sent with no coins.
      * [likeOf]: it is a like of the message of that id. [media] is stored on IPFS first, encrypted unless public, with its
-     * own fee.
+     * own fee. [onStep]: told where it stands once its fee is accepted.
      */
-    fun prepareMessage(recipients: List<String>, keys: List<String>, body: MessageBody, kind: String = KIND_PRIVATE, likeOf: Long? = null, media: ChatMedia? = null, onFailed: (() -> Boolean)? = null, onSent: () -> Unit = {}) {
+    fun prepareMessage(recipients: List<String>, keys: List<String>, body: MessageBody, kind: String = KIND_PRIVATE, likeOf: Long? = null, media: ChatMedia? = null, onStep: (SendStep) -> Unit = {}) {
         val what = if (likeOf != null) t(R.string.social_what_like) else if (kind == KIND_PUBLIC) t(R.string.social_what_public_message) else t(R.string.social_what_message)
         prepareWith(what) { posting, from ->
             val me = from.lowercase()
@@ -304,7 +306,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             }
             // Of the media, its content: encrypted again, its file is another.
             val key = "message:$kind:$others:$body:${media?.image?.bytes?.contentHashCode()}"
-            PendingPost(what, call, from, fee, detail, files, onSent = onSent, onFailed = onFailed, privacy = kind, messageLikeOf = likeOf, sendKey = key)
+            PendingPost(what, call, from, fee, detail, files, privacy = kind, messageLikeOf = likeOf, sendKey = key, onStep = onStep)
         }
     }
 
@@ -452,6 +454,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
      */
     fun send(pending: PendingPost) {
         busy = true
+        pending.onStep(SendStep.Started)
         scope.launch {
             // What is said of a first try whose answer was lost, found now: sent, and not again.
             var first: String? = null
@@ -473,11 +476,14 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 }
             }.getOrElse {
                 busy = false
-                report(socialFailureText(pending.what, it), ERROR_KEEP_MS)
+                val reason = socialFailureText(pending.what, it)
+                report(reason, ERROR_KEEP_MS)
+                pending.onStep(SendStep.Failed(reason, unsure = it is SendUnsure || it is SendRepeated))
                 return@launch
             }
             busy = false
             inFlight = inFlight + InFlight(pending.what, pending.call, hash)
+            pending.onStep(SendStep.Taken(hash))
             pending.onSent()
             pending.content?.let { leaveEditor(pending.sentDraft, it) }
             sent.add(hash, pending.likeOf, pending.like, pending.messageLikeOf)
@@ -489,15 +495,19 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             when {
                 block == null -> {
                     sent.remove(hash)
-                    report(t(R.string.social_send_dropped, pending.what, note ?: t(R.string.social_send_try_again)), ERROR_KEEP_MS)
+                    val dropped = t(R.string.social_send_dropped, pending.what, note ?: t(R.string.social_send_try_again))
+                    report(dropped, ERROR_KEEP_MS)
+                    pending.onStep(SendStep.Failed(dropped, unsure = false))
                 }
                 block.error != null -> {
                     sent.remove(hash)
                     val refused = t(R.string.social_send_contract_refused, pending.what, "${block.error}")
                     report(listOfNotNull(refused, note).joinToString(" "), ERROR_KEEP_MS)
+                    pending.onStep(SendStep.Failed(refused, unsure = false))
                 }
                 else -> {
                     sent.inBlock(hash, block.height)
+                    pending.onStep(SendStep.InBlock)
                     report(found ?: t(R.string.social_send_in_block, pending.what), DONE_KEEP_MS)
                     onInBlock()
                 }

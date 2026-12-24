@@ -449,8 +449,8 @@
         <item quantity="many">Attendre la validation ou créer %1$d flips facultatifs</item>
     </plurals>
     <plurals name="wallet_invite_left">
-        <item quantity="one">%1$d invitation restante</item>
-        <item quantity="other">%1$d invitations restantes</item>
-        <item quantity="many">%1$d d\'invitations restantes</item>
+        <item quantity="one">%1$d restante</item>
+        <item quantity="other">%1$d restantes</item>
+        <item quantity="many">%1$d restantes</item>
     </plurals>
 </resources>

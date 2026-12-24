@@ -81,7 +81,7 @@ internal fun profileOf(address: String, profile: ContractProfile?): ContractProf
  * what the identity has and does, the key and the phone's lock. Without a key at its opening, the key comes first.
  */
 @Composable
-fun IdentityPage(model: NodeModel, social: SocialModel, keep: PageKeep, setSync: (Boolean) -> Unit, onContacts: () -> Unit) {
+fun IdentityPage(model: NodeModel, social: SocialModel, keep: PageKeep, setSync: (Boolean) -> Unit, onInvite: () -> Unit) {
     val context = LocalContext.current
     val state = model.state
     val ready = state.status?.takeUnless { it.accountPending }
@@ -95,7 +95,7 @@ fun IdentityPage(model: NodeModel, social: SocialModel, keep: PageKeep, setSync:
         if (it.identityState == "Undefined") PageCard { key(it.address) { ActivateCodeSection(it, keep.invites(it.address), keep.scope, changed) } }
         if (it.identityState == "Invite") PageCard { key(it.address) { AcceptInvitationSection(it, keep.invites(it.address), keep.scope, changed) } }
     }
-    IdentityLinks(ready, onContacts)
+    IdentityLinks(ready, onInvite)
     if (!keyFirst) AccountKey(model, keep, setSync)
     if (state.hasKey) PageCard { PhoneLockRow() }
 }
@@ -167,7 +167,7 @@ private fun rememberContract(address: String, ready: NodeStatus): ContractProfil
 
 /** The screens behind the identity. */
 @Composable
-private fun IdentityLinks(ready: NodeStatus?, onContacts: () -> Unit) {
+private fun IdentityLinks(ready: NodeStatus?, onInvite: () -> Unit) {
     val context = LocalContext.current
     fun open(activity: Class<*>) = context.startActivity(Intent(context, activity))
     // During the validation, only its own button: no practice next to it.
@@ -179,7 +179,7 @@ private fun IdentityLinks(ready: NodeStatus?, onContacts: () -> Unit) {
             if (validating) null else ({ PageLink(AppIcons.Practice, t(R.string.profile_practice_validation)) { open(CeremonyActivity::class.java) } }),
             ready?.let { { PageLink(AppIcons.History, t(R.string.profile_history)) { HistoryActivity.open(context, HistoryTab.Ceremonies) } } },
             ready?.takeIf(::showInvitations)?.let {
-                { PageLink(AppIcons.People, t(R.string.social_tab_contacts), tp(R.plurals.wallet_invite_left, it.invites, it.invites)) { onContacts() } }
+                { PageLink(AppIcons.Invite, t(R.string.wallet_invite_someone), tp(R.plurals.wallet_invite_left, it.invites, it.invites)) { onInvite() } }
             },
             account?.let { { OraclesLink(it) } },
         ),

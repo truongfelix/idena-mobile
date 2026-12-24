@@ -66,6 +66,9 @@ sealed interface SocialPage {
     /** A new group ([key] null), or the name and members of the group of [key] ([GroupEditView]). */
     data class GroupEdit(val key: String? = null) : SocialPage
 
+    /** Whom to write to, and the people invited or to invite ([NewMessageView]). */
+    data object NewMessage : SocialPage
+
     /** The conversations hidden on this phone ([HiddenChatsView]). */
     data object HiddenChats : SocialPage
 
@@ -114,8 +117,8 @@ class PageState {
     val collapsed = androidx.compose.runtime.mutableStateMapOf<Long, Boolean>()
 }
 
-/** The tab's lists: the feed, the identity's own profile, the activity on its posts (Notifications), the messages and the people invited. */
-enum class SocialView { Feed, Me, Activity, Messages, Contacts }
+/** The tab's lists: the feed, the identity's own profile, the activity on its posts (Notifications) and the messages. */
+enum class SocialView { Feed, Me, Activity, Messages }
 
 /** The lists of a profile, as idena.social's profile page has them. */
 enum class ProfileTab(@StringRes private val titleId: Int) {
@@ -431,15 +434,32 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
     val pages: SnapshotStateList<SocialPage>
         get() = stacks.getValue(view)
 
-    /** The messages being written, each until the node took it. */
+    /** The messages being written, each until it is sent. */
     val drafts = ChatDrafts()
+
+    /** The messages sent and not read in a block yet. */
+    val outbox = ChatOutbox()
+
+    /** The messages on their way in the conversation of [key], hidden or not. */
+    fun outgoing(key: String): List<OutgoingMessage> =
+        if (outbox.items.none { it.conversation == key }) emptyList()
+        else outbox.shown(key, chats.store.messages.filter { it.conversation == key }, myAddress.orEmpty())
+
+    /** The conversations with nothing read yet but a message being written or on its way, by key; none hidden or not listed here. */
+    val startedChats: List<String>
+        get() {
+            val me = myAddress ?: return emptyList()
+            val known = allConversations.mapTo(HashSet()) { it.key }
+            val written = drafts.texts.filterValues { it.isNotBlank() }.keys + drafts.media.keys
+            return (outbox.items.map { it.conversation }.asReversed() + written).distinct()
+                .filter { it !in known && !isGroupKey(it) && isChatOf(it, me) && (it in written || outgoing(it).isNotEmpty()) }
+        }
 
     private val pageStates = HashMap<SocialPage, PageState>()
     val profileTabs = mutableStateMapOf<String, ProfileTab>()
     val feedState = LazyListState()
     val activityState = LazyListState()
     val messagesState = LazyListState()
-    val contactsState = LazyListState()
     val myProfileState = LazyListState()
 
     /** Counts the sent actions found in a block and the pulls of a profile: its page reads the contract again at each. */
@@ -514,12 +534,13 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         if (myAddress?.let { isChatOf(key, it) } != false) open(SocialPage.Chat(key))
     }
 
-    /** Shows the people invited (the Identity page's link). */
-    fun showContacts() {
-        stacks.getValue(SocialView.Contacts).clear()
+    /** Shows the page that starts a conversation or invites someone, over the Messages list (the Identity page's link). */
+    fun showNewMessage() {
+        stacks.getValue(SocialView.Messages).clear()
         dropClosedPageStates()
         sending.draft = null
-        view = SocialView.Contacts
+        view = SocialView.Messages
+        open(SocialPage.NewMessage)
     }
 
     /** Shows the Activity from a notice: its list, not a page over it nor the editor (the draft's text stays). */
@@ -570,7 +591,6 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         SocialView.Me -> myProfileState
         SocialView.Activity -> activityState
         SocialView.Messages -> messagesState
-        SocialView.Contacts -> contactsState
     }
 
     private val viewingActivity: Boolean
@@ -701,6 +721,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
             // A node that does not answer, or without social_decrypt: tried again after the next scan step.
             runCatching { chats.update(calls, current.messages17, current.high, rpc(context)) }
         }
+        outbox.settle(chats.store.messages)
         chatsRead = true
     }
 
@@ -709,6 +730,8 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         val me = myAddress ?: return
         // Writing to someone again (a profile's ✉, a search) shows the conversation hidden with them.
         chats.setHidden(conversationKey(others + me), false)
+        // Back then goes to the list.
+        if (pages.lastOrNull() == SocialPage.NewMessage) pages.removeAt(pages.lastIndex)
         open(SocialPage.Chat(conversationKey(others + me)))
     }
 
@@ -748,17 +771,31 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
 
     /**
      * Sends [text] to [others] (lowercase) once each one's public key is known, with the media chosen and
-     * answering the message picked ([drafts]).
+     * answering the message picked ([drafts]). Once its fee is accepted it leaves the field and shows in the conversation.
      */
-    fun sendMessage(others: List<String>, text: String, conversation: String) {
+    fun sendMessage(others: List<String>, text: String, conversation: String) = sendDraft(others, drafts.of(conversation, text), conversation)
+
+    /** Sends [failed], which did not go, once more: the same message, its media not paid twice. */
+    fun sendAgain(others: List<String>, failed: OutgoingMessage) = sendDraft(others, failed.draft, failed.conversation, again = failed.id)
+
+    /** Puts [failed], which did not go, back in its conversation's field, unless another message is being written there. */
+    fun editOutgoing(failed: OutgoingMessage) {
+        if (drafts.putBack(failed.conversation, failed.draft)) outbox.remove(failed.id)
+    }
+
+    private fun sendDraft(others: List<String>, draft: ChatDraft, conversation: String, again: Long? = null) {
         // The conversation's kind (contract v7): a public message is not encrypted and needs no key.
         val kind = kindOfConversation(conversation)
         val keys = others.map { messageKeys[it].orEmpty() }
         if (kind != KIND_PUBLIC && keys.any { it.isEmpty() }) return
-        val draft = drafts.of(conversation, text)
-        val body = MessageBody(text, replyToMessageId = draft.reply?.messageId?.toString().orEmpty())
-        sending.prepareMessage(others, keys, body, kind, media = draft.media, onFailed = { drafts.putBack(conversation, draft) }) {
-            drafts.sent(conversation, draft)
+        val body = MessageBody(draft.text, replyToMessageId = draft.reply?.messageId?.toString().orEmpty())
+        var id = again
+        sending.prepareMessage(others, keys, body, kind, media = draft.media) { step ->
+            if (step == SendStep.Started) {
+                val mine = chats.store.messages.filter { it.from == myAddress && it.conversation == conversation }.mapTo(HashSet()) { it.hash }
+                id = outbox.start(conversation, draft, System.currentTimeMillis() / 1000, mine, again)
+                if (again == null) drafts.sent(conversation, draft)
+            } else id?.let { outbox.step(it, step) }
         }
     }
 
@@ -777,6 +814,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         chats.setHidden(key, false)
         // The group's form gives way to its conversation: Back then goes to the list.
         if (pages.lastOrNull() is SocialPage.GroupEdit) pages.removeAt(pages.lastIndex)
+        if (pages.lastOrNull() == SocialPage.NewMessage) pages.removeAt(pages.lastIndex)
         open(SocialPage.Chat(key))
     }
 

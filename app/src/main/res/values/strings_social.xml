@@ -90,8 +90,7 @@
     <string name="social_tab_feed">Home</string>
     <string name="social_tab_messages">Messages</string>
     <string name="social_tab_notifications">Notifications</string>
-    <string name="social_tab_contacts">Contacts</string>
-    <string name="contact_none">No contacts yet. The people you invite to Idena show here.</string>
+    <string name="contact_none">Nobody here yet. The people you invite, follow or name show here.</string>
     <string name="contact_no_identity">No identity now</string>
     <string name="contact_after_sync">After the sync: the node has to be up to date first.</string>
     <string name="social_tab_profile">You</string>
@@ -365,6 +364,23 @@
     </plurals>
     <string name="chat_you_liked">%1$s You liked a message</string>
     <string name="chat_liked">%1$s %2$s liked a message</string>
+    <string name="chat_new">New message</string>
+    <string name="chat_new_search">Name, address or code</string>
+    <string name="chat_new_invitations">Invitations waiting</string>
+    <string name="chat_new_people">People</string>
+    <string name="chat_new_messages">New messages</string>
+    <string name="chat_to_last">Go to the last message</string>
+    <string name="chat_waiting">Waiting for a block</string>
+    <string name="chat_sent">Sent</string>
+    <string name="chat_not_sent">Not sent</string>
+    <string name="chat_unsure">Perhaps not sent</string>
+    <string name="chat_not_sent_tap">Not sent. Tap to choose what to do.</string>
+    <string name="chat_unsure_tap">Perhaps not sent. Tap to choose what to do.</string>
+    <string name="chat_edit">Edit</string>
+    <string name="chat_row_from">%1$s: %2$s</string>
+    <string name="chat_row_draft">Draft: %1$s</string>
+    <string name="chat_row_not_sent">Not sent: %1$s</string>
+    <string name="chat_row_unsure">Perhaps not sent: %1$s</string>
     <string name="chat_you">You</string>
     <string name="chat_reply_cancel">Do not answer this message</string>
     <string name="chat_message_actions">Like, reply or copy</string>

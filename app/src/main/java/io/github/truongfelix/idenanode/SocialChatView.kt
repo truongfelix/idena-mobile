@@ -36,26 +36,34 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -83,6 +91,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /**
  * A profile's ✉: opens the conversation with an address, tells whether a message can be encrypted for it (true, false
@@ -104,9 +113,8 @@ fun othersTitle(others: List<String>, names: Map<String, String>): String =
 
 /**
  * The Messages tab: the conversations, the latest first, with what was not read; Requests (strangers) behind their
- * own line. The search finds conversations and people by name or address: a person found opens a new conversation.
+ * own line; first those only started ([SocialModel.startedChats]). The search finds conversations and people by name or address: a person found opens a new conversation.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MessagesList(model: SocialModel, modifier: Modifier) {
     val me = model.myAddress.orEmpty()
@@ -125,22 +133,16 @@ fun MessagesList(model: SocialModel, modifier: Modifier) {
         val withChat = shown.filter { !it.isGroup }.map { it.others.first() }.toSet()
         chatCandidates(query, model.people, all, me, model.names, coded ?: holder).filter { it !in withChat }
     }
-    var ownCode by remember { mutableStateOf(false) }
+    val started = if (searching || requests) emptyList() else model.startedChats
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (requests) t(R.string.socialb_requests) else t(R.string.socialb_messages), Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         RoundSearchField(query, { query = it }, t(R.string.socialb_search_name_or_address))
         PullRefresh(model.refreshing, model::refresh, model.messagesState, Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize(), state = model.messagesState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                if (!searching) item(key = "head") {
+            LazyColumn(Modifier.fillMaxSize(), state = model.messagesState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = POST_BUTTON_ROOM)) {
+                if (!searching && (requests || waiting > 0)) item(key = "head") {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (requests) LinkButton(t(R.string.socialb_back_to_conversations)) { requests = false }
-                        else {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                                LinkButton(t(R.string.group_new)) { model.open(SocialPage.GroupEdit()) }
-                                LinkButton(t(R.string.msgcode_mine)) { ownCode = true }
-                            }
-                            if (waiting > 0) LinkButton(t(R.string.socialb_requests_count, waiting)) { requests = true }
-                        }
+                        else LinkButton(t(R.string.socialb_requests_count, waiting)) { requests = true }
                         if (requests) Text(
                             t(R.string.socialb_requests_note),
                             style = MaterialTheme.typography.bodySmall,
@@ -148,8 +150,16 @@ fun MessagesList(model: SocialModel, modifier: Modifier) {
                         )
                     }
                 }
-                if (all.isEmpty() && !searching && !requests && model.firstChatLoad) item(key = "none") { ConversationsPlaceholder(Modifier.padding(top = 8.dp)) }
-                else if (shown.isEmpty() && people.isEmpty()) item(key = "none") {
+                items(started, key = { "started:$it" }) { key ->
+                    val others = peopleOfConversation(key).split('-').filter { it != me }.ifEmpty { listOf(me) }
+                    val outgoing = model.outgoing(key)
+                    ConversationRow(
+                        others, false, othersTitle(others, model.names), rowLine(null, others.size > 1, me, model.names, model.drafts.texts[key].orEmpty(), model.drafts.media[key], outgoing),
+                        outgoing.lastOrNull()?.time, 0,
+                    ) { model.open(SocialPage.Chat(key)) }
+                }
+                if (all.isEmpty() && started.isEmpty() && !searching && !requests && model.firstChatLoad) item(key = "none") { ConversationsPlaceholder(Modifier.padding(top = 8.dp)) }
+                else if (shown.isEmpty() && people.isEmpty() && started.isEmpty()) item(key = "none") {
                     EmptyNote(
                         when {
                             searching -> t(R.string.socialb_no_one_by_name)
@@ -161,7 +171,12 @@ fun MessagesList(model: SocialModel, modifier: Modifier) {
                 }
                 items(shown, key = { it.key }) { conversation ->
                     val unread = model.chats.store.unreadCount(conversation, me)
-                    ConversationRow(conversation, model.chatTitle(conversation), me, model.chatNames(conversation.key), unread) {
+                    val names = model.chatNames(conversation.key)
+                    val outgoing = model.outgoing(conversation.key)
+                    val last = conversation.last
+                    val line = if (last.kind.isEmpty()) rowLine(last, conversation.isGroup, me, names, model.drafts.texts[conversation.key].orEmpty(), model.drafts.media[conversation.key], outgoing)
+                    else RowLine(groupEventText(last, previousKeyLine(conversation, last), me, names).lines().first())
+                    ConversationRow(conversation.others, conversation.group != null, model.chatTitle(conversation), line, outgoing.lastOrNull()?.time ?: last.time, unread) {
                         model.open(SocialPage.Chat(conversation.key))
                     }
                 }
@@ -174,18 +189,18 @@ fun MessagesList(model: SocialModel, modifier: Modifier) {
             }
         }
     }
-    if (ownCode) OwnMessageCodeDialog(onDismiss = { ownCode = false })
 }
 
+/** A conversation with [others] ([group]: one with a shared key): its [title], its [line], when (seconds), and how many are not read. */
 @Composable
-private fun ConversationRow(conversation: Conversation, title: String, me: String, names: Map<String, String>, unread: Int, onOpen: () -> Unit) {
-    val group = conversation.group
+private fun ConversationRow(others: List<String>, group: Boolean, title: String, line: RowLine, time: Long?, unread: Int, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
-            if (group != null) GroupAvatar(44.dp) else PersonAvatar(conversation.others.first(), 44.dp)
-            if (group == null && conversation.isGroup) {
+            if (group) GroupAvatar(44.dp) else PersonAvatar(others.first(), 44.dp)
+            if (!group && others.size > 1) {
                 Text(
-                    "+${conversation.others.size - 1}",
+                    "+${others.size - 1}",
                     Modifier.align(Alignment.BottomEnd).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape).padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.labelSmall,
                 )
@@ -201,17 +216,20 @@ private fun ConversationRow(conversation: Conversation, title: String, me: Strin
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (conversation.last.kind.isEmpty()) messagePreview(conversation.last)
-                else groupEventText(conversation.last, previousKeyLine(conversation, conversation.last), me, names).lines().first(),
+                line.text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = when (line.kind) {
+                    RowLine.Kind.Message -> colors.onSurfaceVariant
+                    RowLine.Kind.Draft -> colors.primary
+                    RowLine.Kind.NotSent -> colors.error
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text(ago(conversation.last.time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (time != null) Text(ago(time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (unread > 0) {
                 Text(
                     "$unread",
@@ -274,7 +292,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
     // The text is the model's: it stays while the conversation is closed, another tab shown or the node panel open.
     val draft = model.drafts.texts[key].orEmpty()
     val setDraft = { text: String -> model.drafts.texts[key] = text }
-    // The text stays until the node took the message (the fee's dialog can be cancelled): sent, it waits for its block.
+    // The text stays until its fee is accepted (its dialog can be cancelled): then it shows among the messages.
     // A group's messages need no member's key: they are encrypted with the group's.
     LaunchedEffect(key) { if (needsKeys) model.lookUpKeys(others) }
     val noKey = if (!needsKeys) emptyList() else others.filter { model.messageKeys[it] == "" }
@@ -288,12 +306,40 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
     var likesShown by remember { mutableStateOf<List<String>?>(null) }
     // A group hidden on this phone (shown again from Social settings).
     val outOfGroup = isGroupKey(key) && group == null
+    // Those on their way, after the messages read.
+    val outgoing = model.outgoing(key)
+    val lastItem = messages.size + outgoing.size
+    // The one that did not go whose choices are shown.
+    var notSent by remember(key) { mutableStateOf<Long?>(null) }
+    // The first message not read before the conversation was opened: a line marks it, until one is written.
+    var opened by remember(key) { mutableStateOf(false) }
+    var firstNew by remember(key) { mutableStateOf<String?>(null) }
+    // The last message seen with the list at its end: those after it are counted on the button that goes there.
+    var seenTo by remember(key) { mutableStateOf<String?>(null) }
+    val atLast by remember(listState) { derivedStateOf { listState.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 1 } } }
+    LaunchedEffect(atLast, conversation?.last?.hash, opened) { if (opened && atLast) seenTo = conversation?.last?.hash }
     // Whether the newest message was in view when the last scroll ended: only then does the list follow what comes.
     var atEnd by remember(key) { mutableStateOf(true) }
     LaunchedEffect(conversation?.last?.hash) {
-        // Older messages being read stay in place when a new one comes, except one's own.
-        if (messages.isNotEmpty() && (atEnd || messages.last().from == me)) listState.scrollToItem(messages.size)
+        if (!opened && conversation != null) {
+            val first = model.chats.store.unreadMessages(conversation, me).firstOrNull()?.hash
+            val at = messages.indexOfFirst { it.hash == first }
+            firstNew = first
+            seenTo = messages.getOrNull((if (at < 0) messages.size else at) - 1)?.hash
+            listState.scrollToItem(if (at < 0) lastItem else at + 1)
+            atEnd = !listState.canScrollForward
+            opened = true
+        }
+        // Older messages being read stay in place when a new one comes.
+        else if (messages.isNotEmpty() && atEnd) listState.scrollToItem(lastItem)
         conversation?.let { model.chats.markSeen(it) }
+    }
+    // One's own message is always shown as it leaves.
+    LaunchedEffect(outgoing.lastOrNull()?.id) {
+        if (outgoing.isEmpty()) return@LaunchedEffect
+        if (outgoing.last().failed == null) firstNew = null
+        listState.scrollToItem(lastItem)
+        atEnd = true
     }
     LaunchedEffect(key) { snapshotFlow { listState.isScrollInProgress }.drop(1).collect { if (!it) atEnd = !listState.canScrollForward } }
     // The keyboard shortens the list: the newest message stays in view over it.
@@ -309,6 +355,7 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
     // The address whose message code is being pasted.
     var addingCode by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
     // A message picked to answer takes the keyboard.
     LaunchedEffect(reply?.hash) { if (reply != null) runCatching { focus.requestFocus() } }
     LaunchedEffect(key) { if (messages.isEmpty()) runCatching { focus.requestFocus() } }
@@ -332,45 +379,68 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
             }
             IconButton(onClick = { privacy = true }) { Icon(Icons.Outlined.Info, contentDescription = t(R.string.socialb_who_sees_what)) }
         }
-        LazyColumn(
-            Modifier.weight(1f).padding(horizontal = 16.dp),
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(bottom = 8.dp),
-        ) {
-            item(key = "head") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (conversation?.isRequest == true) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(t(R.string.socialb_not_in_conversations), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            OutlinedButton(onClick = { model.acceptChat(conversation) }) { Text(t(R.string.socialb_accept)) }
+        Box(Modifier.weight(1f)) {
+            LazyColumn(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(bottom = 8.dp),
+            ) {
+                item(key = "head") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (conversation?.isRequest == true) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(t(R.string.socialb_not_in_conversations), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                OutlinedButton(onClick = { model.acceptChat(conversation) }) { Text(t(R.string.socialb_accept)) }
+                            }
                         }
+                        if (lastItem == 0) Text(t(R.string.socialb_no_message_yet), style = MaterialTheme.typography.bodyMedium)
+                        if (lastItem == 0 && !isGroupKey(key)) MessageKindChoice(kind, others.size, enabled = !picker.preparing && !model.sending.busy) { model.switchChatKind(key, it) }
                     }
-                    if (messages.isEmpty()) Text(t(R.string.socialb_no_message_yet), style = MaterialTheme.typography.bodyMedium)
-                    if (messages.isEmpty() && !isGroupKey(key)) MessageKindChoice(kind, others.size, enabled = !picker.preparing && !model.sending.busy) { model.switchChatKind(key, it) }
                 }
-            }
-            itemsIndexed(messages, key = { _, message -> message.hash }) { i, message ->
-                val previous = messages.getOrNull(i - 1)
-                if (startsDay(previous, message, ZoneId.systemDefault())) DayLine(message.time)
-                if (message.kind.isNotEmpty()) GroupEventLine(groupEventText(message, conversation?.previousKeys?.get(message.hash), me, names))
-                // A like whose message is not known here (the older contracts' have no id): one line, not a message.
-                else if (message.isLike) GroupEventLine(likeLine(message, me, names))
-                else {
-                    val likedBy = conversation?.likedBy(message).orEmpty()
-                    val pending = message.canAnswer && message.messageId in pendingLikes && me !in likedBy
+                itemsIndexed(messages, key = { _, message -> message.hash }) { i, message ->
+                    val previous = messages.getOrNull(i - 1)
+                    if (startsDay(previous, message, ZoneId.systemDefault())) DayLine(message.time)
+                    if (message.hash == firstNew) NewMessagesLine()
+                    if (message.kind.isNotEmpty()) GroupEventLine(groupEventText(message, conversation?.previousKeys?.get(message.hash), me, names))
+                    // A like whose message is not known here (the older contracts' have no id): one line, not a message.
+                    else if (message.isLike) GroupEventLine(likeLine(message, me, names))
+                    else {
+                        val likedBy = conversation?.likedBy(message).orEmpty()
+                        val pending = message.canAnswer && message.messageId in pendingLikes && me !in likedBy
+                        Bubble(
+                            message, mine = message.from == me, first = message.hash == firstNew || startsRun(previous, message), showSender = group != null || others.size > 1,
+                            askMedia = conversation?.isRequest == true || model.hiding.pictures != PicturesMode.Show, names = names,
+                            answered = conversation?.answered(message),
+                            likedBy = if (pending) likedBy + me else likedBy,
+                            liked = pending || me in likedBy,
+                            onLike = { model.likeMessage(others, message, key) }.takeIf { canWrite && message.canAnswer },
+                            onReply = { model.drafts.replies[key] = message }.takeIf { canWrite && message.canAnswer },
+                            onLikes = { likesShown = it },
+                            delivery = Delivery.Sent.takeIf { message.from == me },
+                        )
+                    }
+                }
+                itemsIndexed(outgoing, key = { _, out -> "out:${out.id}" }) { i, out ->
+                    val message = out.asMessage(me)
+                    val previous = outgoing.getOrNull(i - 1)?.asMessage(me) ?: messages.lastOrNull()
+                    if (startsDay(previous, message, ZoneId.systemDefault())) DayLine(message.time)
                     Bubble(
-                        message, mine = message.from == me, first = startsRun(previous, message), showSender = group != null || others.size > 1,
-                        askMedia = conversation?.isRequest == true || model.hiding.pictures != PicturesMode.Show, names = names,
-                        answered = conversation?.answered(message),
-                        likedBy = if (pending) likedBy + me else likedBy,
-                        liked = pending || me in likedBy,
-                        onLike = { model.likeMessage(others, message, key) }.takeIf { canWrite && message.canAnswer },
-                        onReply = { model.drafts.replies[key] = message }.takeIf { canWrite && message.canAnswer },
-                        onLikes = { likesShown = it },
+                        message, mine = true, first = startsRun(previous, message), showSender = false, askMedia = false, names = names,
+                        answered = out.draft.reply, outgoingMedia = out.draft.media,
+                        delivery = when (out.step) {
+                            is SendStep.Failed -> if (out.step.unsure) Delivery.Unsure else Delivery.NotSent
+                            SendStep.InBlock -> Delivery.Sent
+                            else -> Delivery.Waiting
+                        },
+                        onNotSent = { notSent = out.id },
                     )
                 }
             }
+            if (opened && !atLast) JumpToLast(
+                messages.takeLastWhile { it.hash != seenTo }.count { it.from != me && !it.isLike },
+                Modifier.align(Alignment.BottomEnd).padding(12.dp),
+            ) { scope.launch { listState.animateScrollToItem(lastItem) } }
         }
         Column(Modifier.padding(horizontal = 16.dp)) {
             when {
@@ -408,6 +478,17 @@ fun ChatView(model: SocialModel, key: String, listState: LazyListState, canSend:
                     modifier = Modifier.padding(bottom = 4.dp).size(SEND_BUTTON),
                 ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = t(R.string.common_send)) }
             }
+        }
+    }
+    outgoing.firstOrNull { it.id == notSent }?.let { out ->
+        out.failed?.let { failed ->
+            NotSentDialog(
+                failed, canSend = canWrite, canEdit = draft.isBlank() && media == null,
+                onAgain = { notSent = null; model.sendAgain(others, out) },
+                onEdit = { notSent = null; model.editOutgoing(out) },
+                onDelete = { notSent = null; model.outbox.remove(out.id) },
+                onDismiss = { notSent = null },
+            )
         }
     }
     likesShown?.let { people ->
@@ -477,6 +558,48 @@ private fun DayLine(seconds: Long) {
     )
 }
 
+/** Over the first message that was not read when the conversation was opened. */
+@Composable
+private fun NewMessagesLine() {
+    val color = MaterialTheme.colorScheme.primary
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        HorizontalDivider(Modifier.weight(1f), color = color)
+        Text(t(R.string.chat_new_messages), style = MaterialTheme.typography.labelMedium, color = color)
+        HorizontalDivider(Modifier.weight(1f), color = color)
+    }
+}
+
+/** Goes to the last message, with how many came since the list was at its end. */
+@Composable
+private fun JumpToLast(news: Int, modifier: Modifier, onClick: () -> Unit) {
+    BadgedBox(badge = { if (news > 0) Badge { Text("$news") } }, modifier) {
+        SmallFloatingActionButton(onClick, containerColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
+            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = t(R.string.chat_to_last))
+        }
+    }
+}
+
+/** Where one's own message stands, beside its hour. */
+private enum class Delivery { Waiting, Sent, NotSent, Unsure }
+
+/** What to do with a message that did not go, and why it did not. [canEdit]: nothing else is being written. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotSentDialog(failed: SendStep.Failed, canSend: Boolean, canEdit: Boolean, onAgain: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t(if (failed.unsure) R.string.chat_unsure else R.string.chat_not_sent)) },
+        text = { Text(failed.reason) },
+        confirmButton = { TextButton(onClick = onAgain, enabled = canSend) { Text(t(R.string.common_try_again)) } },
+        dismissButton = {
+            FlowRow {
+                TextButton(onClick = onDelete, colors = dangerText()) { Text(t(R.string.common_delete)) }
+                TextButton(onClick = onEdit, enabled = canEdit) { Text(t(R.string.chat_edit)) }
+            }
+        },
+    )
+}
+
 /** The line of a like whose message is not known. */
 private fun likeLine(like: ChatMessage, me: String, names: Map<String, String>): String =
     if (like.from == me) t(R.string.chat_you_liked, LIKE) else t(R.string.chat_liked, LIKE, displayName(like.from, names))
@@ -526,7 +649,11 @@ private fun Bubble(
     onLike: (() -> Unit)? = null,
     onReply: (() -> Unit)? = null,
     onLikes: (List<String>) -> Unit = {},
+    delivery: Delivery? = null,
+    outgoingMedia: ChatMedia? = null,
+    onNotSent: () -> Unit = {},
 ) {
+    val stuck = delivery == Delivery.NotSent || delivery == Delivery.Unsure
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboardManager.current
     val haptics = LocalHapticFeedback.current
@@ -552,7 +679,7 @@ private fun Bubble(
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 menu = true
                             },
-                            onClick = {},
+                            onClick = { if (stuck) onNotSent() },
                         )
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -563,14 +690,18 @@ private fun Bubble(
                     if (answered != null) Quote(answered, names, Modifier.padding(vertical = 2.dp))
                     else if (message.isReply) Text(t(R.string.socialb_reply_note), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     if (message.text.isNotEmpty()) MessageText(message.text, message.textPassword, MaterialTheme.typography.bodyLarge) { shownText = it }
-                    if (message.hasMedia) MessageMedia(message, ask = askMedia && !mine)
+                    if (outgoingMedia != null) OutgoingMedia(outgoingMedia)
+                    else if (message.hasMedia) MessageMedia(message, ask = askMedia && !mine)
                     // The hour: the day is above ([DayLine]).
-                    Text(
-                        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(message.time)),
-                        Modifier.align(Alignment.End),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                    )
+                    Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(message.time)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                        if (delivery == Delivery.Waiting) Icon(AppIcons.Clock, t(R.string.chat_waiting), Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                        if (delivery == Delivery.Sent) Icon(Icons.Filled.Check, t(R.string.chat_sent), Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                    }
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (onLike != null) DropdownMenuItem(
@@ -591,6 +722,11 @@ private fun Bubble(
                     )
                 }
             }
+            if (stuck) Text(
+                t(if (delivery == Delivery.Unsure) R.string.chat_unsure_tap else R.string.chat_not_sent_tap),
+                Modifier.clickable(onClick = onNotSent).padding(horizontal = 4.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium, color = colors.error,
+            )
             if (likedBy.isNotEmpty()) LikesChip(likedBy.size, liked) { onLikes(likedBy) }
         }
     }

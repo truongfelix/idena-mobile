@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -50,15 +51,30 @@ class ChatMedia(val image: ImageDraft) {
     fun stored(kind: String): Pair<ByteArray, String> = if (kind == KIND_PUBLIC) image.bytes to "" else sealed
 }
 
+/** The picture of [media], [size] pixels at most; null for a video or a sound, and while it is read. */
+@Composable
+private fun chosenPicture(media: ChatMedia, size: Int): ImageBitmap? {
+    val picture by produceState<ImageBitmap?>(null, media) {
+        value = if (kindOfType(media.image.type) in setOf(MediaKind.VIDEO, MediaKind.AUDIO)) null
+        else withContext(Dispatchers.Default) { decodeScaled(media.image.bytes, size) }
+    }
+    return picture
+}
+
+/** The media of a message on its way, in its bubble. */
+@Composable
+fun OutgoingMedia(media: ChatMedia) {
+    val picture = chosenPicture(media, 600)
+    if (picture == null) Text(draftLabel(media.image), style = MaterialTheme.typography.bodyMedium)
+    else Image(picture, contentDescription = t(R.string.social_image_description), Modifier.heightIn(max = 300.dp).clip(RoundedCornerShape(8.dp)))
+}
+
 /** Over the message's text field: the media it carries, a tap for its size and cost, ✕ to take it out. */
 @Composable
 fun ChatMediaBar(media: ChatMedia, kind: String, picker: ImagePicker, onChange: (ChatMedia?) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     var options by remember { mutableStateOf(false) }
-    val picture by produceState<ImageBitmap?>(null, media) {
-        value = if (kindOfType(media.image.type) in setOf(MediaKind.VIDEO, MediaKind.AUDIO)) null
-        else withContext(Dispatchers.Default) { decodeScaled(media.image.bytes, 200) }
-    }
+    val picture = chosenPicture(media, 200)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
