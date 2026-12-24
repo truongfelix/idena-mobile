@@ -46,10 +46,6 @@ class SocialSendingTest {
         StoredFiles(file).add("bafkreia", "0x1")
         assertTrue(StoredFiles(file).has("bafkreia", StoreLookup(known = true, block = "0xb1")))
         assertTrue("the node no longer finds it", StoredFiles(file).has("bafkreia", gone))
-        StoredFiles(file).add("bafkreib", "0x2")
-        StoredFiles(file).inBlock(listOf("bafkreib", "another"))
-        assertTrue(StoredFiles(file).has("bafkreib", gone))
-        assertFalse(StoredFiles(file).has("another", gone))
     }
 
     @Test

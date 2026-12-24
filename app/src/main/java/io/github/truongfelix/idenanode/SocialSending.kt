@@ -493,8 +493,6 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             report(found ?: t(R.string.social_send_waiting, pending.what, hash.take(10)))
             val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(context), hash) }
             inFlight = inFlight.filter { it.hash != hash }
-            // Stored by earlier transactions of the account: a block holds them too.
-            if (block != null) stored.inBlock(pending.files.map { it.cid })
             val note = if (block == null || block.error != null) putBack(pending) else null
             when {
                 block == null -> {
@@ -596,15 +594,6 @@ class StoredFiles(private val file: File) {
         else return true
         save()
         return tx != null
-    }
-
-    /** The files [cids] are in a block: what was sent after them is. */
-    @Synchronized
-    fun inBlock(cids: List<String>) {
-        val known = cids.filter { it in kept }
-        if (known.isEmpty()) return
-        known.forEach { kept[it] = IN_BLOCK }
-        save()
     }
 
     /** Keeps [cid], stored by the transaction [hash], the last of [MOST]; it counts until the app is closed even when it cannot be written. */
