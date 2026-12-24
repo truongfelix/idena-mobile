@@ -436,7 +436,7 @@
         <item quantity="other">Wait for the validation or create %1$d optional flips</item>
     </plurals>
     <plurals name="wallet_invite_left">
-        <item quantity="one">%1$d invitation left</item>
-        <item quantity="other">%1$d invitations left</item>
+        <item quantity="one">%1$d left</item>
+        <item quantity="other">%1$d left</item>
     </plurals>
 </resources>

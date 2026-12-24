@@ -47,6 +47,10 @@ data class ChatStore(
     val memberNames: Map<String, Map<String, String>> = emptyMap(),
     /** By lowercase address: the public key its owner shared as a message code ([messageCodeFor]: checked against it). */
     val sharedKeys: Map<String, String> = emptyMap(),
+    /** The conversations kept at the top of the list on this phone. */
+    val pinnedChats: Set<String> = emptySet(),
+    /** The conversations that neither notify nor count in the tab's badge on this phone. */
+    val mutedChats: Set<String> = emptySet(),
 ) {
     fun toJson(): JSONObject {
         val seenJson = JSONObject()
@@ -57,7 +61,7 @@ data class ChatStore(
             .put("groupKeys", JSONArray(groupKeys.map { it.toJson() })).put("groupTried", JSONArray(groupTried.sorted()))
             .put("groupNotices", JSONArray(groupNotices.map { it.toJson() }))
             .put("hiddenChats", JSONArray(hiddenChats.sorted())).put("groupNames", JSONObject(groupNames)).put("memberNames", memberJson)
-            .put("sharedKeys", JSONObject(sharedKeys))
+            .put("sharedKeys", JSONObject(sharedKeys)).put("pinnedChats", JSONArray(pinnedChats.sorted())).put("mutedChats", JSONArray(mutedChats.sorted()))
             .also { json -> readBefore?.let { json.put("readBefore", it) } }
     }
 
@@ -90,6 +94,8 @@ data class ChatStore(
                 groupNames = stringMap(json.optJSONObject("groupNames")),
                 memberNames = members.keys().asSequence().associateWith { stringMap(members.getJSONObject(it)) },
                 sharedKeys = stringMap(json.optJSONObject("sharedKeys")),
+                pinnedChats = strings(json.optJSONArray("pinnedChats")).toSet(),
+                mutedChats = strings(json.optJSONArray("mutedChats")).toSet(),
             )
         }
     }
@@ -433,8 +439,17 @@ class SocialChats(private val context: Context) {
 
     /** Hides the conversation of [key] on this phone, or shows it again ([hidden] false). */
     fun setHidden(key: String, hidden: Boolean) {
-        if (hidden) account?.let { ChatNotifications.cancel(context, it, key) }
+        if (hidden) account?.let { ChatNotifications.cancel(context, it, key, gone = true) }
         change { it.copy(hiddenChats = if (hidden) it.hiddenChats + key else it.hiddenChats - key) }
+    }
+
+    /** Keeps the conversation of [key] at the top of the list, or no longer. */
+    fun setPinned(key: String, pinned: Boolean) = change { it.copy(pinnedChats = if (pinned) it.pinnedChats + key else it.pinnedChats - key) }
+
+    /** Mutes the conversation of [key]: its messages still come, without a notification; or no longer. */
+    fun setMuted(key: String, muted: Boolean) {
+        if (muted) account?.let { ChatNotifications.cancel(context, it, key) }
+        change { it.copy(mutedChats = if (muted) it.mutedChats + key else it.mutedChats - key) }
     }
 
     /** Names the group of [key] [name] on this phone; blank takes the admin's name back. */

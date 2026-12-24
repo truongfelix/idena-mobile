@@ -42,6 +42,16 @@
             </intent-filter>
         </activity>
 
+        <!-- One conversation in a bubble over the other apps (ChatBubbles.kt): what Android asks of such a screen. -->
+        <activity
+            android:name=".BubbleActivity"
+            android:exported="false"
+            android:allowEmbedded="true"
+            android:documentLaunchMode="always"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|fontScale|density" />
+
         <!-- The practice validation. Portrait only, and no restart when the phone's settings or the window change
              (a rotation, a split screen, a fold, a keyboard, the fonts, the language), which would lose the session. -->
         <activity

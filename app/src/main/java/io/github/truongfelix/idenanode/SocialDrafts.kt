@@ -45,7 +45,7 @@ class DraftStore(private val dir: File) {
             return
         }
         val json = JSONObject().put("text", content.text).put("topic", content.topic).put("textOnIpfs", content.textOnIpfs)
-        replace(textFile) { it.writeText(json.toString()) }
+        writeWhole(textFile) { it.writeText(json.toString()) }
     }
 
     fun saveMedia(image: ImageDraft?) {
@@ -53,45 +53,54 @@ class DraftStore(private val dir: File) {
             mediaFile.delete()
             return
         }
-        replace(mediaFile) { file ->
-            DataOutputStream(file.outputStream().buffered()).use { out ->
-                out.writeUTF(image.type)
-                out.writeInt(image.chosen)
-                out.writeInt(image.sizes.size)
-                for ((size, bytes) in image.sizes) {
-                    out.writeInt(size)
-                    out.writeInt(bytes.size)
-                    out.write(bytes)
-                }
-            }
-        }
+        writeWhole(mediaFile) { file -> DataOutputStream(file.outputStream().buffered()).use { writeImage(it, image) } }
     }
 
     private fun loadMedia(): ImageDraft? = runCatching {
         val file = mediaFile.takeIf { it.exists() } ?: return null
-        DataInputStream(file.inputStream().buffered()).use { input ->
-            val type = input.readUTF()
-            val chosen = input.readInt()
-            val sizes = LinkedHashMap<Int, ByteArray>()
-            repeat(input.readInt()) {
-                val size = input.readInt()
-                val length = input.readInt()
-                if (length !in 1..file.length()) throw IOException("not a draft")
-                sizes[size] = ByteArray(length).also(input::readFully)
-            }
-            ImageDraft(sizes, chosen, type).takeIf { chosen in sizes }
-        }
+        DataInputStream(file.inputStream().buffered()).use { readImage(it, file.length()) }
     }.getOrNull()
+}
 
-    /** Writes a new file and renames it over [file], so a stop mid-write keeps the previous one. */
-    private fun replace(file: File, write: (File) -> Unit) {
-        val tmp = File(dir, file.name + ".tmp")
-        try {
-            write(tmp)
-            if (!tmp.renameTo(file)) throw IOException("cannot write ${file.name}")
-        } finally {
-            tmp.delete()
-        }
+/** Writes [image] whole on [out]: its type, the size chosen and every size. */
+fun writeImage(out: DataOutputStream, image: ImageDraft) {
+    out.writeUTF(image.type)
+    out.writeInt(image.chosen)
+    out.writeInt(image.sizes.size)
+    for ((size, bytes) in image.sizes) {
+        out.writeInt(size)
+        out.writeInt(bytes.size)
+        out.write(bytes)
+    }
+}
+
+/** What [writeImage] wrote in a file of [length] bytes; null when the size chosen is not there. */
+fun readImage(input: DataInputStream, length: Long): ImageDraft? {
+    val type = input.readUTF()
+    val chosen = input.readInt()
+    val sizes = LinkedHashMap<Int, ByteArray>()
+    repeat(input.readInt()) {
+        val size = input.readInt()
+        sizes[size] = readBytes(input, length)
+    }
+    return ImageDraft(sizes, chosen, type).takeIf { chosen in sizes }
+}
+
+/** A length, then that many bytes, never more than the file's own [length]. */
+fun readBytes(input: DataInputStream, length: Long): ByteArray {
+    val size = input.readInt()
+    if (size !in 1..length) throw IOException("not a draft")
+    return ByteArray(size).also(input::readFully)
+}
+
+/** Writes a new file and renames it over [file], so a stop mid-write keeps the previous one. */
+fun writeWhole(file: File, write: (File) -> Unit) {
+    val tmp = File(file.parentFile, file.name + ".tmp")
+    try {
+        write(tmp)
+        if (!tmp.renameTo(file)) throw IOException("cannot write ${file.name}")
+    } finally {
+        tmp.delete()
     }
 }
 

@@ -134,7 +134,7 @@ private fun MainScreen(showActivity: Int, showNode: Int, showIdentity: Int, show
     val menu = rememberDrawerState(DrawerValue.Closed)
     // The Social state lives while the app runs, so that its notifications work while a page is open.
     val scope = rememberCoroutineScope()
-    val social = remember { SocialModel(context.applicationContext, scope) }
+    val social = remember { SocialModel.of(context) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val notices = remember { SnackbarHostState() }
     // The node's state, for the menu, its pages and the title row.
@@ -327,14 +327,16 @@ private fun SocialHome(node: NodeModel, social: SocialModel, keep: PageKeep, sho
     val stepMs = SystemClock.elapsedRealtime() - stepSince
     val guide = syncGuide(guideInput, stepMs)
     val ready = state.status?.takeUnless { it.accountPending }
-    ready?.let { key(it.address) { InviteReads(it, social, keep.invites(it.address), watched = shown && social.view == SocialView.Contacts) } }
+    ready?.let { key(it.address) { InviteReads(it, social, keep.invites(it.address), watched = shown && social.view == SocialView.Messages && social.pages.lastOrNull() == SocialPage.NewMessage) } }
     CompositionLocalProvider(LocalOpenIdentity provides { onPage(AppPage.Identity) }) {
         SocialScreen(
             social, ads, titleBar, Modifier.fillMaxSize(),
             myTask = quota?.let { { FlipsDueCard(it) } },
-            contacts = { place ->
-                if (ready == null) EmptyNote(t(R.string.contact_after_sync))
-                else key(ready.address) { ContactsView(ready, social, keep.invites(ready.address), keep.scope, shown, onChanged = { keep.scope.launch { node.refresh() } }, place) }
+            newMessage = { place ->
+                key(ready?.address) {
+                    val invites = ready?.let { keep.invites(it.address) } ?: remember { InviteActionState() }
+                    NewMessageView(ready, social, invites, keep.scope, shown, onChanged = { keep.scope.launch { node.refresh() } }, place)
+                }
             },
             guide = {
                 DisposableEffect(Unit) {
@@ -372,7 +374,7 @@ private fun AppPageView(
     ) {
         when (page) {
             AppPage.Social -> Unit
-            AppPage.Identity -> IdentityPage(node, social, keep, setSync, onContacts = { onPage(AppPage.Social); social.showContacts() })
+            AppPage.Identity -> IdentityPage(node, social, keep, setSync, onInvite = { onPage(AppPage.Social); social.showNewMessage() })
             AppPage.Wallet -> WalletPage(node, social, keep, setSync)
             AppPage.Node -> NodePage(node, keep, setSync, onReading, onPage)
             AppPage.Advanced -> AdvancedSettings(
