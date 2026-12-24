@@ -42,10 +42,7 @@ private val FARTHEST = 80.dp
  */
 @Composable
 fun SwipeToReply(onReply: (() -> Unit)?, content: @Composable () -> Unit) {
-    if (onReply == null) {
-        content()
-        return
-    }
+    // One layout for both: a message that can be answered or not from one moment to the next keeps its state (a picture shown).
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val reply by rememberUpdatedState(onReply)
@@ -56,6 +53,7 @@ fun SwipeToReply(onReply: (() -> Unit)?, content: @Composable () -> Unit) {
             val enough = REPLY_AT.toPx()
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                if (reply == null) return@awaitEachGesture
                 // Only a swipe to the right is taken: any other stays with what is around.
                 val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
                     if (over > 0) {
@@ -69,7 +67,7 @@ fun SwipeToReply(onReply: (() -> Unit)?, content: @Composable () -> Unit) {
                     if (before < enough && dragged >= enough) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     change.consume()
                 }
-                if (ended && dragged >= enough) reply()
+                if (ended && dragged >= enough) reply?.invoke()
                 scope.launch { Animatable(dragged).animateTo(0f) { dragged = value } }
             }
         },

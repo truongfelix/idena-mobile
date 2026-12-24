@@ -51,6 +51,12 @@ abstract class AppActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(Lang.wrap(newBase))
     }
+
+    override fun onStart() {
+        super.onStart()
+        // Left by a bubble whose process ended with it shown.
+        if (this !is BubbleActivity) SocialBadge.setBubbleShown(this, false)
+    }
 }
 
 /** Reads the texts in the chosen language in each of the app's processes (the screens', the node's) at its start. */

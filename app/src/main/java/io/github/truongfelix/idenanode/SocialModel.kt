@@ -789,7 +789,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
             // A node that does not answer, or without social_decrypt: tried again after the next scan step.
             runCatching { chats.update(calls, current.messages17, current.high, rpc(context)) }
         }
-        outbox.settle(chats.store.messages)
+        outbox.settle(chats.store.messages, me)
         chatsRead = true
     }
 

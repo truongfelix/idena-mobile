@@ -3,11 +3,30 @@ package io.github.truongfelix.idenanode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.IOException
 import java.math.BigDecimal
 
 class SocialSendingTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    @Test
+    fun aFileStoredIsNotPaidAgainAfterARestart() {
+        val file = File(folder.root, "social/stored_files")
+        val stored = StoredFiles(file)
+        assertFalse("bafkreia" in stored)
+        stored += "bafkreia"
+        assertTrue("bafkreia" in StoredFiles(file))
+        repeat(200) { stored += "cid$it" }
+        val back = StoredFiles(file)
+        assertFalse("the oldest leave", "bafkreia" in back)
+        assertTrue("cid0" in back && "cid199" in back)
+    }
+
     @Test
     fun anEmptyBalanceExplainsInsteadOfAnError() {
         // B-131: a newcomer's account has no iDNA; the app explains how to get some before anything is written.

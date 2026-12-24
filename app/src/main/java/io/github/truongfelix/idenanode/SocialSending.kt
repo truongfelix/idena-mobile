@@ -6,9 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import io.github.truongfelix.idenanode.go.mobile.Mobile
+import java.io.File
 import java.io.IOException
 import java.math.BigDecimal
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -220,8 +220,8 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
     /** Whether any call of [method] to the profiles contract waits for its block. */
     fun waitingMethod(method: String): Boolean = inFlight.any { it.call.contract == PROFILE_CONTRACT && it.call.method == method }
 
-    /** The CIDs of the files this app stored on IPFS since it started: a retry does not store and pay them again. */
-    private val stored: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** The files this app stored on IPFS: a retry does not store and pay them again, after a restart either. */
+    private val stored = StoredFiles(File(context.filesDir, "social/stored_files"))
 
     /** Shows [text] as the action's status; once the action is over, for [keepMs] only. */
     private fun report(text: String?, keepMs: Long? = null) {
@@ -478,7 +478,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 busy = false
                 val reason = socialFailureText(pending.what, it)
                 report(reason, ERROR_KEEP_MS)
-                pending.onStep(SendStep.Failed(reason, unsure = it is SendUnsure || it is SendRepeated))
+                pending.onStep(SendStep.Failed(reason, unsure = it is SendUnsure || it is SendRepeated || it is SendHeld))
                 return@launch
             }
             busy = false
@@ -565,6 +565,29 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
 fun socialFailureText(what: String, error: Throwable): String {
     val text = sendFailureText(error) { it }
     return if (error is RpcError || error is ContractRefusal) t(R.string.social_send_refused, what, text) else t(R.string.voting_action_result, what, text)
+}
+
+/** The CIDs of the last files stored on IPFS, kept in [file], one a line; a file that cannot be read counts as none. */
+class StoredFiles(private val file: File) {
+    private val cids by lazy { LinkedHashSet(runCatching { file.readLines() }.getOrDefault(emptyList()).filter { it.isNotBlank() }) }
+
+    @Synchronized
+    operator fun contains(cid: String): Boolean = cid in cids
+
+    /** Keeps [cid], the last of [MOST]; it counts until the app is closed even when it cannot be written. */
+    @Synchronized
+    operator fun plusAssign(cid: String) {
+        if (!cids.add(cid)) return
+        while (cids.size > MOST) cids.remove(cids.first())
+        runCatching {
+            file.parentFile?.mkdirs()
+            writeWhole(file) { it.writeText(cids.joinToString("\n")) }
+        }.onFailure { android.util.Log.w("SocialSending", "stored files: $it") }
+    }
+
+    private companion object {
+        const val MOST = 200
+    }
 }
 
 /** A paid action sent and waiting for its block: what it is (the confirmation's title), its call, its transaction. */

@@ -411,13 +411,14 @@ fun ChatView(
             opened = true
         }
         // Older messages being read stay in place when a new one comes.
-        else if (messages.isNotEmpty() && atEnd) listState.scrollToItem(lastItem)
+        else if (lastItem > 0 && atEnd) listState.scrollToItem(lastItem)
         conversation?.let { model.chats.markSeen(it) }
     }
-    // One's own message is always shown as it leaves.
-    LaunchedEffect(outgoing.lastOrNull()?.id) {
-        if (outgoing.isEmpty()) return@LaunchedEffect
-        if (outgoing.last().failed == null) firstNew = null
+    // One's own message is always shown as it leaves; those there before leave the list where it is.
+    val leaving = remember(key) { SeenLeaving(outgoing) }
+    LaunchedEffect(outgoing.lastOrNull()?.let { it.id to it.time }) {
+        if (!leaving.leaves(outgoing.lastOrNull())) return@LaunchedEffect
+        firstNew = null
         listState.scrollToItem(lastItem)
         atEnd = true
     }

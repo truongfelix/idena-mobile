@@ -29,6 +29,16 @@ import androidx.lifecycle.repeatOnLifecycle
 
 /** One conversation in a bubble over the other apps ([ChatBubbles]): the same as in the app, with the same state ([SocialModel.of]). */
 class BubbleActivity : AppActivity() {
+    override fun onStart() {
+        super.onStart()
+        SocialBadge.setBubbleShown(this, true)
+    }
+
+    override fun onStop() {
+        SocialBadge.setBubbleShown(this, false)
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val key = intent.getStringExtra(ChatNotifications.EXTRA_OPEN_CHAT) ?: return finish()

@@ -34,6 +34,8 @@ data class OutgoingMessage(
     val hash: String? = null,
     /** The account's messages the conversation had when it was sent: one read later with its text may be it ([ChatOutbox.shown]). */
     val before: Set<String> = emptySet(),
+    /** One of its tries may have gone: a later try that did not go does not say that it did not ([SendStep.Failed.unsure]). */
+    val maySent: Boolean = (step as? SendStep.Failed)?.unsure == true,
 ) {
     val failed: SendStep.Failed?
         get() = step as? SendStep.Failed
@@ -65,13 +67,20 @@ class ChatOutbox {
     fun start(conversation: String, draft: ChatDraft, now: Long, before: Set<String>, again: Long? = null): Long {
         val id = again ?: ++lastId
         // One tried again keeps what was there at its first try: that try may be the one that comes.
-        val known = items.firstOrNull { it.id == id }?.before ?: before
-        items = items.filter { it.id != id } + OutgoingMessage(id, conversation, draft, now, before = known)
+        val first = items.firstOrNull { it.id == id }
+        items = items.filter { it.id != id } + OutgoingMessage(id, conversation, draft, now, before = first?.before ?: before, maySent = first?.maySent == true)
         return id
     }
 
     fun step(id: Long, step: SendStep) {
-        items = items.map { if (it.id == id) it.copy(step = step, hash = (step as? SendStep.Taken)?.hash ?: it.hash) else it }
+        items = items.map { if (it.id == id) it.after(step) else it }
+    }
+
+    private fun OutgoingMessage.after(step: SendStep): OutgoingMessage = when (step) {
+        // Its transaction is known: what becomes of it is no longer uncertain.
+        is SendStep.Taken -> copy(step = step, hash = step.hash, maySent = false)
+        is SendStep.Failed -> (maySent || step.unsure).let { copy(step = step.copy(unsure = it), maySent = it) }
+        else -> copy(step = step)
     }
 
     fun remove(id: Long) {
@@ -89,8 +98,17 @@ class ChatOutbox {
         items = emptyList()
     }
 
-    /** Lets go of the pictures and videos of those now among [messages]; which transactions were theirs stays known. */
-    fun settle(messages: List<ChatMessage>) {
+    /**
+     * Lets go of the pictures and videos of those now among [messages] (the account's, [me]); which transactions were theirs
+     * stays known. One said uncertain that came ([arrived]) leaves, and what came is not taken for another.
+     */
+    fun settle(messages: List<ChatMessage>, me: String) {
+        for ((conversation, here) in items.groupBy { it.conversation }) {
+            if (here.none { it.failed?.unsure == true }) continue
+            val came = arrived(here, messages.filter { it.conversation == conversation }, me)
+            if (came.isEmpty()) continue
+            items = items.filter { it.id !in came }.map { if (it.conversation == conversation) it.copy(before = it.before + came.values) else it }
+        }
         if (items.none { it.hash != null && it.draft.media != null }) return
         val read = messages.mapTo(HashSet()) { hashKey(it.hash) }
         items = items.map { if (it.hash != null && hashKey(it.hash) in read) it.copy(draft = ChatDraft(it.draft.text)) else it }
@@ -98,20 +116,41 @@ class ChatOutbox {
 
     /**
      * Those of [conversation] its [messages] (all those read) do not hold yet, the first sent first. One said uncertain
-     * leaves once a message of [me] read since says the same.
+     * leaves once a message of [me] read since says the same ([arrived]).
      */
     fun shown(conversation: String, messages: List<ChatMessage>, me: String): List<OutgoingMessage> {
         val here = items.filter { it.conversation == conversation }
         if (here.isEmpty()) return here
         val read = messages.mapTo(HashSet()) { hashKey(it.hash) }
-        val own = here.mapNotNullTo(HashSet()) { out -> out.hash?.let(::hashKey) }
-        return here.filterNot { out ->
-            // Its transaction read: it went, whatever was said of it.
-            out.hash != null && hashKey(out.hash) in read || out.failed?.unsure == true && messages.any {
-                it.from == me && it.hash !in out.before && hashKey(it.hash) !in own && it.text == out.draft.text && it.hasMedia == (out.draft.media != null)
-            }
-        }
+        val came = arrived(here, messages, me)
+        // Its transaction read: it went, whatever was said of it.
+        return here.filterNot { out -> out.hash != null && hashKey(out.hash) in read || out.id in came }
     }
+}
+
+/**
+ * Of [here], a conversation's messages on their way, those said uncertain that came: their ids, each with the hash of the
+ * one of its [messages] that is it, from [me], read since and saying the same. One read is one of them only, the first sent first.
+ */
+private fun arrived(here: List<OutgoingMessage>, messages: List<ChatMessage>, me: String): Map<Long, String> {
+    val unsure = here.filter { it.failed?.unsure == true }
+    if (unsure.isEmpty()) return emptyMap()
+    val own = here.mapNotNullTo(HashSet()) { out -> out.hash?.let(::hashKey) }
+    val left = messages.filterTo(ArrayList()) { it.from == me && hashKey(it.hash) !in own }
+    val came = HashMap<Long, String>()
+    for (out in unsure) {
+        val at = left.indexOfFirst { it.hash !in out.before && it.text == out.draft.text && it.hasMedia == (out.draft.media != null) }
+        if (at >= 0) came[out.id] = left.removeAt(at).hash
+    }
+    return came
+}
+
+/** Which messages were seen leaving a conversation, from those there when it was opened ([here]): each brings the list to its end once. */
+class SeenLeaving(here: List<OutgoingMessage>) {
+    private val seen = here.mapTo(HashSet()) { it.id to it.time }
+
+    /** Whether [last], the last one on its way now, has just left, or left again: not one that was there, nor one that failed. */
+    fun leaves(last: OutgoingMessage?): Boolean = last != null && seen.add(last.id to last.time) && last.failed == null
 }
 
 /**

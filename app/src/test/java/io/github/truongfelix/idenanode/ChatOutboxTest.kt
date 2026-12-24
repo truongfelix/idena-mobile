@@ -63,11 +63,59 @@ class ChatOutboxTest {
         val media = ChatMedia(ImageDraft.asIs(ByteArray(3), "image/png"))
         val id = outbox.start(key, ChatDraft("", media = media), 100, emptySet())
         outbox.step(id, SendStep.Taken("0x1"))
-        outbox.settle(emptyList())
+        outbox.settle(emptyList(), me)
         assertTrue(outbox.items.single().draft.media === media)
-        outbox.settle(listOf(message("0x1", "", media = true)))
+        outbox.settle(listOf(message("0x1", "", media = true)), me)
         assertEquals(null, outbox.items.single().draft.media)
         assertEquals(emptyList<String>(), outbox.texts(listOf(message("0x1", "", media = true))))
+    }
+
+    @Test
+    fun oneThatMayHaveGoneStaysUncertainWhenALaterTryFails() {
+        val outbox = ChatOutbox()
+        val id = outbox.start(key, ChatDraft("hi"), 100, emptySet())
+        outbox.step(id, SendStep.Failed("no answer", unsure = true))
+        outbox.start(key, ChatDraft("hi"), 110, emptySet(), again = id)
+        outbox.step(id, SendStep.Failed("too soon", unsure = false))
+        assertEquals(SendStep.Failed("too soon", unsure = true), outbox.items.single().step)
+        assertEquals("the first try came", emptyList<String>(), outbox.texts(listOf(message("0x1", "hi"))))
+        outbox.start(key, ChatDraft("hi"), 120, emptySet(), again = id)
+        outbox.step(id, SendStep.Taken("0x2"))
+        outbox.step(id, SendStep.Failed("dropped", unsure = false))
+        assertEquals("its transaction was known", false, outbox.items.single().failed?.unsure)
+        // As kept on the phone when the app was closed.
+        val back = ChatOutbox().apply { restore(listOf(OutgoingMessage(9, key, ChatDraft("hi"), 100, SendStep.Failed("no answer", unsure = true)))) }
+        val again = back.start(key, ChatDraft("hi"), 130, emptySet(), again = back.items.single().id)
+        back.step(again, SendStep.Failed("not made", unsure = false))
+        assertEquals(true, back.items.single().failed?.unsure)
+    }
+
+    @Test
+    fun oneMessageReadIsOneUncertainOneOnly() {
+        val outbox = ChatOutbox()
+        val ids = listOf(100L, 101L).map { at -> outbox.start(key, ChatDraft("ok"), at, emptySet()).also { outbox.step(it, SendStep.Failed("no answer", unsure = true)) } }
+        val one = listOf(message("0x1", "ok"))
+        assertEquals("the first sent is the one that came", listOf(ids[1]), outbox.shown(key, one, me).map { it.id })
+        outbox.settle(one, me)
+        assertEquals("it left for good", listOf(ids[1]), outbox.items.map { it.id })
+        outbox.settle(one, me)
+        assertEquals("what came is not taken for the other", listOf(ids[1]), outbox.shown(key, one, me).map { it.id })
+        outbox.settle(one + message("0x2", "ok"), me)
+        assertEquals(emptyList<OutgoingMessage>(), outbox.items)
+    }
+
+    @Test
+    fun onlyAMessageThatLeavesBringsTheListToItsEnd() {
+        fun out(id: Long, time: Long = 100, step: SendStep = SendStep.Started) = OutgoingMessage(id, key, ChatDraft("hi"), time, step)
+        val old = out(1, step = SendStep.Failed("refused", unsure = false))
+        val waiting = out(3)
+        val leaving = SeenLeaving(listOf(old, waiting))
+        assertFalse("there when the conversation was opened", leaving.leaves(waiting))
+        assertFalse(leaving.leaves(old))
+        assertTrue(leaving.leaves(out(2)))
+        assertFalse("the last one was read: the one before is the last again", leaving.leaves(old))
+        assertFalse(leaving.leaves(null))
+        assertTrue("tried again", leaving.leaves(out(1, time = 120)))
     }
 
     @Test
