@@ -68,6 +68,7 @@ private fun readMyFlips(context: Context): MyFlipsState {
     val ceremony = node.ceremony()
     val quota = FlipQuota(identity.optString("state"), identity.optInt("requiredFlips"), identity.optInt("availableFlips"), identity.optInt("madeFlips"))
     val published = identityFlips(identity)
+    runCatching { MadeFlipStore.find(context, identity, ceremony.epoch) }
     val made = MadeFlipStore.list(context, ceremony.epoch).filter { isKeptFor(it.address, identity.optString("address")) }
     runCatching { FlipDraftStore.forgetCounted(context, published, made) }
     val waiting = myFlipRows(published, made, emptySet(), System.currentTimeMillis()).filter { it.state == MyFlipState.Waiting }.mapNotNull { it.made?.pairId }

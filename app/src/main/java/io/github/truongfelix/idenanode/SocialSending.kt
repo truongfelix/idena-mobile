@@ -6,9 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import io.github.truongfelix.idenanode.go.mobile.Mobile
+import java.io.File
 import java.io.IOException
 import java.math.BigDecimal
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -133,6 +133,8 @@ class PendingPost(
     val sendKey: String? = null,
     /** Told where it stands once confirmed: a message shows it in its conversation. */
     val onStep: (SendStep) -> Unit = {},
+    /** Asked once its fee is accepted: whether it is still to be sent. */
+    val starts: () -> Boolean = { true },
 ) {
     val totalFee: BigDecimal
         get() = fee.fee + files.sumOf { it.fee }
@@ -220,8 +222,8 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
     /** Whether any call of [method] to the profiles contract waits for its block. */
     fun waitingMethod(method: String): Boolean = inFlight.any { it.call.contract == PROFILE_CONTRACT && it.call.method == method }
 
-    /** The CIDs of the files this app stored on IPFS since it started: a retry does not store and pay them again. */
-    private val stored: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** The files this app stored on IPFS: a retry does not store and pay them again, after a restart either. */
+    private val stored = StoredFiles(File(context.filesDir, "social/stored_files"))
 
     /** Shows [text] as the action's status; once the action is over, for [keepMs] only. */
     private fun report(text: String?, keepMs: Long? = null) {
@@ -278,9 +280,9 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
      * ([messageContent]): [kind] private (recipients hidden), clear (recipients shown) or public; the two private kinds
      * need the recipients' public [keys] in the same order ([findPublicKey]). Sent with no coins.
      * [likeOf]: it is a like of the message of that id. [media] is stored on IPFS first, encrypted unless public, with its
-     * own fee. [onStep]: told where it stands once its fee is accepted.
+     * own fee. Once its fee is accepted, [starts] says whether it is still to be sent, and [onStep] is told where it stands.
      */
-    fun prepareMessage(recipients: List<String>, keys: List<String>, body: MessageBody, kind: String = KIND_PRIVATE, likeOf: Long? = null, media: ChatMedia? = null, onStep: (SendStep) -> Unit = {}) {
+    fun prepareMessage(recipients: List<String>, keys: List<String>, body: MessageBody, kind: String = KIND_PRIVATE, likeOf: Long? = null, media: ChatMedia? = null, starts: () -> Boolean = { true }, onStep: (SendStep) -> Unit = {}) {
         val what = if (likeOf != null) t(R.string.social_what_like) else if (kind == KIND_PUBLIC) t(R.string.social_what_public_message) else t(R.string.social_what_message)
         prepareWith(what) { posting, from ->
             val me = from.lowercase()
@@ -306,7 +308,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             }
             // Of the media, its content: encrypted again, its file is another.
             val key = "message:$kind:$others:$body:${media?.image?.bytes?.contentHashCode()}"
-            PendingPost(what, call, from, fee, detail, files, privacy = kind, messageLikeOf = likeOf, sendKey = key, onStep = onStep)
+            PendingPost(what, call, from, fee, detail, files, privacy = kind, messageLikeOf = likeOf, sendKey = key, onStep = onStep, starts = starts)
         }
     }
 
@@ -358,7 +360,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             throw IOException(t(R.string.social_error_too_large, ipfsFileName(what), bytes.size / 1000, MAX_IPFS_FILE / 1000))
         }
         val cid = posting.cid(bytes)
-        return if (cid in stored) IpfsFile(what, bytes, cid, BigDecimal.ZERO, stored = true)
+        return if (stored.has(cid, NodeTxLookup(context))) IpfsFile(what, bytes, cid, BigDecimal.ZERO, stored = true)
         else IpfsFile(what, bytes, cid, posting.estimateStore(from, cid, bytes.size))
     }
 
@@ -453,6 +455,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
      * refuses, is reported.
      */
     fun send(pending: PendingPost) {
+        if (!pending.starts()) return
         busy = true
         pending.onStep(SendStep.Started)
         scope.launch {
@@ -469,8 +472,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                         val cid = posting.add(file.bytes)
                         if (cid != file.cid) throw IOException(t(R.string.social_error_other_cid, file.shownName, cid))
                         IpfsStore.put(context, cid, file.bytes)
-                        posting.store(cid)
-                        stored += cid
+                        stored.add(cid, posting.store(cid))
                     }
                     posting.sendOnce(pending.from, pending.call, pending.fee.maxFee, pending.sendKey) { first = it.message }
                 }
@@ -478,7 +480,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                 busy = false
                 val reason = socialFailureText(pending.what, it)
                 report(reason, ERROR_KEEP_MS)
-                pending.onStep(SendStep.Failed(reason, unsure = it is SendUnsure || it is SendRepeated))
+                pending.onStep(SendStep.Failed(reason, unsure = it is SendUnsure || it is SendRepeated || it is SendHeld))
                 return@launch
             }
             busy = false
@@ -565,6 +567,56 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
 fun socialFailureText(what: String, error: Throwable): String {
     val text = sendFailureText(error) { it }
     return if (error is RpcError || error is ContractRefusal) t(R.string.social_send_refused, what, text) else t(R.string.voting_action_result, what, text)
+}
+
+/**
+ * The last files stored on IPFS, each with its storage's transaction, kept in [file], one a line; a file that cannot be
+ * read counts as none.
+ */
+class StoredFiles(private val file: File) {
+    private val kept by lazy {
+        runCatching { file.readLines() }.getOrDefault(emptyList()).map { it.split(' ') }.filter { it.size == 2 }.associateTo(LinkedHashMap()) { it[0] to it[1] }
+    }
+
+    /**
+     * Whether [cid] is stored: not once the node, synced, no longer knows its transaction, never seen in a block. One seen
+     * there stays: the node may not find it later (its block's file missing).
+     */
+    @Synchronized
+    fun has(cid: String, lookup: TxLookup): Boolean {
+        val hash = kept[cid] ?: return false
+        if (hash == IN_BLOCK) return true
+        // Synced is asked first: until then the node may not have taken its waiting transactions back.
+        val (synced, tx) = runCatching { lookup.synced() to lookup.transaction(hash) }.getOrElse { return true }
+        if (tx == null && !synced) return true
+        if (tx == null) kept.remove(cid)
+        else if (tx.optString("blockHash").removePrefix("0x").any { it != '0' }) kept[cid] = IN_BLOCK
+        else return true
+        save()
+        return tx != null
+    }
+
+    /** Keeps [cid], stored by the transaction [hash], the last of [MOST]; it counts until the app is closed even when it cannot be written. */
+    @Synchronized
+    fun add(cid: String, hash: String) {
+        kept[cid] = hash
+        while (kept.size > MOST) kept.remove(kept.keys.first())
+        save()
+    }
+
+    private fun save() {
+        runCatching {
+            file.parentFile?.mkdirs()
+            writeWhole(file) { out -> out.writeText(kept.entries.joinToString("\n") { "${it.key} ${it.value}" }) }
+        }.onFailure { android.util.Log.w("SocialSending", "stored files: $it") }
+    }
+
+    private companion object {
+        const val MOST = 200
+
+        /** In place of the transaction, once a block holds it. */
+        const val IN_BLOCK = "mined"
+    }
 }
 
 /** A paid action sent and waiting for its block: what it is (the confirmation's title), its call, its transaction. */

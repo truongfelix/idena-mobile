@@ -99,9 +99,21 @@ object SocialBadge {
         }
     }
 
-    /** Whether the app is on screen: it shows its news itself then. */
+    private fun bubbleFile(context: Context) = File(context.filesDir, "social/bubble_shown")
+
+    /** Kept in a file: the check runs in the node's process, which sees only that the app's process has something on screen. */
+    fun setBubbleShown(context: Context, shown: Boolean) {
+        val file = bubbleFile(context)
+        if (!shown) file.delete()
+        else runCatching {
+            file.parentFile?.mkdirs()
+            file.createNewFile()
+        }
+    }
+
+    /** Whether the app is on screen: it shows its news itself then. A conversation in a bubble shows only its own. */
     private fun appShown(context: Context): Boolean =
-        context.getSystemService(ActivityManager::class.java).runningAppProcesses.orEmpty()
+        !bubbleFile(context).exists() && context.getSystemService(ActivityManager::class.java).runningAppProcesses.orEmpty()
             .any { it.processName == context.packageName && it.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND }
 
     private fun alertedFile(context: Context) = File(context.filesDir, "social/badge_alerted")

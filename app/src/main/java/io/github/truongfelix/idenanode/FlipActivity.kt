@@ -134,6 +134,9 @@ private fun readFlipState(context: Context): FlipNodeState {
     // The pool before the pairs used: a flip that leaves it meanwhile, in a block, is then among those.
     val sent = readSent(context, rpc, address)
     val identity = rpc.identity()
+    val epoch = rpc.ceremony().epoch
+    // Before its draft goes: the pictures of a flip whose answer was lost are then in the list of flips.
+    runCatching { MadeFlipStore.find(context, identity, epoch) }
     val quota = FlipQuota(
         identity.optString("state"),
         identity.optInt("requiredFlips"),
@@ -144,7 +147,7 @@ private fun readFlipState(context: Context): FlipNodeState {
         quota,
         keywordPairs(identity),
         runCatching { rpc.flipDeadline() }.getOrNull(),
-        rpc.ceremony().epoch,
+        epoch,
         runCatching { rpc.synced() }.getOrDefault(false),
         address,
         sent,
@@ -501,18 +504,20 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
                                 check(hex.size <= MAX_FLIP_HEX) { t(R.string.flip_too_large) }
                                 // Kept before the request, and with its answer here: the flip counts even if the screen closes or the app stops.
                                 runCatching { FlipDraftStore.setSent(context, asked) }
+                                // The copy the list of flips shows (the node cannot show it), its hash to come; the flip is sent anyway.
+                                val made = MadeFlip("", "", current.pairId, pair.words, shuffled, nodeState.epoch, asked.sentAt, nodeState.address)
+                                runCatching { MadeFlipStore.ask(context, made, frames) }.onFailure { runCatching { MadeFlipStore.forgetAsked(context, made) } }
                                 val sentFlip = try {
                                     NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context)).submitFlip(hex, asked)
                                 } catch (e: Exception) {
-                                    if (e !is SendUnsure) FlipDraftStore.setSent(context, null)
+                                    if (e !is SendUnsure) {
+                                        FlipDraftStore.setSent(context, null)
+                                        MadeFlipStore.forgetAsked(context, made)
+                                    }
                                     throw e
                                 }
                                 runCatching { FlipDraftStore.setSent(context, sentFlip) }
-                                // The copy the list of flips shows (the node cannot show it); the flip is sent anyway.
-                                runCatching {
-                                    val made = MadeFlip(sentFlip.hash, sentFlip.txHash, current.pairId, pair.words, shuffled, nodeState.epoch, sentFlip.sentAt, nodeState.address)
-                                    MadeFlipStore.add(context, made, frames)
-                                }
+                                runCatching { MadeFlipStore.sent(context, made, sentFlip.hash, sentFlip.txHash, sentFlip.sentAt) }
                                 sentFlip
                             }
                         }

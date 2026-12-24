@@ -54,6 +54,8 @@ fun adFieldProblems(draft: AdDraft, hasPicture: Boolean): Map<AdField, String> =
     if (title.isEmpty()) put(AdField.Title, t(R.string.ads_write_title)) else if (title.length > AD_TITLE_MAX) put(AdField.Title, t(R.string.ads_title_max, AD_TITLE_MAX))
     if (desc.isEmpty()) put(AdField.Description, t(R.string.ads_write_description)) else if (desc.length > AD_DESC_MAX) put(AdField.Description, t(R.string.ads_desc_max, AD_DESC_MAX))
     if (url.isEmpty()) put(AdField.Link, t(R.string.ads_write_link)) else if (!AD_LINK.matches(url)) put(AdField.Link, t(R.string.ads_link_format))
+    // The ad would show without its button, and it cannot be changed after the review.
+    else if (!url.startsWith("dna:", ignoreCase = true) && adWebLink(url) == null) put(AdField.Link, t(R.string.ads_link_not_opened))
     if (!hasPicture) put(AdField.Picture, t(R.string.ads_choose_picture_problem))
 }
 

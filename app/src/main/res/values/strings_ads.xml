@@ -105,6 +105,7 @@
     <string name="ads_write_description">Write a description.</string>
     <string name="ads_desc_max">The description has at most %1$d characters.</string>
     <string name="ads_link_format">The link starts with https://, http:// or dna:.</string>
+    <string name="ads_link_not_opened">The apps cannot open this link: check the name of the site, and leave out quotes, spaces and any user name.</string>
     <string name="ads_choose_picture_problem">Choose a picture.</string>
     <string name="ads_stage_showing">Showing · %1$s burned in 24 h</string>
     <string name="ads_stage_not_showing">Not showing: no burn in 24 h</string>

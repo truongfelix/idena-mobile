@@ -789,7 +789,7 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
             // A node that does not answer, or without social_decrypt: tried again after the next scan step.
             runCatching { chats.update(calls, current.messages17, current.high, rpc(context)) }
         }
-        outbox.settle(chats.store.messages)
+        outbox.settle(chats.store.messages, me)
         chatsRead = true
     }
 
@@ -877,11 +877,11 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         if (kind != KIND_PUBLIC && keys.any { it.isEmpty() }) return
         val body = MessageBody(draft.text, replyToMessageId = draft.reply?.messageId?.toString().orEmpty())
         var id = again
-        sending.prepareMessage(others, keys, body, kind, media = draft.media) { step ->
-            if (step == SendStep.Started) {
+        sending.prepareMessage(others, keys, body, kind, media = draft.media, starts = { again == null || outbox.startAgain(again, System.currentTimeMillis() / 1000) }) { step ->
+            if (step == SendStep.Started && again == null) {
                 val mine = chats.store.messages.filter { it.from == myAddress && it.conversation == conversation }.mapTo(HashSet()) { it.hash }
-                id = outbox.start(conversation, draft, System.currentTimeMillis() / 1000, mine, again)
-                if (again == null) drafts.sent(conversation, draft)
+                id = outbox.start(conversation, draft, System.currentTimeMillis() / 1000, mine)
+                drafts.sent(conversation, draft)
             } else id?.let { outbox.step(it, step) }
         }
     }
