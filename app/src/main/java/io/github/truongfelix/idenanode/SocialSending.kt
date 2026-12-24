@@ -358,7 +358,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             throw IOException(t(R.string.social_error_too_large, ipfsFileName(what), bytes.size / 1000, MAX_IPFS_FILE / 1000))
         }
         val cid = posting.cid(bytes)
-        return if (cid in stored) IpfsFile(what, bytes, cid, BigDecimal.ZERO, stored = true)
+        return if (stored.has(cid, NodeTxLookup(context))) IpfsFile(what, bytes, cid, BigDecimal.ZERO, stored = true)
         else IpfsFile(what, bytes, cid, posting.estimateStore(from, cid, bytes.size))
     }
 
@@ -469,8 +469,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
                         val cid = posting.add(file.bytes)
                         if (cid != file.cid) throw IOException(t(R.string.social_error_other_cid, file.shownName, cid))
                         IpfsStore.put(context, cid, file.bytes)
-                        posting.store(cid)
-                        stored += cid
+                        stored.add(cid, posting.store(cid))
                     }
                     posting.sendOnce(pending.from, pending.call, pending.fee.maxFee, pending.sendKey) { first = it.message }
                 }
@@ -567,21 +566,39 @@ fun socialFailureText(what: String, error: Throwable): String {
     return if (error is RpcError || error is ContractRefusal) t(R.string.social_send_refused, what, text) else t(R.string.voting_action_result, what, text)
 }
 
-/** The CIDs of the last files stored on IPFS, kept in [file], one a line; a file that cannot be read counts as none. */
+/**
+ * The last files stored on IPFS, each with its storage's transaction, kept in [file], one a line; a file that cannot be
+ * read counts as none.
+ */
 class StoredFiles(private val file: File) {
-    private val cids by lazy { LinkedHashSet(runCatching { file.readLines() }.getOrDefault(emptyList()).filter { it.isNotBlank() }) }
+    private val kept by lazy {
+        runCatching { file.readLines() }.getOrDefault(emptyList()).map { it.split(' ') }.filter { it.size == 2 }.associateTo(LinkedHashMap()) { it[0] to it[1] }
+    }
 
+    /** Whether [cid] is stored: not once the node, synced, no longer knows its transaction, which never came in a block. */
     @Synchronized
-    operator fun contains(cid: String): Boolean = cid in cids
+    fun has(cid: String, lookup: TxLookup): Boolean {
+        val hash = kept[cid] ?: return false
+        val dropped = runCatching { lookup.transaction(hash) == null && lookup.synced() }.getOrDefault(false)
+        if (dropped) {
+            kept.remove(cid)
+            save()
+        }
+        return !dropped
+    }
 
-    /** Keeps [cid], the last of [MOST]; it counts until the app is closed even when it cannot be written. */
+    /** Keeps [cid], stored by the transaction [hash], the last of [MOST]; it counts until the app is closed even when it cannot be written. */
     @Synchronized
-    operator fun plusAssign(cid: String) {
-        if (!cids.add(cid)) return
-        while (cids.size > MOST) cids.remove(cids.first())
+    fun add(cid: String, hash: String) {
+        kept[cid] = hash
+        while (kept.size > MOST) kept.remove(kept.keys.first())
+        save()
+    }
+
+    private fun save() {
         runCatching {
             file.parentFile?.mkdirs()
-            writeWhole(file) { it.writeText(cids.joinToString("\n")) }
+            writeWhole(file) { out -> out.writeText(kept.entries.joinToString("\n") { "${it.key} ${it.value}" }) }
         }.onFailure { android.util.Log.w("SocialSending", "stored files: $it") }
     }
 

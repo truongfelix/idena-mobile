@@ -31,12 +31,19 @@ import androidx.lifecycle.repeatOnLifecycle
 class BubbleActivity : AppActivity() {
     override fun onStart() {
         super.onStart()
+        shown++
         SocialBadge.setBubbleShown(this, true)
     }
 
     override fun onStop() {
-        SocialBadge.setBubbleShown(this, false)
+        shown--
+        SocialBadge.setBubbleShown(this, shown > 0)
         super.onStop()
+    }
+
+    private companion object {
+        /** The bubbles on screen: the next one starts before the last one stops. */
+        var shown = 0
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

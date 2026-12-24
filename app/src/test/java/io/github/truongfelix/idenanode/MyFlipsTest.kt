@@ -65,13 +65,28 @@ class MyFlipsTest {
     }
 
     @Test
+    fun aFlipWhoseAnswerWasLostOutlivesTheNextTries() {
+        val flips = MadeFlips(folder.root)
+        flips.ask(asked, frames)
+        val again = asked.copy(sentAt = 5_000)
+        flips.ask(again, frames)
+        flips.forgetAsked(again)
+        val other = asked.copy(pairId = 3, sentAt = 6_000)
+        flips.ask(other, frames)
+        flips.sent(other, "bafkreib", "0x2", 6_000)
+        flips.find(identity(2 to "bafkreia", 3 to "bafkreib"), 230)
+        assertEquals("a refused second try and another flip", setOf("bafkreia" to 1_000L, "bafkreib" to 6_000L), flips.list(230).map { it.cid to it.sentAt }.toSet())
+        assertEquals(4, flips.frames("bafkreia")!!.size)
+    }
+
+    @Test
     fun aFlipAskedIsMadeWithTheNodesAnswerOnly() {
         val flips = MadeFlips(folder.root)
         flips.ask(asked, frames)
-        flips.sent("bafkreia", "0x1", 2_000)
+        flips.sent(asked, "bafkreia", "0x1", 2_000)
         assertEquals(listOf(asked.copy(cid = "bafkreia", txHash = "0x1", sentAt = 2_000)), flips.list(230))
         flips.ask(asked.copy(pairId = 3), frames)
-        flips.forgetAsked()
+        flips.forgetAsked(asked.copy(pairId = 3))
         flips.find(identity(3 to "bafkreib"), 230)
         assertEquals("refused", listOf("bafkreia"), flips.list(230).map { it.cid })
         flips.ask(asked.copy(pairId = 3), frames)

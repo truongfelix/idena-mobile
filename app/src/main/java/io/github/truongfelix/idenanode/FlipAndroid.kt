@@ -228,11 +228,11 @@ object MadeFlipStore {
 
     /** See [MadeFlips.forgetAsked]. */
     @Synchronized
-    fun forgetAsked(context: Context) = flips(context).forgetAsked()
+    fun forgetAsked(context: Context, flip: MadeFlip) = flips(context).forgetAsked(flip)
 
     /** See [MadeFlips.sent]. */
     @Synchronized
-    fun sent(context: Context, cid: String, txHash: String, sentAt: Long) = flips(context).sent(cid, txHash, sentAt)
+    fun sent(context: Context, flip: MadeFlip, cid: String, txHash: String, sentAt: Long) = flips(context).sent(flip, cid, txHash, sentAt)
 
     /** See [MadeFlips.find]. */
     @Synchronized
@@ -252,46 +252,54 @@ object MadeFlipStore {
 
 /**
  * The flips this phone sent ([MadeFlip]), one folder each under "made" in [dir]: meta.json and the four protected frames
- * in story order. Only the current epoch's are kept. The one being sent waits in "asked" until its hash is known: the
- * node's answer gives it, or the identity's flips when that answer was lost.
+ * in story order. Only the current epoch's are kept. Each one sent waits in "asked" until its hash is known: the node's
+ * answer gives it, or the identity's flips when that answer was lost.
  */
 class MadeFlips(private val dir: File) {
     private val root = File(dir, "made")
     private val asked = File(dir, "asked")
 
-    /** Keeps [flip], about to be sent (its hash is not known yet), with its [frames], in place of the last one asked. */
+    /** Where a try waits: another one, of the same words too, leaves it there. */
+    private fun folderOf(flip: MadeFlip) = File(asked, "${flip.pairId}-${flip.sentAt}")
+
+    /** Keeps [flip], about to be sent (its hash is not known yet), with its [frames]. */
     fun ask(flip: MadeFlip, frames: List<ByteArray>) {
         val temp = File(dir, "asked.new").also { it.deleteRecursively(); it.mkdirs() }
         frames.forEachIndexed { i, bytes -> File(temp, "frame$i.jpg").writeBytes(bytes) }
         File(temp, META).writeText(flip.toJson().toString())
-        asked.deleteRecursively()
-        check(temp.renameTo(asked)) { "cannot keep the flip" }
+        asked.mkdirs()
+        check(temp.renameTo(folderOf(flip))) { "cannot keep the flip" }
     }
 
-    /** The flip asked did not go. */
-    fun forgetAsked() {
-        asked.deleteRecursively()
+    /** The [flip] asked did not go. */
+    fun forgetAsked(flip: MadeFlip) {
+        folderOf(flip).deleteRecursively()
     }
 
-    /** The flip asked is [cid], sent as [txHash] at [sentAt]: among the flips made from now on. */
-    fun sent(cid: String, txHash: String, sentAt: Long) {
-        val flip = metaOf(asked)?.copy(cid = cid, txHash = txHash, sentAt = sentAt) ?: return
+    /** The flip [asked] is [cid], sent as [txHash] at [sentAt]: among the flips made from now on. */
+    fun sent(asked: MadeFlip, cid: String, txHash: String, sentAt: Long) {
+        val from = folderOf(asked)
+        val flip = metaOf(from)?.copy(cid = cid, txHash = txHash, sentAt = sentAt) ?: return
         root.mkdirs()
         val target = File(root, cid)
         // Written before the move: a folder of "made" always says its hash.
-        writeWhole(File(asked, META)) { it.writeText(flip.toJson().toString()) }
+        writeWhole(File(from, META)) { it.writeText(flip.toJson().toString()) }
         target.deleteRecursively()
-        check(asked.renameTo(target)) { "cannot keep the flip" }
+        check(from.renameTo(target)) { "cannot keep the flip" }
     }
 
-    /** The flip asked, its answer lost, is among those of the [identity] (dna_identity) in [epoch]: made, under its hash. */
+    /** The flips asked, their answers lost, that are among those of the [identity] (dna_identity) in [epoch]: made, under their hashes. */
     fun find(identity: JSONObject, epoch: Int) {
-        val flip = metaOf(asked) ?: return
-        if (flip.epoch != epoch) return forgetAsked()
-        if (!isKeptFor(flip.address, identity.optString("address"))) return
-        val cid = flipOfPair(identity, flip.pairId) ?: return
-        // Kept already: this one was a second try.
-        if (File(root, cid).exists()) forgetAsked() else sent(cid, flip.txHash, flip.sentAt)
+        for (flip in asked.listFiles().orEmpty().mapNotNull(::metaOf).sortedBy { it.sentAt }) {
+            if (flip.epoch != epoch) {
+                forgetAsked(flip)
+                continue
+            }
+            if (!isKeptFor(flip.address, identity.optString("address"))) continue
+            val cid = flipOfPair(identity, flip.pairId) ?: continue
+            // Kept already: this one was a second try.
+            if (File(root, cid).exists()) forgetAsked(flip) else sent(flip, cid, flip.txHash, flip.sentAt)
+        }
     }
 
     /** The flips of [epoch]; the folders of other epochs are deleted. */

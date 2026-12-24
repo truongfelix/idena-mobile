@@ -60,16 +60,20 @@ class ChatOutbox {
         private set
     private var lastId = 0L
 
-    /**
-     * [draft] leaves for [conversation] at [now] (seconds), after the account's messages [before] there; the id it has here.
-     * [again]: the id of the message that did not go and is tried again.
-     */
-    fun start(conversation: String, draft: ChatDraft, now: Long, before: Set<String>, again: Long? = null): Long {
-        val id = again ?: ++lastId
-        // One tried again keeps what was there at its first try: that try may be the one that comes.
-        val first = items.firstOrNull { it.id == id }
-        items = items.filter { it.id != id } + OutgoingMessage(id, conversation, draft, now, before = first?.before ?: before, maySent = first?.maySent == true)
+    /** [draft] leaves for [conversation] at [now] (seconds), after the account's messages [before] there; the id it has here. */
+    fun start(conversation: String, draft: ChatDraft, now: Long, before: Set<String>): Long {
+        val id = ++lastId
+        items = items + OutgoingMessage(id, conversation, draft, now, before = before)
         return id
+    }
+
+    /**
+     * The message [id], which did not go, is tried again at [now] (seconds). It keeps what was there at its first try: that
+     * try may be the one that comes. Not one that came while its fee was being accepted ([settle]).
+     */
+    fun startAgain(id: Long, now: Long) {
+        val first = items.firstOrNull { it.id == id } ?: return
+        items = items.filter { it.id != id } + first.copy(time = now, step = SendStep.Started, hash = null)
     }
 
     fun step(id: Long, step: SendStep) {

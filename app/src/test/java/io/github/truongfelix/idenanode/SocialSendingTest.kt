@@ -1,5 +1,6 @@
 package io.github.truongfelix.idenanode
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,13 +19,32 @@ class SocialSendingTest {
     fun aFileStoredIsNotPaidAgainAfterARestart() {
         val file = File(folder.root, "social/stored_files")
         val stored = StoredFiles(file)
-        assertFalse("bafkreia" in stored)
-        stored += "bafkreia"
-        assertTrue("bafkreia" in StoredFiles(file))
-        repeat(200) { stored += "cid$it" }
+        val node = StoreLookup(known = true)
+        assertFalse(stored.has("bafkreia", node))
+        stored.add("bafkreia", "0x1")
+        assertTrue(StoredFiles(file).has("bafkreia", node))
+        repeat(200) { stored.add("cid$it", "0x2") }
         val back = StoredFiles(file)
-        assertFalse("the oldest leave", "bafkreia" in back)
-        assertTrue("cid0" in back && "cid199" in back)
+        assertFalse("the oldest leave", back.has("bafkreia", node))
+        assertTrue(back.has("cid0", node) && back.has("cid199", node))
+    }
+
+    @Test
+    fun aFileWhoseStorageWasDroppedIsStoredAgain() {
+        val file = File(folder.root, "social/stored_files")
+        StoredFiles(file).add("bafkreia", "0x1")
+        assertTrue("not synced yet: not known to be dropped", StoredFiles(file).has("bafkreia", StoreLookup(known = false, synced = false)))
+        assertTrue("no answer", StoredFiles(file).has("bafkreia", StoreLookup(known = null)))
+        assertFalse(StoredFiles(file).has("bafkreia", StoreLookup(known = false)))
+        assertFalse("forgotten", StoredFiles(file).has("bafkreia", StoreLookup(known = true)))
+    }
+
+    /** A node that knows the storage's transaction or not; null: it does not answer. */
+    private class StoreLookup(val known: Boolean?, val synced: Boolean = true) : TxLookup {
+        override fun transaction(hash: String): JSONObject? = if (known ?: throw IOException("no answer")) JSONObject() else null
+        override fun blockHeight(blockHash: String): Long = 0
+        override fun receipt(hash: String): JSONObject? = null
+        override fun synced(): Boolean = synced
     }
 
     @Test

@@ -36,8 +36,8 @@ class ChatOutboxTest {
         outbox.step(id, SendStep.Failed("refused", unsure = false))
         assertEquals("the same text sent apart is another message", listOf("hi"), outbox.texts(listOf(message("0x1", "hi"))))
         outbox.start(key, ChatDraft("later"), 110, emptySet())
-        assertEquals("tried again it goes last, once", id, outbox.start(key, ChatDraft("hi"), 120, setOf("0x1"), again = id))
-        assertEquals(listOf("later", "hi"), outbox.texts())
+        outbox.startAgain(id, 120)
+        assertEquals("tried again it goes last, once", listOf("later", "hi"), outbox.texts())
         assertEquals(null, outbox.items.last().failed)
         assertEquals("what was there at the first try", emptySet<String>(), outbox.items.last().before)
         outbox.remove(id)
@@ -75,19 +75,31 @@ class ChatOutboxTest {
         val outbox = ChatOutbox()
         val id = outbox.start(key, ChatDraft("hi"), 100, emptySet())
         outbox.step(id, SendStep.Failed("no answer", unsure = true))
-        outbox.start(key, ChatDraft("hi"), 110, emptySet(), again = id)
+        outbox.startAgain(id, 110)
         outbox.step(id, SendStep.Failed("too soon", unsure = false))
         assertEquals(SendStep.Failed("too soon", unsure = true), outbox.items.single().step)
         assertEquals("the first try came", emptyList<String>(), outbox.texts(listOf(message("0x1", "hi"))))
-        outbox.start(key, ChatDraft("hi"), 120, emptySet(), again = id)
+        outbox.startAgain(id, 120)
         outbox.step(id, SendStep.Taken("0x2"))
         outbox.step(id, SendStep.Failed("dropped", unsure = false))
         assertEquals("its transaction was known", false, outbox.items.single().failed?.unsure)
         // As kept on the phone when the app was closed.
         val back = ChatOutbox().apply { restore(listOf(OutgoingMessage(9, key, ChatDraft("hi"), 100, SendStep.Failed("no answer", unsure = true)))) }
-        val again = back.start(key, ChatDraft("hi"), 130, emptySet(), again = back.items.single().id)
+        val again = back.items.single().id
+        back.startAgain(again, 130)
         back.step(again, SendStep.Failed("not made", unsure = false))
         assertEquals(true, back.items.single().failed?.unsure)
+    }
+
+    @Test
+    fun oneThatCameBeforeItsNewTryDoesNotComeBack() {
+        val outbox = ChatOutbox()
+        val id = outbox.start(key, ChatDraft("hi"), 100, emptySet())
+        outbox.step(id, SendStep.Failed("no answer", unsure = true))
+        outbox.settle(listOf(message("0x1", "hi")), me)
+        outbox.startAgain(id, 110)
+        outbox.step(id, SendStep.Failed("sent already", unsure = true))
+        assertEquals(emptyList<OutgoingMessage>(), outbox.items)
     }
 
     @Test

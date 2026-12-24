@@ -878,10 +878,12 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         val body = MessageBody(draft.text, replyToMessageId = draft.reply?.messageId?.toString().orEmpty())
         var id = again
         sending.prepareMessage(others, keys, body, kind, media = draft.media) { step ->
-            if (step == SendStep.Started) {
+            val now = System.currentTimeMillis() / 1000
+            if (step == SendStep.Started && again != null) outbox.startAgain(again, now)
+            else if (step == SendStep.Started) {
                 val mine = chats.store.messages.filter { it.from == myAddress && it.conversation == conversation }.mapTo(HashSet()) { it.hash }
-                id = outbox.start(conversation, draft, System.currentTimeMillis() / 1000, mine, again)
-                if (again == null) drafts.sent(conversation, draft)
+                id = outbox.start(conversation, draft, now, mine)
+                drafts.sent(conversation, draft)
             } else id?.let { outbox.step(it, step) }
         }
     }

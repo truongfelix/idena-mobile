@@ -506,18 +506,18 @@ internal fun FlipScreen(onClose: () -> Unit, onSent: () -> Unit, modifier: Modif
                                 runCatching { FlipDraftStore.setSent(context, asked) }
                                 // The copy the list of flips shows (the node cannot show it), its hash to come; the flip is sent anyway.
                                 val made = MadeFlip("", "", current.pairId, pair.words, shuffled, nodeState.epoch, asked.sentAt, nodeState.address)
-                                runCatching { MadeFlipStore.ask(context, made, frames) }.onFailure { runCatching { MadeFlipStore.forgetAsked(context) } }
+                                runCatching { MadeFlipStore.ask(context, made, frames) }.onFailure { runCatching { MadeFlipStore.forgetAsked(context, made) } }
                                 val sentFlip = try {
                                     NodeRpc(NodeSettings.RPC_PORT, NodeSettings.apiKey(context)).submitFlip(hex, asked)
                                 } catch (e: Exception) {
                                     if (e !is SendUnsure) {
                                         FlipDraftStore.setSent(context, null)
-                                        MadeFlipStore.forgetAsked(context)
+                                        MadeFlipStore.forgetAsked(context, made)
                                     }
                                     throw e
                                 }
                                 runCatching { FlipDraftStore.setSent(context, sentFlip) }
-                                runCatching { MadeFlipStore.sent(context, sentFlip.hash, sentFlip.txHash, sentFlip.sentAt) }
+                                runCatching { MadeFlipStore.sent(context, made, sentFlip.hash, sentFlip.txHash, sentFlip.sentAt) }
                                 sentFlip
                             }
                         }
