@@ -290,14 +290,15 @@ class MadeFlips(private val dir: File) {
 
     /** The flips asked, their answers lost, that are among those of the [identity] (dna_identity) in [epoch]: made, under their hashes. */
     fun find(identity: JSONObject, epoch: Int) {
-        for (flip in asked.listFiles().orEmpty().mapNotNull(::metaOf).sortedBy { it.sentAt }) {
+        // The last try first: the same words are sent again only once the try before did not count.
+        for (flip in asked.listFiles().orEmpty().mapNotNull(::metaOf).sortedByDescending { it.sentAt }) {
             if (flip.epoch != epoch) {
                 forgetAsked(flip)
                 continue
             }
             if (!isKeptFor(flip.address, identity.optString("address"))) continue
             val cid = flipOfPair(identity, flip.pairId) ?: continue
-            // Kept already: this one was a second try.
+            // Kept already: this one was an earlier try.
             if (File(root, cid).exists()) forgetAsked(flip) else sent(flip, cid, flip.txHash, flip.sentAt)
         }
     }

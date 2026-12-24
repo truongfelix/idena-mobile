@@ -133,6 +133,8 @@ class PendingPost(
     val sendKey: String? = null,
     /** Told where it stands once confirmed: a message shows it in its conversation. */
     val onStep: (SendStep) -> Unit = {},
+    /** Asked once its fee is accepted: whether it is still to be sent. */
+    val starts: () -> Boolean = { true },
 ) {
     val totalFee: BigDecimal
         get() = fee.fee + files.sumOf { it.fee }
@@ -278,9 +280,9 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
      * ([messageContent]): [kind] private (recipients hidden), clear (recipients shown) or public; the two private kinds
      * need the recipients' public [keys] in the same order ([findPublicKey]). Sent with no coins.
      * [likeOf]: it is a like of the message of that id. [media] is stored on IPFS first, encrypted unless public, with its
-     * own fee. [onStep]: told where it stands once its fee is accepted.
+     * own fee. Once its fee is accepted, [starts] says whether it is still to be sent, and [onStep] is told where it stands.
      */
-    fun prepareMessage(recipients: List<String>, keys: List<String>, body: MessageBody, kind: String = KIND_PRIVATE, likeOf: Long? = null, media: ChatMedia? = null, onStep: (SendStep) -> Unit = {}) {
+    fun prepareMessage(recipients: List<String>, keys: List<String>, body: MessageBody, kind: String = KIND_PRIVATE, likeOf: Long? = null, media: ChatMedia? = null, starts: () -> Boolean = { true }, onStep: (SendStep) -> Unit = {}) {
         val what = if (likeOf != null) t(R.string.social_what_like) else if (kind == KIND_PUBLIC) t(R.string.social_what_public_message) else t(R.string.social_what_message)
         prepareWith(what) { posting, from ->
             val me = from.lowercase()
@@ -306,7 +308,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             }
             // Of the media, its content: encrypted again, its file is another.
             val key = "message:$kind:$others:$body:${media?.image?.bytes?.contentHashCode()}"
-            PendingPost(what, call, from, fee, detail, files, privacy = kind, messageLikeOf = likeOf, sendKey = key, onStep = onStep)
+            PendingPost(what, call, from, fee, detail, files, privacy = kind, messageLikeOf = likeOf, sendKey = key, onStep = onStep, starts = starts)
         }
     }
 
@@ -453,6 +455,7 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
      * refuses, is reported.
      */
     fun send(pending: PendingPost) {
+        if (!pending.starts()) return
         busy = true
         pending.onStep(SendStep.Started)
         scope.launch {
@@ -490,6 +493,8 @@ class SocialSending(private val context: Context, private val scope: CoroutineSc
             report(found ?: t(R.string.social_send_waiting, pending.what, hash.take(10)))
             val block = withContext(Dispatchers.IO) { waitForBlock(NodeTxLookup(context), hash) }
             inFlight = inFlight.filter { it.hash != hash }
+            // Stored by earlier transactions of the account: a block holds them too.
+            if (block != null) stored.inBlock(pending.files.map { it.cid })
             val note = if (block == null || block.error != null) putBack(pending) else null
             when {
                 block == null -> {
@@ -575,16 +580,31 @@ class StoredFiles(private val file: File) {
         runCatching { file.readLines() }.getOrDefault(emptyList()).map { it.split(' ') }.filter { it.size == 2 }.associateTo(LinkedHashMap()) { it[0] to it[1] }
     }
 
-    /** Whether [cid] is stored: not once the node, synced, no longer knows its transaction, which never came in a block. */
+    /**
+     * Whether [cid] is stored: not once the node, synced, no longer knows its transaction, never seen in a block. One seen
+     * there stays: the node may not find it later (its block's file missing).
+     */
     @Synchronized
     fun has(cid: String, lookup: TxLookup): Boolean {
         val hash = kept[cid] ?: return false
-        val dropped = runCatching { lookup.transaction(hash) == null && lookup.synced() }.getOrDefault(false)
-        if (dropped) {
-            kept.remove(cid)
-            save()
-        }
-        return !dropped
+        if (hash == IN_BLOCK) return true
+        // Synced is asked first: until then the node may not have taken its waiting transactions back.
+        val (synced, tx) = runCatching { lookup.synced() to lookup.transaction(hash) }.getOrElse { return true }
+        if (tx == null && !synced) return true
+        if (tx == null) kept.remove(cid)
+        else if (tx.optString("blockHash").removePrefix("0x").any { it != '0' }) kept[cid] = IN_BLOCK
+        else return true
+        save()
+        return tx != null
+    }
+
+    /** The files [cids] are in a block: what was sent after them is. */
+    @Synchronized
+    fun inBlock(cids: List<String>) {
+        val known = cids.filter { it in kept }
+        if (known.isEmpty()) return
+        known.forEach { kept[it] = IN_BLOCK }
+        save()
     }
 
     /** Keeps [cid], stored by the transaction [hash], the last of [MOST]; it counts until the app is closed even when it cannot be written. */
@@ -604,6 +624,9 @@ class StoredFiles(private val file: File) {
 
     private companion object {
         const val MOST = 200
+
+        /** In place of the transaction, once a block holds it. */
+        const val IN_BLOCK = "mined"
     }
 }
 

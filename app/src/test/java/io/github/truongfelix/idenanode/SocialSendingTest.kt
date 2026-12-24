@@ -39,9 +39,36 @@ class SocialSendingTest {
         assertFalse("forgotten", StoredFiles(file).has("bafkreia", StoreLookup(known = true)))
     }
 
+    @Test
+    fun aFileSeenInABlockStaysStored() {
+        val file = File(folder.root, "social/stored_files")
+        val gone = StoreLookup(known = false)
+        StoredFiles(file).add("bafkreia", "0x1")
+        assertTrue(StoredFiles(file).has("bafkreia", StoreLookup(known = true, block = "0xb1")))
+        assertTrue("the node no longer finds it", StoredFiles(file).has("bafkreia", gone))
+        StoredFiles(file).add("bafkreib", "0x2")
+        StoredFiles(file).inBlock(listOf("bafkreib", "another"))
+        assertTrue(StoredFiles(file).has("bafkreib", gone))
+        assertFalse(StoredFiles(file).has("another", gone))
+    }
+
+    @Test
+    fun aStorageTakenBackWhenTheSyncEndsIsNotDropped() {
+        val stored = StoredFiles(File(folder.root, "social/stored_files"))
+        stored.add("bafkreia", "0x1")
+        val node = object : TxLookup {
+            var asked = false
+            override fun transaction(hash: String): JSONObject? = null.also { asked = true }
+            override fun blockHeight(blockHash: String): Long = 0
+            override fun receipt(hash: String): JSONObject? = null
+            override fun synced(): Boolean = asked
+        }
+        assertTrue(stored.has("bafkreia", node))
+    }
+
     /** A node that knows the storage's transaction or not; null: it does not answer. */
-    private class StoreLookup(val known: Boolean?, val synced: Boolean = true) : TxLookup {
-        override fun transaction(hash: String): JSONObject? = if (known ?: throw IOException("no answer")) JSONObject() else null
+    private class StoreLookup(val known: Boolean?, val synced: Boolean = true, val block: String = "0x0") : TxLookup {
+        override fun transaction(hash: String): JSONObject? = if (known ?: throw IOException("no answer")) JSONObject().put("blockHash", block) else null
         override fun blockHeight(blockHash: String): Long = 0
         override fun receipt(hash: String): JSONObject? = null
         override fun synced(): Boolean = synced

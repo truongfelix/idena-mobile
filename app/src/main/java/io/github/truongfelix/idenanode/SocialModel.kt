@@ -877,12 +877,10 @@ class SocialModel(private val context: Context, private val scope: CoroutineScop
         if (kind != KIND_PUBLIC && keys.any { it.isEmpty() }) return
         val body = MessageBody(draft.text, replyToMessageId = draft.reply?.messageId?.toString().orEmpty())
         var id = again
-        sending.prepareMessage(others, keys, body, kind, media = draft.media) { step ->
-            val now = System.currentTimeMillis() / 1000
-            if (step == SendStep.Started && again != null) outbox.startAgain(again, now)
-            else if (step == SendStep.Started) {
+        sending.prepareMessage(others, keys, body, kind, media = draft.media, starts = { again == null || outbox.startAgain(again, System.currentTimeMillis() / 1000) }) { step ->
+            if (step == SendStep.Started && again == null) {
                 val mine = chats.store.messages.filter { it.from == myAddress && it.conversation == conversation }.mapTo(HashSet()) { it.hash }
-                id = outbox.start(conversation, draft, now, mine)
+                id = outbox.start(conversation, draft, System.currentTimeMillis() / 1000, mine)
                 drafts.sent(conversation, draft)
             } else id?.let { outbox.step(it, step) }
         }

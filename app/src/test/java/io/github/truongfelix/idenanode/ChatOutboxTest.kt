@@ -97,7 +97,7 @@ class ChatOutboxTest {
         val id = outbox.start(key, ChatDraft("hi"), 100, emptySet())
         outbox.step(id, SendStep.Failed("no answer", unsure = true))
         outbox.settle(listOf(message("0x1", "hi")), me)
-        outbox.startAgain(id, 110)
+        assertFalse("not sent again", outbox.startAgain(id, 110))
         outbox.step(id, SendStep.Failed("sent already", unsure = true))
         assertEquals(emptyList<OutgoingMessage>(), outbox.items)
     }

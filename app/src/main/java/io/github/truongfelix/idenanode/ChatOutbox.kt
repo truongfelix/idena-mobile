@@ -69,11 +69,12 @@ class ChatOutbox {
 
     /**
      * The message [id], which did not go, is tried again at [now] (seconds). It keeps what was there at its first try: that
-     * try may be the one that comes. Not one that came while its fee was being accepted ([settle]).
+     * try may be the one that comes. False when it came meanwhile ([settle]): it is not to be sent again.
      */
-    fun startAgain(id: Long, now: Long) {
-        val first = items.firstOrNull { it.id == id } ?: return
+    fun startAgain(id: Long, now: Long): Boolean {
+        val first = items.firstOrNull { it.id == id } ?: return false
         items = items.filter { it.id != id } + first.copy(time = now, step = SendStep.Started, hash = null)
+        return true
     }
 
     fun step(id: Long, step: SendStep) {

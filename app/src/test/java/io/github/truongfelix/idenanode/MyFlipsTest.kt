@@ -80,6 +80,17 @@ class MyFlipsTest {
     }
 
     @Test
+    fun ofTwoTriesOfTheSameWordsTheLastIsTheFlip() {
+        val flips = MadeFlips(folder.root)
+        flips.ask(asked, frames)
+        flips.ask(asked.copy(sentAt = 5_000, shuffled = listOf(3, 2, 1, 0)), frames)
+        flips.find(identity(2 to "bafkreia"), 230)
+        assertEquals(listOf(listOf(3, 2, 1, 0)), flips.list(230).map { it.shuffled })
+        flips.find(identity(2 to "bafkreia"), 230)
+        assertEquals(1, flips.list(230).size)
+    }
+
+    @Test
     fun aFlipAskedIsMadeWithTheNodesAnswerOnly() {
         val flips = MadeFlips(folder.root)
         flips.ask(asked, frames)
