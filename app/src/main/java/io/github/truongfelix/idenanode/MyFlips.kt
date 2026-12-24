@@ -58,6 +58,12 @@ fun identityFlips(identity: JSONObject): List<String> {
     return (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotEmpty) }
 }
 
+/** The hash of the identity's flip made for the keyword pair [pairId] (dna_identity flipsWithPair), once it is in a block; else null. */
+fun flipOfPair(identity: JSONObject, pairId: Int): String? {
+    val array = identity.optJSONArray("flipsWithPair") ?: return null
+    return (0 until array.length()).mapNotNull(array::optJSONObject).firstOrNull { it.optInt("pair", -1) == pairId }?.optString("hash")?.ifEmpty { null }
+}
+
 /** What the list says of a flip. */
 enum class MyFlipState { Waiting, Published, Deleting }
 

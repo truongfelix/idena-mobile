@@ -218,48 +218,102 @@ object FlipDraftStore {
     }
 }
 
-/**
- * The flips this phone sent ([MadeFlip]), one folder each under files/flips/made/: meta.json and the four
- * protected frames in story order. Only the current epoch's are kept.
- */
+/** The flips this phone sent, in the app's files ([MadeFlips]). */
 object MadeFlipStore {
-    private fun root(context: Context) = File(context.filesDir, "flips/made")
+    private fun flips(context: Context) = MadeFlips(File(context.filesDir, "flips"))
 
-    /** Keeps [flip] with its [frames]; written to a new folder, then renamed. */
+    /** See [MadeFlips.ask]. */
     @Synchronized
-    fun add(context: Context, flip: MadeFlip, frames: List<ByteArray>) {
-        val root = root(context).also { it.mkdirs() }
-        val temp = File(root, "${flip.cid}.new").also { it.deleteRecursively(); it.mkdirs() }
+    fun ask(context: Context, flip: MadeFlip, frames: List<ByteArray>) = flips(context).ask(flip, frames)
+
+    /** See [MadeFlips.forgetAsked]. */
+    @Synchronized
+    fun forgetAsked(context: Context) = flips(context).forgetAsked()
+
+    /** See [MadeFlips.sent]. */
+    @Synchronized
+    fun sent(context: Context, cid: String, txHash: String, sentAt: Long) = flips(context).sent(cid, txHash, sentAt)
+
+    /** See [MadeFlips.find]. */
+    @Synchronized
+    fun find(context: Context, identity: JSONObject, epoch: Int) = flips(context).find(identity, epoch)
+
+    /** See [MadeFlips.list]. */
+    @Synchronized
+    fun list(context: Context, epoch: Int): List<MadeFlip> = flips(context).list(epoch)
+
+    /** See [MadeFlips.frames]. */
+    fun frames(context: Context, cid: String): List<ByteArray>? = flips(context).frames(cid)
+
+    /** See [MadeFlips.remove]. */
+    @Synchronized
+    fun remove(context: Context, cid: String) = flips(context).remove(cid)
+}
+
+/**
+ * The flips this phone sent ([MadeFlip]), one folder each under "made" in [dir]: meta.json and the four protected frames
+ * in story order. Only the current epoch's are kept. The one being sent waits in "asked" until its hash is known: the
+ * node's answer gives it, or the identity's flips when that answer was lost.
+ */
+class MadeFlips(private val dir: File) {
+    private val root = File(dir, "made")
+    private val asked = File(dir, "asked")
+
+    /** Keeps [flip], about to be sent (its hash is not known yet), with its [frames], in place of the last one asked. */
+    fun ask(flip: MadeFlip, frames: List<ByteArray>) {
+        val temp = File(dir, "asked.new").also { it.deleteRecursively(); it.mkdirs() }
         frames.forEachIndexed { i, bytes -> File(temp, "frame$i.jpg").writeBytes(bytes) }
-        File(temp, "meta.json").writeText(flip.toJson().toString())
-        val target = File(root, flip.cid)
+        File(temp, META).writeText(flip.toJson().toString())
+        asked.deleteRecursively()
+        check(temp.renameTo(asked)) { "cannot keep the flip" }
+    }
+
+    /** The flip asked did not go. */
+    fun forgetAsked() {
+        asked.deleteRecursively()
+    }
+
+    /** The flip asked is [cid], sent as [txHash] at [sentAt]: among the flips made from now on. */
+    fun sent(cid: String, txHash: String, sentAt: Long) {
+        val flip = metaOf(asked)?.copy(cid = cid, txHash = txHash, sentAt = sentAt) ?: return
+        root.mkdirs()
+        val target = File(root, cid)
+        // Written before the move: a folder of "made" always says its hash.
+        writeWhole(File(asked, META)) { it.writeText(flip.toJson().toString()) }
         target.deleteRecursively()
-        check(temp.renameTo(target)) { "cannot keep the flip" }
+        check(asked.renameTo(target)) { "cannot keep the flip" }
+    }
+
+    /** The flip asked, its answer lost, is among those of the [identity] (dna_identity) in [epoch]: made, under its hash. */
+    fun find(identity: JSONObject, epoch: Int) {
+        val flip = metaOf(asked) ?: return
+        if (flip.epoch != epoch) return forgetAsked()
+        if (!isKeptFor(flip.address, identity.optString("address"))) return
+        val cid = flipOfPair(identity, flip.pairId) ?: return
+        // Kept already: this one was a second try.
+        if (File(root, cid).exists()) forgetAsked() else sent(cid, flip.txHash, flip.sentAt)
     }
 
     /** The flips of [epoch]; the folders of other epochs are deleted. */
-    @Synchronized
-    fun list(context: Context, epoch: Int): List<MadeFlip> {
-        val dirs = root(context).listFiles { f -> f.isDirectory } ?: return emptyList()
-        return dirs.mapNotNull { dir ->
-            val flip = runCatching { MadeFlip.fromJson(JSONObject(File(dir, "meta.json").readText())) }.getOrNull()
-            if (flip == null || flip.epoch != epoch) {
-                dir.deleteRecursively()
-                null
-            } else {
-                flip
-            }
-        }
+    fun list(epoch: Int): List<MadeFlip> = root.listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { folder ->
+        val flip = metaOf(folder)?.takeIf { it.epoch == epoch }
+        if (flip == null) folder.deleteRecursively()
+        flip
     }
 
     /** The frames of flip [cid] in story order, or null when they are not all there. */
-    fun frames(context: Context, cid: String): List<ByteArray>? = runCatching {
-        (0 until FLIP_FRAMES).map { File(root(context), "$cid/frame$it.jpg").readBytes() }
+    fun frames(cid: String): List<ByteArray>? = runCatching {
+        (0 until FLIP_FRAMES).map { File(root, "$cid/frame$it.jpg").readBytes() }
     }.getOrNull()
 
-    @Synchronized
-    fun remove(context: Context, cid: String) {
-        File(root(context), cid).deleteRecursively()
+    fun remove(cid: String) {
+        File(root, cid).deleteRecursively()
+    }
+
+    private fun metaOf(folder: File): MadeFlip? = runCatching { MadeFlip.fromJson(JSONObject(File(folder, META).readText())) }.getOrNull()
+
+    private companion object {
+        const val META = "meta.json"
     }
 }
 

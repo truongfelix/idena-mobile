@@ -7,9 +7,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class MyFlipsTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val cid = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
 
     @Test
@@ -39,6 +44,39 @@ class MyFlipsTest {
         assertEquals(listOf(0, 1, 2, 3), flip.leftOrder)
         assertEquals(listOf(2, 0, 3, 1), flip.rightOrder)
         assertEquals(listOf("w5", "w9"), flip.keywords.map { it.name })
+    }
+
+    private val frames = (0 until 4).map { byteArrayOf(it.toByte()) }
+    private val asked = MadeFlip("", "", pairId = 2, words = listOf(5, 9), shuffled = listOf(2, 0, 3, 1), epoch = 230, sentAt = 1_000, address = "0xa")
+    private fun identity(vararg flips: Pair<Int, String>, address: String = "0xA") = JSONObject().put("address", address)
+        .put("flipsWithPair", JSONArray(flips.map { (pair, hash) -> JSONObject().put("pair", pair).put("hash", hash) }))
+
+    @Test
+    fun aFlipWhoseAnswerWasLostKeepsItsPictures() {
+        val flips = MadeFlips(folder.root)
+        flips.ask(asked, frames)
+        assertEquals("not known to be made", emptyList<MadeFlip>(), flips.list(230))
+        flips.find(identity(1 to "bafkreix"), 230)
+        flips.find(identity(2 to "bafkreix", address = "0xb"), 230)
+        assertEquals("another pair's, another account's", emptyList<MadeFlip>(), flips.list(230))
+        flips.find(identity(1 to "bafkreix", 2 to "bafkreia"), 230)
+        assertEquals(listOf(asked.copy(cid = "bafkreia")), flips.list(230))
+        assertEquals(listOf(0, 1, 2, 3), flips.frames("bafkreia")!!.map { it.single().toInt() })
+    }
+
+    @Test
+    fun aFlipAskedIsMadeWithTheNodesAnswerOnly() {
+        val flips = MadeFlips(folder.root)
+        flips.ask(asked, frames)
+        flips.sent("bafkreia", "0x1", 2_000)
+        assertEquals(listOf(asked.copy(cid = "bafkreia", txHash = "0x1", sentAt = 2_000)), flips.list(230))
+        flips.ask(asked.copy(pairId = 3), frames)
+        flips.forgetAsked()
+        flips.find(identity(3 to "bafkreib"), 230)
+        assertEquals("refused", listOf("bafkreia"), flips.list(230).map { it.cid })
+        flips.ask(asked.copy(pairId = 3), frames)
+        flips.find(identity(3 to "bafkreib"), 231)
+        assertEquals("from another epoch", emptyList<MadeFlip>(), flips.list(231))
     }
 
     @Test
